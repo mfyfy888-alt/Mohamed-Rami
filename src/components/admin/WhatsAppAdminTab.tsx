@@ -39,12 +39,15 @@ import {
   fetchWhatsAppGatewayStatus,
   fetchWhatsAppLogs,
   fetchWhatsAppSettingsAdmin,
+  getWhatsAppGatewayBaseUrl,
   pauseBulkCampaign,
+  pingWhatsAppGateway,
   renderWhatsAppTemplate,
   resumeBulkCampaign,
   retryFailedWhatsAppLogs,
   saveWhatsAppSettingsAdmin,
   sendWhatsAppBackgroundMessage,
+  setWhatsAppGatewayBaseUrl,
   startBulkCampaign,
   type BulkCampaignSnapshot,
   type BulkRecipientInput,
@@ -148,6 +151,9 @@ export const WhatsAppAdminTab: React.FC = () => {
     hasSavedSession: false,
   });
   const [gatewayBusy, setGatewayBusy] = useState(false);
+  const [gatewayUrlInput, setGatewayUrlInput] = useState(() => getWhatsAppGatewayBaseUrl());
+  const [testingGatewayUrl, setTestingGatewayUrl] = useState(false);
+  const [showGatewayUrlConfig, setShowGatewayUrlConfig] = useState(false);
 
   // Single test message
   const [testPhone, setTestPhone] = useState('');
@@ -191,6 +197,56 @@ export const WhatsAppAdminTab: React.FC = () => {
     const snap = await fetchWhatsAppGatewayStatus();
     setGateway(snap);
   }, []);
+
+  const handleSaveGatewayUrl = async () => {
+    const trimmed = gatewayUrlInput.trim();
+    if (!trimmed) {
+      setWhatsAppGatewayBaseUrl('');
+      setFeedback({
+        type: 'success',
+        text: lang === 'ar' ? 'تمت العودة للرابط الافتراضي للخادم.' : 'Reset to default server origin.',
+      });
+      await refreshGateway();
+      return;
+    }
+    setTestingGatewayUrl(true);
+    setFeedback(null);
+    const saved = setWhatsAppGatewayBaseUrl(trimmed);
+    if (!saved.ok) {
+      setTestingGatewayUrl(false);
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'الرابط غير صالح. استخدم رابطاً يبدأ بـ https:// (مثال: https://your-server.run.app).'
+            : 'Invalid URL. Use an https:// origin URL (e.g. https://your-server.run.app).',
+      });
+      return;
+    }
+    const reachable = await pingWhatsAppGateway(saved.url);
+    setTestingGatewayUrl(false);
+    if (!reachable) {
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'تم حفظ الرابط لكن تعذر الوصول إلى /api/whatsapp/ping عليه. تأكد أن الخادم يعمل ويسمح باتصال CORS.'
+            : 'URL saved, but /api/whatsapp/ping did not respond. Verify the server is running and allows CORS.',
+      });
+      await refreshGateway();
+      return;
+    }
+    setGatewayUrlInput(saved.url);
+    setShowGatewayUrlConfig(false);
+    setFeedback({
+      type: 'success',
+      text:
+        lang === 'ar'
+          ? 'تم الربط بخادم واتساب بنجاح!'
+          : 'Connected to WhatsApp gateway server successfully!',
+    });
+    await refreshGateway();
+  };
 
   const refreshBulk = useCallback(async () => {
     const snap = await fetchBulkCampaignStatus();
@@ -748,14 +804,54 @@ export const WhatsAppAdminTab: React.FC = () => {
                       </p>
                     )}
                     <p className="text-xs leading-relaxed">{gateway.lastError}</p>
-                    <button
-                      type="button"
-                      onClick={() => void refreshGateway()}
-                      className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#6366F1]/30 bg-[#1B2547] px-2.5 text-[11px] font-medium text-[#CBD5E1] hover:border-[#22D3EE] cursor-pointer"
-                    >
-                      <RefreshCw className="h-3 w-3" />
-                      <span>{lang === 'ar' ? 'إعادة فحص الاتصال' : 'Retry Connection Check'}</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void refreshGateway()}
+                        className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#6366F1]/30 bg-[#1B2547] px-2.5 text-[11px] font-medium text-[#CBD5E1] hover:border-[#22D3EE] cursor-pointer"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        <span>{lang === 'ar' ? 'إعادة فحص الاتصال' : 'Retry Connection Check'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowGatewayUrlConfig((prev) => !prev)}
+                        className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#22D3EE]/35 bg-[#22D3EE]/10 px-2.5 text-[11px] font-semibold text-[#22D3EE] hover:bg-[#22D3EE]/20 cursor-pointer"
+                      >
+                        <span>
+                          {lang === 'ar' ? 'إعداد رابط الخادم' : 'Configure Server URL'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {(gateway.status === 'unavailable' || showGatewayUrlConfig) && (
+                  <div className="rounded-xl border border-[#22D3EE]/30 bg-[#0B1020] p-3.5 space-y-2.5">
+                    <p className="text-xs font-semibold text-[#F1F5F9]">
+                      {lang === 'ar'
+                        ? 'رابط خادم واتساب (Node / Baileys)'
+                        : 'WhatsApp Backend Server URL'}
+                    </p>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="url"
+                        dir="ltr"
+                        value={gatewayUrlInput}
+                        onChange={(e) => setGatewayUrlInput(e.target.value)}
+                        placeholder="https://your-node-server.run.app"
+                        className="h-9 flex-1 rounded-lg border border-[#6366F1]/30 bg-[#121A33] px-3 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#22D3EE] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={testingGatewayUrl}
+                        onClick={() => void handleSaveGatewayUrl()}
+                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg brand-gradient-bg px-3.5 text-xs font-semibold text-[#F1F5F9] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                      >
+                        {testingGatewayUrl && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        <span>{lang === 'ar' ? 'اختبار وحفظ الربط' : 'Test & Save'}</span>
+                      </button>
+                    </div>
                   </div>
                 )}
 

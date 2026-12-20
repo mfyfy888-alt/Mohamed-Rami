@@ -1,7 +1,11 @@
 import React, {createContext, useCallback, useContext, useEffect, useState} from 'react';
+import {Timestamp, doc, onSnapshot} from 'firebase/firestore';
+import {db} from '../lib/firebase';
+import type {FaqItem, PackageItem, ServiceItem} from '../data/portfolioData';
 import {
   DEFAULT_SITE_SETTINGS,
   fetchSiteSettings,
+  type ContactSettings,
   type SiteSettingsDoc,
 } from '../lib/portfolioService';
 import {
@@ -53,8 +57,31 @@ export const SiteDataProvider: React.FC<{children: React.ReactNode}> = ({childre
   }, []);
 
   useEffect(() => {
-    void reloadSettings();
     void reloadPaymentSettings();
+    const unsub = onSnapshot(
+      doc(db, 'settings', 'site'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as Record<string, unknown>;
+          setSettings({
+            contact: (data.contact as ContactSettings) || DEFAULT_SITE_SETTINGS.contact,
+            services: Array.isArray(data.services)
+              ? (data.services as ServiceItem[])
+              : DEFAULT_SITE_SETTINGS.services,
+            packages: Array.isArray(data.packages)
+              ? (data.packages as PackageItem[])
+              : DEFAULT_SITE_SETTINGS.packages,
+            faq: Array.isArray(data.faq) ? (data.faq as FaqItem[]) : DEFAULT_SITE_SETTINGS.faq,
+            updatedAt: (data.updatedAt as Timestamp) ?? null,
+          });
+        }
+        setSettingsLoaded(true);
+      },
+      () => {
+        void reloadSettings();
+      },
+    );
+    return () => unsub();
   }, [reloadSettings, reloadPaymentSettings]);
 
   const buildDynamicWhatsAppUrl = useCallback(

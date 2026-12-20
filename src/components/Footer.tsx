@@ -13,15 +13,28 @@ export const Footer: React.FC = () => {
   const navigate = useNavigate();
   const currentYear = new Date().getFullYear();
 
+  const scrollToElement = (hash: string) => {
+    const el = document.getElementById(hash);
+    if (!el) return;
+    const headerHeight = document.querySelector('header')?.getBoundingClientRect().height || 64;
+    const y = el.getBoundingClientRect().top + window.scrollY - headerHeight - 8;
+    window.scrollTo({top: Math.max(0, y), behavior: 'smooth'});
+    try {
+      window.history.replaceState(null, '', `#${hash}`);
+    } catch {
+      // Ignore history errors
+    }
+  };
+
   const handleAnchorClick = (hash: string) => {
     if (location.pathname !== '/') {
       navigate('/');
       window.setTimeout(() => {
-        document.getElementById(hash)?.scrollIntoView({behavior: 'smooth'});
-      }, 120);
+        scrollToElement(hash);
+      }, 320);
       return;
     }
-    document.getElementById(hash)?.scrollIntoView({behavior: 'smooth'});
+    scrollToElement(hash);
   };
 
   const whatsappUrl = buildDynamicWhatsAppUrl(

@@ -13,28 +13,55 @@ export const ProcessSection: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
   const sectionRef = useRef<HTMLElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const mobileProgressBarRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (prefersReducedMotion || !sectionRef.current || !progressBarRef.current) return;
+    if (prefersReducedMotion || !sectionRef.current) return;
 
     const ctx = gsap.context(() => {
-      gsap.fromTo(
-        progressBarRef.current,
-        {scaleX: 0},
-        {
-          scaleX: 1,
-          ease: 'none',
-          scrollTrigger: {
-            trigger: sectionRef.current,
-            start: 'top 78%',
-            end: 'bottom 58%',
-            scrub: 0.4,
+      if (progressBarRef.current) {
+        gsap.fromTo(
+          progressBarRef.current,
+          {scaleX: 0},
+          {
+            scaleX: 1,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: sectionRef.current,
+              start: 'top 78%',
+              end: 'bottom 58%',
+              scrub: 0.4,
+            },
           },
-        },
-      );
+        );
+      }
+
+      if (mobileProgressBarRef.current) {
+        gsap.fromTo(
+          mobileProgressBarRef.current,
+          {scaleY: 0},
+          {
+            scaleY: 1,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: sectionRef.current,
+              start: 'top 80%',
+              end: 'bottom 65%',
+              scrub: 0.35,
+            },
+          },
+        );
+      }
     }, sectionRef);
 
-    return () => ctx.revert();
+    const refreshTimer = window.setTimeout(() => {
+      ScrollTrigger.refresh();
+    }, 400);
+
+    return () => {
+      window.clearTimeout(refreshTimer);
+      ctx.revert();
+    };
   }, [prefersReducedMotion]);
 
   return (
@@ -55,7 +82,7 @@ export const ProcessSection: React.FC = () => {
           </div>
         </Reveal>
 
-        <div className="relative mt-14">
+        <div className="relative mt-12 sm:mt-14">
           {/* Desktop scroll-linked filling track (RTL-aware) */}
           <div
             aria-hidden="true"
@@ -73,22 +100,38 @@ export const ProcessSection: React.FC = () => {
             />
           </div>
 
+          {/* Mobile scroll-linked vertical filling track */}
+          <div
+            aria-hidden="true"
+            className="md:hidden absolute top-5 bottom-5 start-[21px] w-[2px] rounded-full bg-[#1B2547]"
+          >
+            <div
+              ref={mobileProgressBarRef}
+              className="h-full w-full rounded-full"
+              style={{
+                background: 'linear-gradient(180deg, #6366F1 0%, #818CF8 50%, #22D3EE 100%)',
+                transformOrigin: 'top center',
+                transform: prefersReducedMotion ? 'scaleY(1)' : 'scaleY(0)',
+                willChange: 'transform',
+              }}
+            />
+          </div>
+
           <div className="grid grid-cols-1 gap-8 md:grid-cols-5 md:gap-5">
             {PROCESS_STEPS.map((step, index) => (
               <Reveal key={step.number} delay={index * 0.06} className="relative flex flex-col">
-                <div className="flex items-center gap-3 md:flex-col md:items-start md:gap-4">
+                <div className="flex items-start gap-4 md:flex-col md:items-start md:gap-4">
                   <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/50 bg-[#0B1020] text-sm font-bold text-[#22D3EE] shadow-md shadow-[#6366F1]/20 tabular-nums">
                     {step.number}
                   </div>
-                </div>
-
-                <div className="mt-4 md:mt-5">
-                  <h3 className="text-base font-semibold text-[#F1F5F9]">
-                    {step.title[lang]}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-[#94A3B8]">
-                    {step.description[lang]}
-                  </p>
+                  <div className="flex-1 md:mt-1">
+                    <h3 className="text-base font-semibold text-[#F1F5F9]">
+                      {step.title[lang]}
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-[#94A3B8] md:mt-2">
+                      {step.description[lang]}
+                    </p>
+                  </div>
                 </div>
               </Reveal>
             ))}

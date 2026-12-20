@@ -993,9 +993,46 @@ async function createServer(): Promise<void> {
 
   const apiRouter = express.Router();
 
-  apiRouter.use('/whatsapp', (_req: Request, res: Response, next: NextFunction) => {
+  function isAllowedCorsOrigin(origin: string): boolean {
+    if (!origin) return false;
+    const extraOrigin = (process.env.ALLOWED_CORS_ORIGIN || '').trim();
+    if (extraOrigin && origin === extraOrigin) return true;
+    try {
+      const parsed = new URL(origin);
+      const host = parsed.hostname.toLowerCase();
+      if (parsed.protocol === 'https:') {
+        if (host === 'mohamed-rami.pages.dev' || host.endsWith('.mohamed-rami.pages.dev')) {
+          return true;
+        }
+        if (host.endsWith('.run.app')) return true;
+      }
+      if (
+        (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+        (host === 'localhost' || host === '127.0.0.1')
+      ) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
+  apiRouter.use('/whatsapp', (req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+    if (origin && isAllowedCorsOrigin(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, X-Firebase-Token, Content-Type');
+      res.setHeader('Access-Control-Max-Age', '600');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
     next();
   });
 

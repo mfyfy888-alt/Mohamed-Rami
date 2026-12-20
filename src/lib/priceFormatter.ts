@@ -100,14 +100,22 @@ export function formatPackagePrice(
 
   if (lang === 'ar') {
     if (rawAr) {
-      if (hasEgpMarker(rawAr)) return rawAr;
+      if (hasEgpMarker(rawAr)) {
+        return normalizeDigits(rawAr)
+          .replace(/جنيه(?:\s+مصري)?|\bEGP\b|ج\.\s*م\.?/gi, 'ج.م')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+      }
       if (hasUsdMarker(rawAr)) return convertUsdStringToEgp(rawAr);
       if (/\d/.test(normalizeDigits(rawAr))) return formatBareArabicEgp(rawAr);
       return rawAr;
     }
     if (rawEn) {
       if (hasEgpMarker(rawEn)) {
-        return rawEn.replace(/\bEGP\b/gi, 'ج.م').trim();
+        return normalizeDigits(rawEn)
+          .replace(/جنيه(?:\s+مصري)?|\bEGP\b|ج\.\s*م\.?/gi, 'ج.م')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
       }
       if (/\d/.test(normalizeDigits(rawEn))) return convertUsdStringToEgp(rawEn);
       return rawEn;
@@ -117,16 +125,27 @@ export function formatPackagePrice(
 
   // English mode: USD
   if (rawEn) {
-    if (hasUsdMarker(rawEn)) return rawEn;
+    if (hasUsdMarker(rawEn)) {
+      const normalized = normalizeDigits(rawEn)
+        .replace(/دولار(?:\s+أمريكي)?/g, 'USD')
+        .trim();
+      if (!normalized.includes('$') && /\bUSD\b/i.test(normalized)) {
+        const cleaned = normalized.replace(/\bUSD\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+        return formatBareEnglishUsd(cleaned);
+      }
+      return normalized;
+    }
     if (hasEgpMarker(rawEn)) return convertEgpStringToUsd(rawEn);
     if (/\d/.test(normalizeDigits(rawEn))) return formatBareEnglishUsd(rawEn);
     return rawEn;
   }
   if (rawAr) {
     if (hasUsdMarker(rawAr)) {
-      return normalizeDigits(rawAr)
-        .replace(/دولار(?:\s+أمريكي)?/g, 'USD')
+      const cleaned = normalizeDigits(rawAr)
+        .replace(/دولار(?:\s+أمريكي)?|\bUSD\b/gi, '')
+        .replace(/\s{2,}/g, ' ')
         .trim();
+      return cleaned.includes('$') ? cleaned : formatBareEnglishUsd(cleaned);
     }
     if (/\d/.test(normalizeDigits(rawAr))) return convertEgpStringToUsd(rawAr);
     return rawAr;

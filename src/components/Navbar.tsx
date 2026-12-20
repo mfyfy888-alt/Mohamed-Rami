@@ -1,7 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Link, useLocation, useNavigate} from 'react-router-dom';
 import {ChevronDown, ChevronLeft, ChevronRight, LogIn, LogOut, Menu, X} from 'lucide-react';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion, useScroll, useSpring} from 'framer-motion';
 import {SITE_CONFIG, UI_TEXT} from '../data/portfolioData';
 import {useLanguage} from '../context/LanguageContext';
 import {useClientAuth} from '../context/ClientAuthContext';
@@ -21,6 +21,12 @@ export const Navbar: React.FC = () => {
   const navigate = useNavigate();
 
   const NavArrow = isRTL ? ChevronLeft : ChevronRight;
+  const {scrollYProgress} = useScroll();
+  const smoothProgress = useSpring(scrollYProgress, {
+    stiffness: 180,
+    damping: 30,
+    restDelta: 0.001,
+  });
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -49,16 +55,42 @@ export const Navbar: React.FC = () => {
     return () => document.removeEventListener('mousedown', onClickOutside);
   }, [accountOpen]);
 
+  const scrollToElement = (hash: string) => {
+    const el = document.getElementById(hash);
+    if (!el) return;
+    const headerHeight = document.querySelector('header')?.getBoundingClientRect().height || 64;
+    const y = el.getBoundingClientRect().top + window.scrollY - headerHeight - 8;
+    window.scrollTo({top: Math.max(0, y), behavior: 'smooth'});
+    try {
+      window.history.replaceState(null, '', `#${hash}`);
+    } catch {
+      // Ignore history API errors inside restricted frames
+    }
+  };
+
   const handleAnchorClick = (hash: string) => {
+    const wasMobileOpen = mobileOpen;
     setMobileOpen(false);
+    setAccountOpen(false);
+
     if (location.pathname !== '/') {
       navigate('/');
       window.setTimeout(() => {
-        document.getElementById(hash)?.scrollIntoView({behavior: 'smooth'});
-      }, 120);
+        scrollToElement(hash);
+      }, 320);
       return;
     }
-    document.getElementById(hash)?.scrollIntoView({behavior: 'smooth'});
+
+    if (wasMobileOpen) {
+      // Wait for the mobile drawer exit animation (240ms) inside sticky header to finish
+      // so iOS Safari / Android Chrome do not cancel the smooth scroll.
+      window.setTimeout(() => {
+        scrollToElement(hash);
+      }, 280);
+      return;
+    }
+
+    scrollToElement(hash);
   };
 
   const navItems = [
@@ -338,6 +370,16 @@ export const Navbar: React.FC = () => {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Smooth scroll progress indicator (mobile + desktop) */}
+      <motion.div
+        aria-hidden="true"
+        style={{
+          scaleX: smoothProgress,
+          transformOrigin: isRTL ? 'right center' : 'left center',
+        }}
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-[#6366F1] via-[#818CF8] to-[#22D3EE]"
+      />
     </header>
   );
 };

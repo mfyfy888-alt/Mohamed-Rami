@@ -286,6 +286,89 @@ export const EMPTY_BULK: BulkCampaignSnapshot = {
   lastError: null,
 };
 
+const GATEWAY_URL_STORAGE_KEY = 'mr_wa_gateway_url';
+
+export function normalizeGatewayBaseUrl(raw: string): string | null {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    const isLocal = host === 'localhost' || host === '127.0.0.1';
+    if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocal)) {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function getWhatsAppGatewayBaseUrl(): string {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem(GATEWAY_URL_STORAGE_KEY);
+      if (saved) {
+        const normalized = normalizeGatewayBaseUrl(saved);
+        if (normalized) return normalized;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  const envUrl = String(import.meta.env.VITE_WHATSAPP_GATEWAY_URL || '').trim();
+  if (envUrl) {
+    const normalized = normalizeGatewayBaseUrl(envUrl);
+    if (normalized) return normalized;
+  }
+  return '';
+}
+
+export function setWhatsAppGatewayBaseUrl(raw: string): {ok: boolean; url: string} {
+  const normalized = normalizeGatewayBaseUrl(raw);
+  if (normalized === null) {
+    return {ok: false, url: ''};
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      if (normalized) {
+        window.localStorage.setItem(GATEWAY_URL_STORAGE_KEY, normalized);
+      } else {
+        window.localStorage.removeItem(GATEWAY_URL_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return {ok: true, url: normalized};
+}
+
+function resolveApiUrl(path: string): string {
+  const base = getWhatsAppGatewayBaseUrl();
+  return base ? `${base}${path}` : path;
+}
+
+export async function pingWhatsAppGateway(customBaseUrl?: string): Promise<boolean> {
+  try {
+    const base =
+      customBaseUrl !== undefined ? normalizeGatewayBaseUrl(customBaseUrl) : getWhatsAppGatewayBaseUrl();
+    if (base === null) return false;
+    const target = base ? `${base}/api/whatsapp/ping` : '/api/whatsapp/ping';
+    const res = await fetch(target, {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: base ? 'omit' : 'same-origin',
+    });
+    if (!res.ok) return false;
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) return false;
+    const data = (await res.json()) as {ok?: boolean; service?: string};
+    return Boolean(data.ok && data.service === 'whatsapp-gateway');
+  } catch {
+    return false;
+  }
+}
+
 async function getAuthHeaders(forceRefresh = false): Promise<Record<string, string> | null> {
   const user = auth.currentUser;
   if (!user) return null;
@@ -303,20 +386,24 @@ async function fetchWithAuth(
 ): Promise<Response | null> {
   let headers = await getAuthHeaders(false);
   if (!headers) return null;
-  let res = await fetch(url, {
+  const target = resolveApiUrl(url);
+  const isCrossOrigin = target.startsWith('http://') || target.startsWith('https://');
+  const credentials: RequestCredentials = isCrossOrigin ? 'omit' : 'same-origin';
+
+  let res = await fetch(target, {
     ...init,
     headers,
     cache: 'no-store',
-    credentials: 'same-origin',
+    credentials,
   });
   if (res.status === 401 || res.status === 403) {
     headers = await getAuthHeaders(true);
     if (headers) {
-      res = await fetch(url, {
+      res = await fetch(target, {
         ...init,
         headers,
         cache: 'no-store',
-        credentials: 'same-origin',
+        credentials,
       });
     }
   }
@@ -351,14 +438,16 @@ async function parseGatewayResponse(res: Response | null): Promise<WhatsAppGatew
   }
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
+    const hasCustomGateway = Boolean(getWhatsAppGatewayBaseUrl());
     const host = typeof window !== 'undefined' ? window.location.hostname : '';
-    const isStaticPages = host.endsWith('.pages.dev') || host.endsWith('.netlify.app') || host.endsWith('.vercel.app');
+    const isStaticPages =
+      host.endsWith('.pages.dev') || host.endsWith('.netlify.app') || host.endsWith('.vercel.app');
     return {
       ...EMPTY_GATEWAY,
       status: 'unavailable',
-      lastError: isStaticPages
-        ? 'أنت تفتح حالياً نسخة استضافة ثابتة (Cloudflare Pages) لا تشغّل خادم Node / Baileys الخلفي. لربط واتساب بالباركود والإرسال التلقائي افتح نسخة الخادم (AI Studio أو VPS يعمل بـ npm start)، بينما يظل الإرسال السريع عبر رابط واتساب متاحاً في تبويب «بوابات الدفع».'
-        : 'خادم واتساب الخلفي غير متاح في هذه النسخة (تأكد من تشغيل السيرفر عبر npm run dev أو npm start).',
+      lastError: isStaticPages && !hasCustomGateway
+        ? 'أنت تفتح حالياً نسخة استضافة ثابتة (Cloudflare Pages) لا تشغّل خادم Node / Baileys الخلفي. الصق رابط خادم الواتساب (AI Studio أو VPS) في الحقل بالأسفل للربط المباشر من هنا، أو افتح لوحة التحكم من رابط الخادم مباشرة.'
+        : 'خادم واتساب الخلفي غير متاح على الرابط الحالي. تحقق من تشغيل السيرفر أو عدّل رابط الخادم بالأسفل.',
     };
   }
   const data = (await res.json()) as Partial<WhatsAppGatewaySnapshot> & {

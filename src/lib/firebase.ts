@@ -1,5 +1,11 @@
 import {initializeApp} from 'firebase/app';
-import {getAuth} from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  getAuth,
+  inMemoryPersistence,
+  setPersistence,
+} from 'firebase/auth';
 import {doc, getDocFromServer, getFirestore} from 'firebase/firestore';
 import {getStorage} from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -9,6 +15,12 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const storage = getStorage(app);
+
+void setPersistence(auth, browserLocalPersistence).catch(() =>
+  setPersistence(auth, browserSessionPersistence).catch(() =>
+    setPersistence(auth, inMemoryPersistence).catch(() => {}),
+  ),
+);
 
 export enum OperationType {
   CREATE = 'create',

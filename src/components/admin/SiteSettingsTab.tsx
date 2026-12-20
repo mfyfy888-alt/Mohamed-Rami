@@ -33,80 +33,137 @@ export const SiteSettingsTab: React.FC<SiteSettingsTabProps> = ({
   const [faq, setFaq] = useState<FaqItem[]>(initialSettings.faq);
   const [bulkDiscountPct, setBulkDiscountPct] = useState<number>(20);
   const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [feedback, setFeedback] = useState<{type: 'success' | 'error'; text: string} | null>(null);
 
   useEffect(() => {
+    if (dirty) return;
     setContact(initialSettings.contact);
     setServices(initialSettings.services);
     setPackages(initialSettings.packages);
     setFaq(initialSettings.faq);
-  }, [initialSettings]);
+  }, [initialSettings, dirty]);
 
-  const handleApplyDiscountToAll = (pct: number) => {
-    const safePct = Math.min(95, Math.max(1, Math.round(pct)));
-    setPackages((prev) =>
-      prev.map((p) => {
-        const computed = applyPercentDiscount(p.price, safePct);
-        return {
-          ...p,
-          showPrice: true,
-          discountEnabled: true,
-          discountPrice: {
-            ar: computed.ar || p.discountPrice?.ar || '',
-            en: computed.en || p.discountPrice?.en || '',
-          },
-          discountLabel: {
-            ar: p.discountLabel?.ar?.trim() || `خصم ${safePct}%`,
-            en: p.discountLabel?.en?.trim() || `${safePct}% OFF`,
-          },
-        };
-      }),
+  const persistAllSettings = async (
+    nextPackages: PackageItem[],
+    successMsgAr: string,
+    successMsgEn: string,
+  ) => {
+    // Validate required localized fields matching firestore.rules
+    const invalidPkg = nextPackages.find(
+      (p) =>
+        !p.name.ar.trim() ||
+        !p.name.en.trim() ||
+        !p.summary.ar.trim() ||
+        !p.summary.en.trim(),
     );
-    setFeedback({
-      type: 'success',
-      text:
-        lang === 'ar'
-          ? `تم تطبيق خصم ${safePct}% على كل الباقات. اضغط «حفظ التغييرات» لتحديث الموقع فوراً.`
-          : `Applied ${safePct}% discount to all packages. Click "Save Changes" to publish.`,
-    });
-  };
+    if (invalidPkg) {
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'يرجى تعبئة اسم الباقة والوصف بالعربي والإنجليزي أولاً قبل الحفظ.'
+            : 'Please fill in package name and summary in both Arabic and English before saving.',
+      });
+      return false;
+    }
 
-  const handleClearAllDiscounts = () => {
-    setPackages((prev) => prev.map((p) => ({...p, discountEnabled: false})));
-    setFeedback({
-      type: 'success',
-      text:
-        lang === 'ar'
-          ? 'تم إلغاء الخصم من كل الباقات. اضغط «حفظ التغييرات» لحفظ التعديل.'
-          : 'Cleared discounts from all packages. Click "Save Changes" to save.',
-    });
-  };
-
-  const handleSave = async () => {
     setSaving(true);
     setFeedback(null);
     try {
-      await saveSiteSettingsAdmin({contact, services, packages, faq});
+      await saveSiteSettingsAdmin({contact, services, packages: nextPackages, faq});
+      setDirty(false);
       await onSaved();
       setFeedback({
         type: 'success',
-        text:
-          lang === 'ar'
-            ? 'تم حفظ إعدادات الموقع بنجاح.'
-            : 'Site settings saved successfully.',
+        text: lang === 'ar' ? successMsgAr : successMsgEn,
       });
+      return true;
     } catch (err) {
       console.error(err);
       setFeedback({
         type: 'error',
         text:
           lang === 'ar'
-            ? 'تعذر حفظ الإعدادات. تحقق من الحقول وصلاحيات الحساب.'
-            : 'Failed to save settings. Please check the fields and admin permissions.',
+            ? 'تعذر حفظ الإعدادات. تأكد من صلاحيات المسؤول واتصال الإنترنت وحاول مجدداً.'
+            : 'Failed to save settings. Check admin permissions and connection, then try again.',
       });
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleApplyDiscountToAll = (pct: number) => {
+    const safePct = Math.min(95, Math.max(1, Math.round(pct)));
+    const nextPackages = packages.map((p) => {
+      const computed = applyPercentDiscount(p.price, safePct);
+      return {
+        ...p,
+        showPrice: true,
+        discountEnabled: true,
+        discountPrice: {
+          ar: computed.ar || p.discountPrice?.ar || '',
+          en: computed.en || p.discountPrice?.en || '',
+        },
+        discountLabel: {
+          ar: `خصم ${safePct}%`,
+          en: `${safePct}% OFF`,
+        },
+      };
+    });
+    setPackages(nextPackages);
+    void persistAllSettings(
+      nextPackages,
+      `تم تطبيق وحفظ خصم ${safePct}% على كل الباقات وظهوره فوراً في الموقع!`,
+      `Applied and saved ${safePct}% discount to all packages — live on the site now!`,
+    );
+  };
+
+  const handleClearAllDiscounts = () => {
+    const nextPackages = packages.map((p) => ({...p, discountEnabled: false}));
+    setPackages(nextPackages);
+    void persistAllSettings(
+      nextPackages,
+      'تم إلغاء وحفظ إزالة الخصم من كل الباقات وتحديث الموقع فوراً!',
+      'Removed and saved discounts from all packages — live on the site now!',
+    );
+  };
+
+  const handleTogglePackageDiscount = (idx: number, enable: boolean) => {
+    const nextPackages = packages.map((p, i) => {
+      if (i !== idx) return p;
+      if (!enable) return {...p, discountEnabled: false};
+      const safePct = Math.min(95, Math.max(1, Math.round(bulkDiscountPct || 20)));
+      const computed = applyPercentDiscount(p.price, safePct);
+      return {
+        ...p,
+        discountEnabled: true,
+        showPrice: true,
+        discountPrice: {
+          ar: p.discountPrice?.ar?.trim() || computed.ar,
+          en: p.discountPrice?.en?.trim() || computed.en,
+        },
+      };
+    });
+    setPackages(nextPackages);
+    void persistAllSettings(
+      nextPackages,
+      enable
+        ? 'تم تفعيل وحفظ الخصم على الباقة وظهوره فوراً في الموقع!'
+        : 'تم إلغاء وحفظ إزالة الخصم عن الباقة وتحديث الموقع فوراً!',
+      enable
+        ? 'Discount enabled and saved — live on the site now!'
+        : 'Discount removed and saved — live on the site now!',
+    );
+  };
+
+  const handleSave = async () => {
+    await persistAllSettings(
+      packages,
+      'تم حفظ وتطبيق إعدادات الباقات والخصومات فوراً على الموقع!',
+      'Settings and package discounts saved and applied live!',
+    );
   };
 
   const fieldClass =
@@ -498,14 +555,9 @@ export const SiteSettingsTab: React.FC<SiteSettingsTabProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() =>
-                          setPackages((prev) =>
-                            prev.map((p, i) =>
-                              i === idx ? {...p, discountEnabled: false} : p,
-                            ),
-                          )
-                        }
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                        disabled={saving}
+                        onClick={() => handleTogglePackageDiscount(idx, false)}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 disabled:opacity-60 cursor-pointer"
                       >
                         <X className="h-3.5 w-3.5" />
                         <span>{lang === 'ar' ? 'إلغاء الخصم' : 'Remove Discount'}</span>
@@ -514,24 +566,9 @@ export const SiteSettingsTab: React.FC<SiteSettingsTabProps> = ({
                   ) : (
                     <button
                       type="button"
-                      onClick={() =>
-                        setPackages((prev) =>
-                          prev.map((p, i) => {
-                            if (i !== idx) return p;
-                            const computed = applyPercentDiscount(p.price, bulkDiscountPct || 20);
-                            return {
-                              ...p,
-                              discountEnabled: true,
-                              showPrice: true,
-                              discountPrice: {
-                                ar: p.discountPrice?.ar?.trim() || computed.ar,
-                                en: p.discountPrice?.en?.trim() || computed.en,
-                              },
-                            };
-                          }),
-                        )
-                      }
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#22D3EE]/60 bg-[#22D3EE]/15 px-3.5 text-xs font-bold text-[#22D3EE] transition hover:bg-[#22D3EE]/25 cursor-pointer"
+                      disabled={saving}
+                      onClick={() => handleTogglePackageDiscount(idx, true)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#22D3EE]/60 bg-[#22D3EE]/15 px-3.5 text-xs font-bold text-[#22D3EE] transition hover:bg-[#22D3EE]/25 disabled:opacity-60 cursor-pointer"
                     >
                       <Percent className="h-3.5 w-3.5" />
                       <span>{lang === 'ar' ? 'تطبيق خصم' : 'Apply Discount'}</span>

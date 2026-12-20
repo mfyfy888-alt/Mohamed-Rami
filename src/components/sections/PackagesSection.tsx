@@ -493,14 +493,24 @@ export const PackagesSection: React.FC = () => {
                                 <span>{discountBadgeText}</span>
                               </span>
                             </div>
-                            <p className="text-2xl font-extrabold brand-gradient-text tabular-nums sm:text-3xl">
-                              {discountedPrice}
-                            </p>
+                            <div className="flex flex-wrap items-baseline gap-2">
+                              <p className="text-2xl font-extrabold brand-gradient-text tabular-nums sm:text-3xl">
+                                {discountedPrice}
+                              </p>
+                              <span className="text-[11px] font-medium text-[#94A3B8]">
+                                {lang === 'ar' ? 'جنيه مصري' : 'USD'}
+                              </span>
+                            </div>
                           </div>
                         ) : (
-                          <p className="text-2xl font-extrabold brand-gradient-text tabular-nums sm:text-3xl">
-                            {originalPrice || discountedPrice}
-                          </p>
+                          <div className="flex flex-wrap items-baseline gap-2">
+                            <p className="text-2xl font-extrabold brand-gradient-text tabular-nums sm:text-3xl">
+                              {originalPrice || discountedPrice}
+                            </p>
+                            <span className="text-[11px] font-medium text-[#94A3B8]">
+                              {lang === 'ar' ? 'جنيه مصري' : 'USD'}
+                            </span>
+                          </div>
                         )}
                       </div>
                     )}
@@ -597,6 +607,11 @@ export const PackagesSection: React.FC = () => {
                 : `Accepted payment methods: ${enabledMethodNames.join(' · ')}`}
             </p>
           )}
+          <p>
+            {lang === 'ar'
+              ? 'الأسعار تُعرض تلقائياً بالجنيه المصري (ج.م) عند اختيار اللغة العربية، وبالدولار ($) عند التبديل إلى الإنجليزية.'
+              : 'Prices automatically display in USD ($) in English and Egyptian Pounds (ج.م) when switched to Arabic.'}
+          </p>
           <p>{UI_TEXT.packages.priceNote[lang]}</p>
         </div>
       </div>

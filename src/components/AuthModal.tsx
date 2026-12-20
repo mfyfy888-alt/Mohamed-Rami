@@ -66,6 +66,7 @@ export const AuthModal: React.FC = () => {
   const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorDomain, setErrorDomain] = useState<string | null>(null);
+  const [errorConsoleUrl, setErrorConsoleUrl] = useState<string | null>(null);
   const [copiedDomain, setCopiedDomain] = useState(false);
   const [resetSent, setResetSent] = useState(false);
 
@@ -73,6 +74,9 @@ export const AuthModal: React.FC = () => {
   const projectId = (firebaseConfig as {projectId?: string}).projectId || '';
   const authSettingsUrl = projectId
     ? `https://console.firebase.google.com/project/${projectId}/authentication/settings`
+    : 'https://console.firebase.google.com';
+  const authProvidersUrl = projectId
+    ? `https://console.firebase.google.com/project/${projectId}/authentication/providers`
     : 'https://console.firebase.google.com';
 
   useEffect(() => {
@@ -98,6 +102,7 @@ export const AuthModal: React.FC = () => {
         : '';
 
     setErrorDomain(null);
+    setErrorConsoleUrl(null);
 
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
       return null;
@@ -105,19 +110,26 @@ export const AuthModal: React.FC = () => {
     if (code === 'auth/unauthorized-domain') {
       const host = typeof window !== 'undefined' ? window.location.hostname : '';
       setErrorDomain(host);
+      setErrorConsoleUrl(authSettingsUrl);
       return lang === 'ar'
         ? `هذا النطاق (${host}) غير مضاف بعد في إعدادات Firebase Authentication → Authorized domains.`
         : `This domain (${host}) is not authorized in Firebase Authentication → Authorized domains yet.`;
     }
     if (code === 'auth/popup-blocked') {
       return lang === 'ar'
-        ? 'تم حظر نافذة تسجيل الدخول المنبثقة. اسمح بالنوافذ المنبثقة لهذا الموقع وحاول مرة أخرى.'
-        : 'Sign-in popup was blocked by your browser. Please allow popups and try again.';
+        ? 'تم حظر نافذة تسجيل الدخول المنبثقة على هذا المتصفح. اسمح بالنوافذ المنبثقة، أو استخدم تسجيل الدخول بالبريد وكلمة السر بالأسفل.'
+        : 'Sign-in popup was blocked. Allow popups or sign in with email & password below.';
+    }
+    if (code === 'auth/operation-not-supported-in-this-environment') {
+      return lang === 'ar'
+        ? 'هذا المتصفح الداخلي لا يدعم نوافذ Google المنبثقة. افتح الموقع في Chrome أو Safari أو سجّل الدخول بالبريد وكلمة السر بالأسفل.'
+        : 'This embedded browser does not support Google popups. Open in Chrome/Safari or use email & password below.';
     }
     if (code === 'auth/operation-not-allowed') {
+      setErrorConsoleUrl(authProvidersUrl);
       return lang === 'ar'
-        ? 'تسجيل الدخول بالبريد وكلمة السر غير مفعّل حالياً. استخدم تسجيل الدخول بحساب Gmail (Google) بالأعلى أو فعّل مزود Email/Password من Firebase Console.'
-        : 'Email/Password sign-in is not enabled yet. Please use Google sign-in above.';
+        ? 'طريقة تسجيل الدخول هذه غير مفعّلة حالياً في Firebase Console → Authentication → Sign-in method. فعّل مزود Email/Password و Google.'
+        : 'This sign-in method is not enabled in Firebase Console → Authentication → Sign-in method.';
     }
     if (
       code === 'auth/invalid-credential' ||
@@ -127,6 +139,11 @@ export const AuthModal: React.FC = () => {
       return lang === 'ar'
         ? 'البريد الإلكتروني أو كلمة السر غير صحيحة. يمكنك استخدام زر "نسيت كلمة السر؟" لاستعادتها.'
         : 'Invalid email or password. Use "Forgot password?" to reset it.';
+    }
+    if (code === 'auth/user-disabled') {
+      return lang === 'ar'
+        ? 'تم تعطيل هذا الحساب. تواصل مع إدارة الموقع للمساعدة.'
+        : 'This account has been disabled.';
     }
     if (code === 'auth/email-already-in-use') {
       return lang === 'ar'
@@ -138,7 +155,7 @@ export const AuthModal: React.FC = () => {
         ? 'كلمة السر ضعيفة. يرجى استخدام 6 أحرف على الأقل.'
         : 'Password is too weak. Please use at least 6 characters.';
     }
-    if (code === 'auth/invalid-email') {
+    if (code === 'auth/invalid-email' || code === 'auth/missing-email') {
       return lang === 'ar'
         ? 'صيغة البريد الإلكتروني غير صحيحة.'
         : 'Please enter a valid email address.';
@@ -150,8 +167,8 @@ export const AuthModal: React.FC = () => {
     }
     if (code === 'auth/network-request-failed') {
       return lang === 'ar'
-        ? 'تعذر الاتصال بخادم تسجيل الدخول. تأكد من اتصالك بالإنترنت.'
-        : 'Network error while contacting the sign-in server. Check your connection.';
+        ? 'تعذر الاتصال بخادم تسجيل الدخول. تأكد من الإنترنت أو جرّب إيقاف مانع الإعلانات مؤقتاً.'
+        : 'Network error while contacting the sign-in server. Check your connection or ad blocker.';
     }
     if (code === 'auth/web-storage-unsupported') {
       return lang === 'ar'
@@ -163,21 +180,28 @@ export const AuthModal: React.FC = () => {
         ? 'هذا البريد مرتبط بطريقة دخول أخرى. جرّب تسجيل الدخول بحساب Google.'
         : 'An account already exists with this email using another sign-in method.';
     }
+    if (code === 'auth/internal-error' || code === 'auth/invalid-api-key') {
+      return lang === 'ar'
+        ? `تعذر إتمام تسجيل الدخول (${code}). جرّب فتح الموقع في Chrome أو Safari أو أعد المحاولة بعد تحديث الصفحة.`
+        : `Sign-in failed (${code}). Try opening in Chrome/Safari or refreshing the page.`;
+    }
+    console.error('[AuthModal] Unexpected auth error:', code, err);
     return lang === 'ar'
-      ? 'حدث خطأ أثناء العملية. يرجى المحاولة مرة أخرى.'
-      : 'Something went wrong. Please try again.';
+      ? `حدث خطأ أثناء العملية${code ? ` (${code})` : ''}. يرجى المحاولة مرة أخرى.`
+      : `Something went wrong${code ? ` (${code})` : ''}. Please try again.`;
   };
 
   const handleGoogleSignIn = async () => {
     setError(null);
     setErrorDomain(null);
+    setErrorConsoleUrl(null);
     setResetSent(false);
     setGoogleBusy(true);
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({prompt: 'select_account'});
       const result = await signInWithPopup(auth, provider);
-      await syncClientProfile(result.user);
+      void syncClientProfile(result.user);
       closeAuthModal();
     } catch (err) {
       const msg = mapAuthError(err);
@@ -234,10 +258,10 @@ export const AuthModal: React.FC = () => {
         if (cleanName) {
           await updateProfile(cred.user, {displayName: cleanName});
         }
-        await syncClientProfile(cred.user);
+        void syncClientProfile(cred.user);
       } else {
         const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
-        await syncClientProfile(cred.user);
+        void syncClientProfile(cred.user);
       }
       closeAuthModal();
     } catch (err) {
@@ -490,29 +514,33 @@ export const AuthModal: React.FC = () => {
                         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
                         <span>{error}</span>
                       </div>
-                      {errorDomain && (
+                      {(errorDomain || errorConsoleUrl) && (
                         <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => void handleCopyDomain()}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-400/35 bg-red-950/60 px-2.5 text-[11px] font-semibold text-red-100 hover:bg-red-900/50 cursor-pointer"
-                          >
-                            {copiedDomain ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-400" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )}
-                            <span>{copiedDomain ? (lang === 'ar' ? 'تم النسخ' : 'Copied') : errorDomain}</span>
-                          </button>
-                          <a
-                            href={authSettingsUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-red-500/20 px-2.5 text-[11px] font-semibold text-red-100 hover:bg-red-500/30"
-                          >
-                            <span>{lang === 'ar' ? 'فتح إعدادات Firebase' : 'Open Firebase'}</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
+                          {errorDomain && (
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyDomain()}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-400/35 bg-red-950/60 px-2.5 text-[11px] font-semibold text-red-100 hover:bg-red-900/50 cursor-pointer"
+                            >
+                              {copiedDomain ? (
+                                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                              <span>{copiedDomain ? (lang === 'ar' ? 'تم النسخ' : 'Copied') : errorDomain}</span>
+                            </button>
+                          )}
+                          {errorConsoleUrl && (
+                            <a
+                              href={errorConsoleUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-red-500/20 px-2.5 text-[11px] font-semibold text-red-100 hover:bg-red-500/30"
+                            >
+                              <span>{lang === 'ar' ? 'فتح إعدادات Firebase' : 'Open Firebase'}</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
                         </div>
                       )}
                     </div>
