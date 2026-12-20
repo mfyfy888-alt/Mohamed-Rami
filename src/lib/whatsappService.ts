@@ -6,6 +6,7 @@ import type {PaymentMethod, PaymentRequestDoc} from './paymentService';
 export type WhatsAppTemplateKey = 'verified' | 'completed' | 'rejected' | 'followUp';
 
 export interface WhatsAppSettingsDoc {
+  systemPhone?: string;
   autoSendOnStatusChange: boolean;
   verifiedTemplate: LocalizedText;
   completedTemplate: LocalizedText;
@@ -106,6 +107,7 @@ export interface MessageLogsResponse {
 }
 
 export const DEFAULT_WHATSAPP_SETTINGS: WhatsAppSettingsDoc = {
+  systemPhone: '',
   autoSendOnStatusChange: true,
   verifiedTemplate: {
     ar: 'أهلاً {clientName}، تم تأكيد الدفع ({amount} عبر {method}) وتفعيل باقة "{packageName}" بنجاح!\nيمكنك متابعة حالة التفعيل مباشرة من هنا:\n{trackingUrl}\nرقم الطلب: {orderId}',
@@ -211,6 +213,8 @@ export async function fetchWhatsAppSettingsAdmin(): Promise<WhatsAppSettingsDoc>
     if (!snap.exists()) return DEFAULT_WHATSAPP_SETTINGS;
     const data = snap.data() as Record<string, unknown>;
     return {
+      systemPhone:
+        typeof data.systemPhone === 'string' ? data.systemPhone.replace(/[^\d]/g, '').slice(0, 20) : '',
       autoSendOnStatusChange:
         typeof data.autoSendOnStatusChange === 'boolean' ? data.autoSendOnStatusChange : true,
       verifiedTemplate: readLocalized(data.verifiedTemplate, DEFAULT_WHATSAPP_SETTINGS.verifiedTemplate),
@@ -235,8 +239,10 @@ export async function saveWhatsAppSettingsAdmin(
     ar: (pair.ar.trim() || fallback.ar).slice(0, 1500),
     en: (pair.en.trim() || fallback.en).slice(0, 1500),
   });
+  const sanitizedPhone = normalizeWaPhone(settings.systemPhone || '').slice(0, 20);
   try {
     await setDoc(doc(db, 'settings', 'whatsapp'), {
+      systemPhone: sanitizedPhone,
       autoSendOnStatusChange: Boolean(settings.autoSendOnStatusChange),
       verifiedTemplate: clampPair(settings.verifiedTemplate, DEFAULT_WHATSAPP_SETTINGS.verifiedTemplate),
       completedTemplate: clampPair(
@@ -446,8 +452,8 @@ async function parseGatewayResponse(res: Response | null): Promise<WhatsAppGatew
       ...EMPTY_GATEWAY,
       status: 'unavailable',
       lastError: isStaticPages && !hasCustomGateway
-        ? 'أنت تفتح حالياً نسخة استضافة ثابتة (Cloudflare Pages) لا تشغّل خادم Node / Baileys الخلفي. الصق رابط خادم الواتساب (AI Studio أو VPS) في الحقل بالأسفل للربط المباشر من هنا، أو افتح لوحة التحكم من رابط الخادم مباشرة.'
-        : 'خادم واتساب الخلفي غير متاح على الرابط الحالي. تحقق من تشغيل السيرفر أو عدّل رابط الخادم بالأسفل.',
+        ? 'النسخة الحالية على Cloudflare Pages (استضافة ثابتة بدون خادم واتساب). افتح لوحة التحكم من رابط السيرفر المباشر لتوليد الباركود.'
+        : 'خادم واتساب غير متاح حالياً. تأكد من تشغيل السيرفر ثم أعد المحاولة.',
     };
   }
   const data = (await res.json()) as Partial<WhatsAppGatewaySnapshot> & {
@@ -478,11 +484,15 @@ export async function fetchWhatsAppGatewayStatus(): Promise<WhatsAppGatewaySnaps
   }
 }
 
-export async function connectWhatsAppGateway(fresh = false): Promise<WhatsAppGatewaySnapshot> {
+export async function connectWhatsAppGateway(
+  fresh = false,
+  phone?: string,
+): Promise<WhatsAppGatewaySnapshot> {
   try {
+    const cleanPhone = phone ? normalizeWaPhone(phone) : '';
     const res = await fetchWithAuth('/api/whatsapp/connect', {
       method: 'POST',
-      body: JSON.stringify({fresh}),
+      body: JSON.stringify({fresh, ...(cleanPhone ? {phone: cleanPhone} : {})}),
     });
     return await parseGatewayResponse(res);
   } catch {

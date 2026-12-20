@@ -261,6 +261,7 @@
       "description": "Admin-only WhatsApp automated message templates and auto-send preference stored at /settings/whatsapp.",
       "type": "object",
       "properties": {
+        "systemPhone": { "type": "string", "maxLength": 20, "pattern": "^[0-9]*$", "description": "Normalized system WhatsApp phone number digits saved permanently for pairing and reference." },
         "autoSendOnStatusChange": { "type": "boolean" },
         "verifiedTemplate": { "type": "object", "description": "Localized template sent on package activation { ar, en }." },
         "completedTemplate": { "type": "object", "description": "Localized template sent on completion/deactivation { ar, en }." },

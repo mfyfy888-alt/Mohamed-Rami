@@ -272,6 +272,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.keys().hasOnly([
+          'systemPhone',
           'autoSendOnStatusChange',
           'verifiedTemplate',
           'completedTemplate',
@@ -279,6 +280,7 @@ service cloud.firestore {
           'followUpTemplate',
           'updatedAt'
         ])
+        && (!('systemPhone' in data) || (data.systemPhone is string && data.systemPhone.size() <= 20 && data.systemPhone.matches('^[0-9]*$')))
         && data.autoSendOnStatusChange is bool
         && isLocalizedPair(data.verifiedTemplate, 1, 1500)
         && isLocalizedPair(data.completedTemplate, 1, 1500)
@@ -514,6 +516,7 @@ service cloud.firestore {
             settingsId == 'whatsapp' &&
             isValidWhatsAppSettingsData(incoming()) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
+              'systemPhone',
               'autoSendOnStatusChange',
               'verifiedTemplate',
               'completedTemplate',

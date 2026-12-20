@@ -519,7 +519,10 @@ function stopWithFatalError(code: StopReasonCode, arabicMessage: string, wipeAut
   }
 }
 
-async function startWhatsAppConnection(forceFreshQr = false): Promise<void> {
+async function startWhatsAppConnection(
+  forceFreshQr = false,
+  preferredPhone?: string | null,
+): Promise<void> {
   if (connectInFlight) return;
   if (status === 'connected' && sock && !forceFreshQr) return;
 
@@ -547,10 +550,20 @@ async function startWhatsAppConnection(forceFreshQr = false): Promise<void> {
 
     if (forceFreshQr) {
       clearAuthCredsKeepLogs();
-      savedMeta = {phone: null, displayName: null, connectedAt: null};
+      savedMeta = {
+        phone: preferredPhone ?? savedMeta.phone ?? null,
+        displayName: null,
+        connectedAt: null,
+      };
+      if (savedMeta.phone) {
+        saveSystemMeta(savedMeta);
+      }
       qrDataUrl = null;
       connectedPhone = null;
       displayName = null;
+    } else if (preferredPhone) {
+      savedMeta = {...savedMeta, phone: preferredPhone};
+      saveSystemMeta(savedMeta);
     }
 
     ensureSessionDir();
@@ -1058,8 +1071,17 @@ async function createServer(): Promise<void> {
   });
 
   apiRouter.post('/whatsapp/connect', (req: AuthedRequest, res: Response) => {
-    const fresh = Boolean((req.body as {fresh?: unknown} | undefined)?.fresh);
-    void startWhatsAppConnection(fresh);
+    const body = (req.body || {}) as {fresh?: unknown; phone?: unknown};
+    const fresh = Boolean(body.fresh);
+    const preferredPhone =
+      typeof body.phone === 'string' && body.phone.trim()
+        ? normalizePhoneDigits(body.phone)
+        : null;
+    if (preferredPhone) {
+      savedMeta = {...savedMeta, phone: preferredPhone};
+      saveSystemMeta(savedMeta);
+    }
+    void startWhatsAppConnection(fresh, preferredPhone);
     res.json({ok: true, ...getGatewaySnapshot()});
   });
 

@@ -40,6 +40,7 @@ import {
   fetchWhatsAppLogs,
   fetchWhatsAppSettingsAdmin,
   getWhatsAppGatewayBaseUrl,
+  normalizeWaPhone,
   pauseBulkCampaign,
   pingWhatsAppGateway,
   renderWhatsAppTemplate,
@@ -154,6 +155,8 @@ export const WhatsAppAdminTab: React.FC = () => {
   const [gatewayUrlInput, setGatewayUrlInput] = useState(() => getWhatsAppGatewayBaseUrl());
   const [testingGatewayUrl, setTestingGatewayUrl] = useState(false);
   const [showGatewayUrlConfig, setShowGatewayUrlConfig] = useState(false);
+  const [systemPhoneInput, setSystemPhoneInput] = useState('');
+  const [savingSystemPhone, setSavingSystemPhone] = useState(false);
 
   // Single test message
   const [testPhone, setTestPhone] = useState('');
@@ -166,6 +169,7 @@ export const WhatsAppAdminTab: React.FC = () => {
 
   // Templates state
   const [templates, setTemplates] = useState<Omit<WhatsAppSettingsDoc, 'updatedAt'>>({
+    systemPhone: '',
     autoSendOnStatusChange: DEFAULT_WHATSAPP_SETTINGS.autoSendOnStatusChange,
     verifiedTemplate: DEFAULT_WHATSAPP_SETTINGS.verifiedTemplate,
     completedTemplate: DEFAULT_WHATSAPP_SETTINGS.completedTemplate,
@@ -295,13 +299,16 @@ export const WhatsAppAdminTab: React.FC = () => {
       try {
         const docData = await fetchWhatsAppSettingsAdmin();
         if (!active) return;
+        const savedPhone = docData.systemPhone || '';
         setTemplates({
+          systemPhone: savedPhone,
           autoSendOnStatusChange: docData.autoSendOnStatusChange,
           verifiedTemplate: docData.verifiedTemplate,
           completedTemplate: docData.completedTemplate,
           rejectedTemplate: docData.rejectedTemplate,
           followUpTemplate: docData.followUpTemplate,
         });
+        setSystemPhoneInput((prev) => prev || savedPhone);
         setBulkMessage(docData.followUpTemplate[lang]);
       } catch {
         // Keep defaults
@@ -354,11 +361,80 @@ export const WhatsAppAdminTab: React.FC = () => {
     });
   }, [logs, logFilter, logSearch]);
 
+  // Sync input with server-saved phone if Firestore didn't have one yet
+  useEffect(() => {
+    const serverPhone = gateway.phone || gateway.savedPhone || '';
+    if (serverPhone) {
+      setSystemPhoneInput((prev) => prev || serverPhone);
+    }
+  }, [gateway.phone, gateway.savedPhone]);
+
   // Actions
+  const handleSaveSystemPhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const normalized = normalizeWaPhone(systemPhoneInput);
+    if (!/^[0-9]{8,15}$/.test(normalized)) {
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'أدخل رقم واتساب صحيح (مثال: 01153925722 أو 201153925722).'
+            : 'Enter a valid WhatsApp number (e.g. 01153925722 or 201153925722).',
+      });
+      return;
+    }
+
+    setSavingSystemPhone(true);
+    setGatewayBusy(true);
+    setFeedback(null);
+    const updatedTemplates = {...templates, systemPhone: normalized};
+    setTemplates(updatedTemplates);
+    setSystemPhoneInput(normalized);
+
+    let savedInFirestore = false;
+    try {
+      await saveWhatsAppSettingsAdmin(updatedTemplates);
+      savedInFirestore = true;
+    } catch {
+      // Proceed to QR attempt even if settings write fails
+    }
+
+    const snap = await connectWhatsAppGateway(true, normalized);
+    setGateway(snap);
+    setSavingSystemPhone(false);
+    setGatewayBusy(false);
+
+    if (snap.status === 'unavailable') {
+      setFeedback({
+        type: savedInFirestore ? 'success' : 'error',
+        text: savedInFirestore
+          ? lang === 'ar'
+            ? 'تم حفظ رقم الواتساب بنجاح في قاعدة البيانات! لكن لتوليد الباركود افتح لوحة التحكم من رابط السيرفر المباشر (نسخة Cloudflare Pages ثابتة بدون خادم).'
+            : 'WhatsApp number saved permanently! Open the admin panel from the live server URL to generate the QR code.'
+          : snap.lastError || (lang === 'ar' ? 'خادم واتساب غير متاح حالياً.' : 'WhatsApp server unavailable.'),
+      });
+      return;
+    }
+
+    if (snap.status === 'error' && snap.lastError) {
+      setFeedback({type: 'error', text: snap.lastError});
+      return;
+    }
+
+    setFeedback({
+      type: 'success',
+      text:
+        lang === 'ar'
+          ? 'تم حفظ الرقم بنجاح وجارٍ عرض الباركود — بعد المسح سيظل واتساب متصلاً حتى لو سجلت خروج من لوحة التحكم.'
+          : 'Number saved and QR code requested — once scanned, the session stays connected even after signing out.',
+    });
+  };
+
   const handleConnect = async (fresh: boolean) => {
     setGatewayBusy(true);
     setFeedback(null);
-    const snap = await connectWhatsAppGateway(fresh);
+    const cleanPhone = normalizeWaPhone(systemPhoneInput || templates.systemPhone || '');
+    const snap = await connectWhatsAppGateway(fresh, cleanPhone || undefined);
     setGateway(snap);
     setGatewayBusy(false);
     if (snap.status === 'unavailable' || (snap.status === 'error' && snap.lastError)) {
@@ -367,8 +443,8 @@ export const WhatsAppAdminTab: React.FC = () => {
         text:
           snap.lastError ||
           (lang === 'ar'
-            ? 'خادم واتساب الخلفي (Node / Baileys) غير شغال في بيئة الاستضافة دي. يشتغل الربط بالباركود والإرسال الجماعي تلقائياً عند تشغيل السيرفر (`npm run dev` أو `npm start`).'
-            : 'The Node/Baileys backend is not running in this environment. QR pairing and bulk sending require the Node server.'),
+            ? 'خادم واتساب الخلفي غير متاح على هذا الرابط حالياً.'
+            : 'The Node/Baileys backend is not running at this URL.'),
       });
     }
   };
@@ -713,12 +789,12 @@ export const WhatsAppAdminTab: React.FC = () => {
             >
               {statusBadge.text}
             </span>
-            {(gateway.savedPhone || gateway.phone) && (
+            {(gateway.phone || gateway.savedPhone || templates.systemPhone) && (
               <span
                 dir="ltr"
                 className="inline-flex items-center rounded-md border border-[#6366F1]/25 bg-[#0B1020] px-3 py-1.5 font-mono text-xs font-semibold text-[#22D3EE]"
               >
-                +{gateway.phone || gateway.savedPhone}
+                +{gateway.phone || gateway.savedPhone || templates.systemPhone}
               </span>
             )}
           </div>
@@ -790,6 +866,59 @@ export const WhatsAppAdminTab: React.FC = () => {
 
               {/* Error details, loop protection & controls */}
               <div className="lg:col-span-7 space-y-4">
+                {/* Persistent System Phone Input -> Save & Immediately Show QR */}
+                <form
+                  onSubmit={(e) => void handleSaveSystemPhone(e)}
+                  className="rounded-xl border border-[#22D3EE]/35 bg-[#0B1020] p-4 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="wa-system-phone"
+                      className="text-xs font-bold text-[#F1F5F9]"
+                    >
+                      {lang === 'ar'
+                        ? 'رقم واتساب السيستم (للربط الدائم)'
+                        : 'System WhatsApp Number (Persistent Link)'}
+                    </label>
+                    {templates.systemPhone && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
+                        <CheckCircle2 className="h-3 w-3" />
+                        <span>{lang === 'ar' ? 'محفوظ' : 'Saved'}</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      id="wa-system-phone"
+                      type="tel"
+                      dir="ltr"
+                      value={systemPhoneInput}
+                      onChange={(e) => setSystemPhoneInput(e.target.value)}
+                      placeholder="01153925722"
+                      className="h-10 flex-1 rounded-lg border border-[#6366F1]/30 bg-[#121A33] px-3.5 font-mono text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#22D3EE] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingSystemPhone || gatewayBusy || !systemPhoneInput.trim()}
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-lg brand-gradient-bg px-4 text-xs font-semibold text-[#F1F5F9] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                    >
+                      {savingSystemPhone ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <QrCode className="h-4 w-4" />
+                      )}
+                      <span>
+                        {lang === 'ar' ? 'حفظ وتوليد الباركود' : 'Save & Show QR'}
+                      </span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[#94A3B8]">
+                    {lang === 'ar'
+                      ? 'بمجرد الحفظ سيظهر الباركود فوراً للمسح، ويظل الرقم والجلسة متصلين في الخلفية حتى بعد تسجيل الخروج من لوحة التحكم.'
+                      : 'Saving generates the QR code right away. Once scanned, the number and session stay connected even after signing out.'}
+                  </p>
+                </form>
+
                 {gateway.lastError && (
                   <div
                     className={`rounded-xl border p-3.5 space-y-2 ${
@@ -804,34 +933,34 @@ export const WhatsAppAdminTab: React.FC = () => {
                       </p>
                     )}
                     <p className="text-xs leading-relaxed">{gateway.lastError}</p>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-3">
                       <button
                         type="button"
                         onClick={() => void refreshGateway()}
                         className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#6366F1]/30 bg-[#1B2547] px-2.5 text-[11px] font-medium text-[#CBD5E1] hover:border-[#22D3EE] cursor-pointer"
                       >
                         <RefreshCw className="h-3 w-3" />
-                        <span>{lang === 'ar' ? 'إعادة فحص الاتصال' : 'Retry Connection Check'}</span>
+                        <span>{lang === 'ar' ? 'إعادة الفحص' : 'Retry'}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setShowGatewayUrlConfig((prev) => !prev)}
-                        className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#22D3EE]/35 bg-[#22D3EE]/10 px-2.5 text-[11px] font-semibold text-[#22D3EE] hover:bg-[#22D3EE]/20 cursor-pointer"
+                        className="text-[11px] font-medium text-[#64748B] underline-offset-4 hover:text-[#CBD5E1] hover:underline cursor-pointer"
                       >
-                        <span>
-                          {lang === 'ar' ? 'إعداد رابط الخادم' : 'Configure Server URL'}
-                        </span>
+                        {lang === 'ar'
+                          ? 'إعداد متقدم: رابط الخادم'
+                          : 'Advanced: Server URL'}
                       </button>
                     </div>
                   </div>
                 )}
 
-                {(gateway.status === 'unavailable' || showGatewayUrlConfig) && (
-                  <div className="rounded-xl border border-[#22D3EE]/30 bg-[#0B1020] p-3.5 space-y-2.5">
-                    <p className="text-xs font-semibold text-[#F1F5F9]">
+                {showGatewayUrlConfig && (
+                  <div className="rounded-xl border border-[#6366F1]/25 bg-[#0B1020] p-3.5 space-y-2.5">
+                    <p className="text-xs font-semibold text-[#CBD5E1]">
                       {lang === 'ar'
-                        ? 'رابط خادم واتساب (Node / Baileys)'
-                        : 'WhatsApp Backend Server URL'}
+                        ? 'رابط خادم واتساب (اختياري للمطورين)'
+                        : 'WhatsApp Backend URL (Optional)'}
                     </p>
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <input
@@ -846,10 +975,10 @@ export const WhatsAppAdminTab: React.FC = () => {
                         type="button"
                         disabled={testingGatewayUrl}
                         onClick={() => void handleSaveGatewayUrl()}
-                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg brand-gradient-bg px-3.5 text-xs font-semibold text-[#F1F5F9] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#6366F1]/35 bg-[#1B2547] px-3.5 text-xs font-semibold text-[#F1F5F9] hover:border-[#22D3EE] disabled:opacity-60 cursor-pointer whitespace-nowrap"
                       >
                         {testingGatewayUrl && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                        <span>{lang === 'ar' ? 'اختبار وحفظ الربط' : 'Test & Save'}</span>
+                        <span>{lang === 'ar' ? 'اختبار وحفظ' : 'Test & Save'}</span>
                       </button>
                     </div>
                   </div>
