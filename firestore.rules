@@ -219,6 +219,154 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPaymentSettingsData(data) {
+      return data.keys().hasAll([
+          'paypalEnabled',
+          'paypalUrl',
+          'paypalNote',
+          'vodafoneEnabled',
+          'vodafoneNumber',
+          'vodafoneHolder',
+          'instapayEnabled',
+          'instapayHandle',
+          'instapayLink',
+          'instapayHolder',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'paypalEnabled',
+          'paypalUrl',
+          'paypalNote',
+          'vodafoneEnabled',
+          'vodafoneNumber',
+          'vodafoneHolder',
+          'instapayEnabled',
+          'instapayHandle',
+          'instapayLink',
+          'instapayHolder',
+          'updatedAt'
+        ])
+        && data.paypalEnabled is bool
+        && isValidSafeUrl(data.paypalUrl, 300)
+        && isLocalizedPair(data.paypalNote, 0, 240)
+        && data.vodafoneEnabled is bool
+        && data.vodafoneNumber is string
+        && data.vodafoneNumber.size() <= 20
+        && data.vodafoneNumber.matches('^[0-9+]*$')
+        && isOptionalString(data.vodafoneHolder, 100)
+        && data.instapayEnabled is bool
+        && isOptionalString(data.instapayHandle, 120)
+        && isValidSafeUrl(data.instapayLink, 300)
+        && isOptionalString(data.instapayHolder, 100)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWhatsAppSettingsData(data) {
+      return data.keys().hasAll([
+          'autoSendOnStatusChange',
+          'verifiedTemplate',
+          'completedTemplate',
+          'rejectedTemplate',
+          'followUpTemplate',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'autoSendOnStatusChange',
+          'verifiedTemplate',
+          'completedTemplate',
+          'rejectedTemplate',
+          'followUpTemplate',
+          'updatedAt'
+        ])
+        && data.autoSendOnStatusChange is bool
+        && isLocalizedPair(data.verifiedTemplate, 1, 1500)
+        && isLocalizedPair(data.completedTemplate, 1, 1500)
+        && isLocalizedPair(data.rejectedTemplate, 1, 1500)
+        && isLocalizedPair(data.followUpTemplate, 1, 1500)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReceiptImage(val) {
+      return val is string
+        && val.size() >= 50
+        && val.size() <= 220000
+        && (
+          val.matches('^data:image/webp;base64,.*') ||
+          val.matches('^data:image/jpeg;base64,.*') ||
+          val.matches('^https://.*')
+        );
+    }
+
+    function isValidPaymentRequestData(data) {
+      return data.keys().hasAll([
+          'packageId',
+          'packageName',
+          'amount',
+          'method',
+          'clientName',
+          'clientPhone',
+          'senderOrRef',
+          'notes',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'packageId',
+          'packageName',
+          'amount',
+          'method',
+          'clientName',
+          'clientPhone',
+          'senderOrRef',
+          'notes',
+          'receiptImage',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.packageId is string && data.packageId.size() >= 1 && data.packageId.size() <= 80
+        && isLocalizedPair(data.packageName, 1, 120)
+        && isOptionalString(data.amount, 80)
+        && data.method is string && data.method in ['paypal', 'vodafone_cash', 'instapay']
+        && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
+        && data.clientPhone is string && data.clientPhone.size() >= 6 && data.clientPhone.size() <= 30
+        && data.senderOrRef is string && data.senderOrRef.size() >= 1 && data.senderOrRef.size() <= 160
+        && isOptionalString(data.notes, 600)
+        && (!('receiptImage' in data) || isValidReceiptImage(data.receiptImage))
+        && data.status is string && data.status in ['pending', 'verified', 'rejected', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentStatusData(data) {
+      return data.keys().hasAll([
+          'packageId',
+          'packageName',
+          'amount',
+          'method',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'packageId',
+          'packageName',
+          'amount',
+          'method',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.packageId is string && data.packageId.size() >= 1 && data.packageId.size() <= 80
+        && isLocalizedPair(data.packageName, 1, 120)
+        && isOptionalString(data.amount, 80)
+        && data.method is string && data.method in ['paypal', 'vodafone_cash', 'instapay']
+        && data.status is string && data.status in ['pending', 'verified', 'rejected', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // /projects/{projectId}
     // Public visitors may read/list ONLY published projects.
@@ -273,35 +421,136 @@ service cloud.firestore {
 
     // -------------------------------------------------------------------------
     // /settings/{settingsId}
-    // Public visitors may GET only the singleton 'site' document.
-    // Only verified admin may create or update it.
+    // Public visitors may GET only the singleton 'site' and 'payment' docs.
+    // Only verified admin may create or update them.
     // -------------------------------------------------------------------------
     match /settings/{settingsId} {
-      allow get: if isValidId(settingsId) && settingsId == 'site';
+      allow get: if isValidId(settingsId) && (
+        settingsId in ['site', 'payment'] ||
+        (settingsId == 'whatsapp' && isAdmin())
+      );
       allow list: if false;
 
       allow create: if isSignedIn()
         && isValidId(settingsId)
-        && settingsId == 'site'
-        && isValidSiteSettingsData(incoming())
+        && isAdmin()
         && incoming().updatedAt == request.time
-        && isAdmin();
+        && (
+          (settingsId == 'site' && isValidSiteSettingsData(incoming())) ||
+          (settingsId == 'payment' && isValidPaymentSettingsData(incoming())) ||
+          (settingsId == 'whatsapp' && isValidWhatsAppSettingsData(incoming()))
+        );
 
       allow update: if isSignedIn()
         && isValidId(settingsId)
-        && settingsId == 'site'
-        && isValidSiteSettingsData(incoming())
-        && incoming().updatedAt == request.time
         && isAdmin()
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'contact',
-          'services',
-          'packages',
-          'faq',
-          'updatedAt'
-        ]);
+        && incoming().updatedAt == request.time
+        && (
+          (
+            settingsId == 'site' &&
+            isValidSiteSettingsData(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'contact',
+              'services',
+              'packages',
+              'faq',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            settingsId == 'payment' &&
+            isValidPaymentSettingsData(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'paypalEnabled',
+              'paypalUrl',
+              'paypalNote',
+              'vodafoneEnabled',
+              'vodafoneNumber',
+              'vodafoneHolder',
+              'instapayEnabled',
+              'instapayHandle',
+              'instapayLink',
+              'instapayHolder',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            settingsId == 'whatsapp' &&
+            isValidWhatsAppSettingsData(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'autoSendOnStatusChange',
+              'verifiedTemplate',
+              'completedTemplate',
+              'rejectedTemplate',
+              'followUpTemplate',
+              'updatedAt'
+            ])
+          )
+        );
 
       allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /paymentRequests/{requestId}
+    // PII Isolation: public visitors may ONLY submit validated pending requests
+    // atomically paired with /paymentStatuses/{requestId}.
+    // Only verified admin may read, list, update status, or delete.
+    // -------------------------------------------------------------------------
+    match /paymentRequests/{requestId} {
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(requestId)
+        && isValidPaymentRequestData(incoming())
+        && 'receiptImage' in incoming()
+        && isValidReceiptImage(incoming().receiptImage)
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/paymentStatuses/$(requestId));
+
+      allow update: if isSignedIn()
+        && isValidId(requestId)
+        && isAdmin()
+        && isValidPaymentRequestData(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /paymentStatuses/{requestId}
+    // PII-free status mirror so clients can see live package activation using
+    // their exact unguessable requestId. List queries are strictly blocked.
+    // -------------------------------------------------------------------------
+    match /paymentStatuses/{requestId} {
+      allow get: if isValidId(requestId);
+      allow list: if false;
+
+      allow create: if isValidId(requestId)
+        && isValidPaymentStatusData(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().status == 'pending'
+            && incoming().createdAt == request.time
+            && existsAfter(/databases/$(database)/documents/paymentRequests/$(requestId))
+          ) ||
+          isAdmin()
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(requestId)
+        && isAdmin()
+        && isValidPaymentStatusData(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
     }
 
     // -------------------------------------------------------------------------

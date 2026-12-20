@@ -44,16 +44,18 @@ import {useLanguage} from '../context/LanguageContext';
 import {useSiteData} from '../context/SiteDataContext';
 import {ProjectEditorModal} from '../components/admin/ProjectEditorModal';
 import {SiteSettingsTab} from '../components/admin/SiteSettingsTab';
+import {PaymentAdminTab} from '../components/admin/PaymentAdminTab';
+import {WhatsAppAdminTab} from '../components/admin/WhatsAppAdminTab';
 
 type AuthGateStatus = 'loading' | 'signed-out' | 'unverified' | 'denied' | 'authorized';
 
 export const AdminPage: React.FC = () => {
   const {lang, toggleLang} = useLanguage();
-  const {settings, reloadSettings} = useSiteData();
+  const {settings, paymentSettings, reloadSettings, reloadPaymentSettings} = useSiteData();
 
   const [user, setUser] = useState<User | null>(null);
   const [gateStatus, setGateStatus] = useState<AuthGateStatus>('loading');
-  const [activeTab, setActiveTab] = useState<'projects' | 'settings'>('projects');
+  const [activeTab, setActiveTab] = useState<'projects' | 'payments' | 'whatsapp' | 'settings'>('projects');
 
   // Login form state
   const [email, setEmail] = useState('');
@@ -718,7 +720,7 @@ export const AdminPage: React.FC = () => {
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
         {/* Workspace tabs */}
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex gap-1 rounded-lg border border-[#6366F1]/18 bg-[#121A33] p-1">
+          <div className="flex flex-wrap gap-1 rounded-lg border border-[#6366F1]/18 bg-[#121A33] p-1">
             <button
               type="button"
               onClick={() => setActiveTab('projects')}
@@ -729,6 +731,28 @@ export const AdminPage: React.FC = () => {
               }`}
             >
               {lang === 'ar' ? `المشاريع (${projects.length})` : `Projects (${projects.length})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('payments')}
+              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'payments'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-[#94A3B8] hover:text-[#818CF8]'
+              }`}
+            >
+              {lang === 'ar' ? 'بوابات الدفع' : 'Payments'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('whatsapp')}
+              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'whatsapp'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-[#94A3B8] hover:text-[#818CF8]'
+              }`}
+            >
+              {lang === 'ar' ? 'رسائل واتساب' : 'WhatsApp'}
             </button>
             <button
               type="button"
@@ -941,6 +965,13 @@ export const AdminPage: React.FC = () => {
                 ))}
               </div>
             )
+          ) : activeTab === 'payments' ? (
+            <PaymentAdminTab
+              initialSettings={paymentSettings}
+              onSettingsSaved={reloadPaymentSettings}
+            />
+          ) : activeTab === 'whatsapp' ? (
+            <WhatsAppAdminTab />
           ) : (
             <SiteSettingsTab initialSettings={settings} onSaved={reloadSettings} />
           )}

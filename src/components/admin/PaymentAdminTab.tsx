@@ -1,0 +1,1002 @@
+import React, {useCallback, useEffect, useState} from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  CreditCard,
+  Image as ImageIcon,
+  Loader2,
+  MessageSquare,
+  PowerOff,
+  RefreshCw,
+  Save,
+  Send,
+  Smartphone,
+  Trash2,
+  Wallet,
+  X,
+  XCircle,
+  ZoomIn,
+} from 'lucide-react';
+import {useLanguage} from '../../context/LanguageContext';
+import {
+  deletePaymentRequestAdmin,
+  fetchPaymentRequestsAdmin,
+  savePaymentSettingsAdmin,
+  updatePaymentRequestStatusAdmin,
+  type PaymentMethod,
+  type PaymentRequestDoc,
+  type PaymentRequestStatus,
+  type PaymentSettingsDoc,
+} from '../../lib/paymentService';
+import {WhatsAppIcon} from '../SocialIcons';
+import {
+  DEFAULT_WHATSAPP_SETTINGS,
+  buildWhatsAppFallbackUrl,
+  fetchWhatsAppGatewayStatus,
+  fetchWhatsAppSettingsAdmin,
+  getTemplateByKey,
+  renderWhatsAppTemplate,
+  sendWhatsAppBackgroundMessage,
+  type WhatsAppSettingsDoc,
+  type WhatsAppTemplateKey,
+} from '../../lib/whatsappService';
+
+interface PaymentAdminTabProps {
+  initialSettings: PaymentSettingsDoc;
+  onSettingsSaved: () => Promise<void>;
+}
+
+const METHOD_META: Record<PaymentMethod, {ar: string; en: string; color: string}> = {
+  vodafone_cash: {ar: 'فودافون كاش', en: 'Vodafone Cash', color: 'text-red-400'},
+  instapay: {ar: 'إنستاباي', en: 'InstaPay', color: 'text-[#A78BFA]'},
+  paypal: {ar: 'باي بال', en: 'PayPal', color: 'text-[#38BDF8]'},
+};
+
+const STATUS_META: Record<PaymentRequestStatus, {ar: string; en: string; classes: string}> = {
+  pending: {
+    ar: 'قيد المراجعة',
+    en: 'Pending',
+    classes: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+  },
+  verified: {
+    ar: 'تم التأكيد',
+    en: 'Verified',
+    classes: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+  },
+  rejected: {
+    ar: 'مرفوض',
+    en: 'Rejected',
+    classes: 'border-red-500/40 bg-red-500/10 text-red-300',
+  },
+  completed: {
+    ar: 'تم التنفيذ · غير مفعّلة',
+    en: 'Completed · Inactive',
+    classes: 'border-[#6366F1]/40 bg-[#6366F1]/12 text-[#A5B4FC]',
+  },
+};
+
+export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
+  initialSettings,
+  onSettingsSaved,
+}) => {
+  const {lang} = useLanguage();
+  const [subTab, setSubTab] = useState<'requests' | 'config'>('config');
+
+  // Config state
+  const [config, setConfig] = useState<Omit<PaymentSettingsDoc, 'updatedAt'>>({
+    paypalEnabled: initialSettings.paypalEnabled,
+    paypalUrl: initialSettings.paypalUrl,
+    paypalNote: initialSettings.paypalNote,
+    vodafoneEnabled: initialSettings.vodafoneEnabled,
+    vodafoneNumber: initialSettings.vodafoneNumber,
+    vodafoneHolder: initialSettings.vodafoneHolder,
+    instapayEnabled: initialSettings.instapayEnabled,
+    instapayHandle: initialSettings.instapayHandle,
+    instapayLink: initialSettings.instapayLink,
+    instapayHolder: initialSettings.instapayHolder,
+  });
+  const [savingConfig, setSavingConfig] = useState(false);
+
+  // Requests state
+  const [requests, setRequests] = useState<PaymentRequestDoc[]>([]);
+  const [loadingRequests, setLoadingRequests] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [previewReceipt, setPreviewReceipt] = useState<{
+    url: string;
+    title: string;
+    subtitle: string;
+  } | null>(null);
+  const [waSettings, setWaSettings] = useState<WhatsAppSettingsDoc>(DEFAULT_WHATSAPP_SETTINGS);
+  const [waConnected, setWaConnected] = useState(false);
+  const [composer, setComposer] = useState<{
+    req: PaymentRequestDoc;
+    templateKey: WhatsAppTemplateKey;
+    message: string;
+  } | null>(null);
+  const [sendingTemplate, setSendingTemplate] = useState(false);
+
+  const [feedback, setFeedback] = useState<{type: 'success' | 'error'; text: string} | null>(null);
+
+  useEffect(() => {
+    if (!previewReceipt && !composer) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPreviewReceipt(null);
+        setComposer(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewReceipt, composer]);
+
+  useEffect(() => {
+    let active = true;
+    const loadWa = async () => {
+      try {
+        const [tpl, gw] = await Promise.all([
+          fetchWhatsAppSettingsAdmin().catch(() => DEFAULT_WHATSAPP_SETTINGS),
+          fetchWhatsAppGatewayStatus(),
+        ]);
+        if (!active) return;
+        setWaSettings(tpl);
+        setWaConnected(gw.status === 'connected');
+      } catch {
+        // Keep defaults
+      }
+    };
+    void loadWa();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const loadRequests = useCallback(async () => {
+    setLoadingRequests(true);
+    try {
+      const list = await fetchPaymentRequestsAdmin();
+      setRequests(list);
+    } catch {
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'تعذر تحميل طلبات الدفع من Firestore.'
+            : 'Could not load payment requests from Firestore.',
+      });
+    } finally {
+      setLoadingRequests(false);
+    }
+  }, [lang]);
+
+  useEffect(() => {
+    void loadRequests();
+  }, [loadRequests]);
+
+  const handleSaveConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingConfig(true);
+    setFeedback(null);
+    try {
+      await savePaymentSettingsAdmin(config);
+      await onSettingsSaved();
+      setFeedback({
+        type: 'success',
+        text:
+          lang === 'ar'
+            ? 'تم حفظ إعدادات بوابات الدفع في Firestore بنجاح.'
+            : 'Payment gateway settings saved to Firestore.',
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'تعذر حفظ إعدادات الدفع. تأكد من الروابط وصلاحيات الحساب.'
+            : 'Failed to save payment settings. Check the URLs and admin permissions.',
+      });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const openTemplateComposer = (req: PaymentRequestDoc, key: WhatsAppTemplateKey) => {
+    const raw = getTemplateByKey(waSettings, key)[lang];
+    setComposer({
+      req,
+      templateKey: key,
+      message: renderWhatsAppTemplate(raw, req, lang),
+    });
+  };
+
+  const handleSendComposerBackground = async () => {
+    if (!composer || !composer.message.trim()) return;
+    setSendingTemplate(true);
+    setFeedback(null);
+    const res = await sendWhatsAppBackgroundMessage(composer.req.clientPhone, composer.message);
+    setSendingTemplate(false);
+    if (res.ok) {
+      setComposer(null);
+      setFeedback({
+        type: 'success',
+        text:
+          lang === 'ar'
+            ? 'تم إرسال رسالة واتساب للعميل في الخلفية بنجاح!'
+            : 'WhatsApp message sent in the background!',
+      });
+    } else {
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? `تعذر الإرسال في الخلفية (${res.error || 'غير متصل'}). يمكنك فتح واتساب لإرسال القالب فوراً.`
+            : `Background send failed (${res.error || 'not connected'}). Use the WhatsApp fallback button instead.`,
+      });
+    }
+  };
+
+  const handleStatusChange = async (req: PaymentRequestDoc, status: PaymentRequestStatus) => {
+    setBusyId(req.id);
+    setFeedback(null);
+    try {
+      await updatePaymentRequestStatusAdmin(req, status);
+      setRequests((prev) => prev.map((r) => (r.id === req.id ? {...r, status} : r)));
+
+      let waSuffix = '';
+      if (
+        waSettings.autoSendOnStatusChange &&
+        (status === 'verified' || status === 'completed' || status === 'rejected')
+      ) {
+        const rendered = renderWhatsAppTemplate(
+          getTemplateByKey(waSettings, status)[lang],
+          req,
+          lang,
+        );
+        const sendRes = await sendWhatsAppBackgroundMessage(req.clientPhone, rendered);
+        if (sendRes.ok) {
+          setWaConnected(true);
+          waSuffix =
+            lang === 'ar'
+              ? ' — وتم إرسال رسالة واتساب للعميل في الخلفية تلقائياً ✓'
+              : ' — WhatsApp notification sent automatically in the background!';
+        } else {
+          setWaConnected(false);
+          waSuffix =
+            lang === 'ar'
+              ? ' — واتساب غير متصل بالباركود حالياً، اضغط «إرسال قالب جاهز» لإرسال الرسالة.'
+              : ' — WhatsApp QR is not connected right now; click Send Template to notify manually.';
+        }
+      }
+
+      setFeedback({
+        type: 'success',
+        text:
+          (status === 'verified'
+            ? lang === 'ar'
+              ? 'تم تأكيد الدفع وتفعيل الباقة فوراً للعميل!'
+              : 'Payment verified and package activated live!'
+            : status === 'completed'
+              ? lang === 'ar'
+                ? 'تم إنهاء المشروع وإلغاء تفعيل الباقة بنجاح!'
+                : 'Project marked complete and package deactivated live!'
+              : lang === 'ar'
+                ? 'تم تحديث حالة الطلب بنجاح.'
+                : 'Payment request status updated.') + waSuffix,
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: lang === 'ar' ? 'تعذر تحديث حالة الطلب.' : 'Failed to update status.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    setBusyId(id);
+    setFeedback(null);
+    try {
+      await deletePaymentRequestAdmin(id);
+      setRequests((prev) => prev.filter((r) => r.id !== id));
+      setConfirmDeleteId(null);
+      setFeedback({
+        type: 'success',
+        text: lang === 'ar' ? 'تم حذف طلب الدفع.' : 'Payment request deleted.',
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: lang === 'ar' ? 'تعذر حذف طلب الدفع.' : 'Failed to delete request.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const fieldClass =
+    'w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3.5 py-2.5 text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#6366F1] focus:outline-none';
+
+  const pendingCount = requests.filter((r) => r.status === 'pending').length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex gap-1 rounded-lg border border-[#6366F1]/18 bg-[#121A33] p-1">
+          <button
+            type="button"
+            onClick={() => {
+              setSubTab('config');
+              setFeedback(null);
+            }}
+            className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+              subTab === 'config'
+                ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                : 'text-[#94A3B8] hover:text-[#818CF8]'
+            }`}
+          >
+            {lang === 'ar' ? 'إعدادات الدفع' : 'Payment Settings'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSubTab('requests');
+              setFeedback(null);
+            }}
+            className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+              subTab === 'requests'
+                ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                : 'text-[#94A3B8] hover:text-[#818CF8]'
+            }`}
+          >
+            {lang === 'ar'
+              ? `طلبات الدفع (${requests.length}${pendingCount > 0 ? ` · ${pendingCount} جديد` : ''})`
+              : `Requests (${requests.length}${pendingCount > 0 ? ` · ${pendingCount} new` : ''})`}
+          </button>
+        </div>
+
+        {subTab === 'requests' && (
+          <button
+            type="button"
+            onClick={() => void loadRequests()}
+            disabled={loadingRequests}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#6366F1]/30 bg-[#121A33] px-3.5 text-xs font-medium text-[#818CF8] hover:border-[#6366F1] cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingRequests ? 'animate-spin' : ''}`} />
+            <span>{lang === 'ar' ? 'تحديث' : 'Refresh'}</span>
+          </button>
+        )}
+      </div>
+
+      {feedback && (
+        <div
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
+            feedback.type === 'success'
+              ? 'border-emerald-500/40 bg-emerald-500/10 text-[#E2E8F0]'
+              : 'border-red-500/40 bg-red-950/30 text-red-300'
+          }`}
+        >
+          {feedback.type === 'success' ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+          ) : (
+            <AlertCircle className="h-4 w-4 shrink-0" />
+          )}
+          <span>{feedback.text}</span>
+        </div>
+      )}
+
+      {subTab === 'config' ? (
+        <form onSubmit={handleSaveConfig} className="space-y-5">
+          {/* Vodafone Cash */}
+          <div className="theme-card rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <Smartphone className="h-5 w-5 text-red-400" />
+                <h3 className="text-base font-bold text-[#F1F5F9]">
+                  {lang === 'ar' ? 'فودافون كاش (Vodafone Cash)' : 'Vodafone Cash'}
+                </h3>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs text-[#E2E8F0] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.vodafoneEnabled}
+                  onChange={(e) => setConfig({...config, vodafoneEnabled: e.target.checked})}
+                  className="h-4 w-4 accent-[#6366F1]"
+                />
+                <span>{lang === 'ar' ? 'مفعّل' : 'Enabled'}</span>
+              </label>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                  {lang === 'ar' ? 'رقم محفظة فودافون كاش' : 'Wallet Number'}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  maxLength={20}
+                  value={config.vodafoneNumber}
+                  onChange={(e) =>
+                    setConfig({...config, vodafoneNumber: e.target.value.replace(/[^0-9+]/g, '')})
+                  }
+                  placeholder="010XXXXXXXX"
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                  {lang === 'ar' ? 'اسم صاحب المحفظة' : 'Account Holder Name'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={config.vodafoneHolder}
+                  onChange={(e) => setConfig({...config, vodafoneHolder: e.target.value})}
+                  placeholder="Mohamed Rami"
+                  className={fieldClass}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* InstaPay */}
+          <div className="theme-card rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <Wallet className="h-5 w-5 text-[#A78BFA]" />
+                <h3 className="text-base font-bold text-[#F1F5F9]">
+                  {lang === 'ar' ? 'إنستاباي (InstaPay)' : 'InstaPay'}
+                </h3>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs text-[#E2E8F0] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.instapayEnabled}
+                  onChange={(e) => setConfig({...config, instapayEnabled: e.target.checked})}
+                  className="h-4 w-4 accent-[#6366F1]"
+                />
+                <span>{lang === 'ar' ? 'مفعّل' : 'Enabled'}</span>
+              </label>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                  {lang === 'ar' ? 'عنوان الدفع (IPA) أو الرقم' : 'InstaPay Address (IPA) / Phone'}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  maxLength={120}
+                  value={config.instapayHandle}
+                  onChange={(e) => setConfig({...config, instapayHandle: e.target.value})}
+                  placeholder="username@instapay"
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                  {lang === 'ar' ? 'اسم صاحب الحساب' : 'Account Holder Name'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={config.instapayHolder}
+                  onChange={(e) => setConfig({...config, instapayHolder: e.target.value})}
+                  placeholder="Mohamed Rami"
+                  className={fieldClass}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                {lang === 'ar'
+                  ? 'رابط InstaPay المباشر (اختياري — مثال https://ipn.eg/...)'
+                  : 'Direct InstaPay Link (optional — e.g. https://ipn.eg/...)'}
+              </label>
+              <input
+                type="url"
+                dir="ltr"
+                maxLength={300}
+                value={config.instapayLink}
+                onChange={(e) => setConfig({...config, instapayLink: e.target.value})}
+                placeholder="https://ipn.eg/S/..."
+                className={fieldClass}
+              />
+            </div>
+          </div>
+
+          {/* PayPal */}
+          <div className="theme-card rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <CreditCard className="h-5 w-5 text-[#38BDF8]" />
+                <h3 className="text-base font-bold text-[#F1F5F9]">
+                  {lang === 'ar' ? 'باي بال (PayPal)' : 'PayPal'}
+                </h3>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs text-[#E2E8F0] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.paypalEnabled}
+                  onChange={(e) => setConfig({...config, paypalEnabled: e.target.checked})}
+                  className="h-4 w-4 accent-[#6366F1]"
+                />
+                <span>{lang === 'ar' ? 'مفعّل' : 'Enabled'}</span>
+              </label>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                {lang === 'ar'
+                  ? 'رابط الدفع PayPal.Me أو PayPal Checkout'
+                  : 'PayPal.Me or Payment Link URL'}
+              </label>
+              <input
+                type="url"
+                dir="ltr"
+                maxLength={300}
+                value={config.paypalUrl}
+                onChange={(e) => setConfig({...config, paypalUrl: e.target.value})}
+                placeholder="https://paypal.me/yourusername"
+                className={fieldClass}
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                  {lang === 'ar' ? 'ملاحظة للعميل (عربي)' : 'Note for Clients (Arabic)'}
+                </label>
+                <textarea
+                  rows={2}
+                  dir="rtl"
+                  maxLength={240}
+                  value={config.paypalNote.ar}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      paypalNote: {...config.paypalNote, ar: e.target.value},
+                    })
+                  }
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                  {lang === 'ar' ? 'ملاحظة للعميل (إنجليزي)' : 'Note for Clients (English)'}
+                </label>
+                <textarea
+                  rows={2}
+                  dir="ltr"
+                  maxLength={240}
+                  value={config.paypalNote.en}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      paypalNote: {...config.paypalNote, en: e.target.value},
+                    })
+                  }
+                  className={fieldClass}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingConfig}
+              className="inline-flex h-11 items-center gap-2 rounded-lg brand-gradient-bg px-6 text-sm font-semibold text-[#F1F5F9] disabled:opacity-60 cursor-pointer"
+            >
+              {savingConfig ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              <span>{lang === 'ar' ? 'حفظ إعدادات الدفع' : 'Save Payment Settings'}</span>
+            </button>
+          </div>
+        </form>
+      ) : loadingRequests ? (
+        <div className="flex justify-center py-20">
+          <Loader2 className="h-7 w-7 animate-spin text-[#6366F1]" />
+        </div>
+      ) : requests.length === 0 ? (
+        <div className="theme-card rounded-2xl p-10 text-center space-y-2">
+          <p className="text-base font-semibold text-[#F1F5F9]">
+            {lang === 'ar' ? 'لا توجد طلبات دفع بعد' : 'No payment requests yet'}
+          </p>
+          <p className="text-sm text-[#94A3B8]">
+            {lang === 'ar'
+              ? 'ستظهر هنا أي تأكيدات دفع يرسلها العملاء من قسم الباقات.'
+              : 'Client payment confirmations submitted from the Packages section will appear here.'}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {requests.map((req) => {
+            const statusMeta = STATUS_META[req.status];
+            const methodMeta = METHOD_META[req.method];
+            const isBusy = busyId === req.id;
+            const cleanDigits = req.clientPhone.replace(/[^\d]/g, '');
+            const waPhone = cleanDigits.startsWith('01') ? `2${cleanDigits}` : cleanDigits;
+            const createdDate = req.createdAt?.toDate
+              ? req.createdAt.toDate().toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-US')
+              : '';
+
+            return (
+              <div key={req.id} className="theme-card rounded-2xl p-5 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span
+                        className={`rounded-md border px-2 py-0.5 font-semibold ${statusMeta.classes}`}
+                      >
+                        {statusMeta[lang]}
+                      </span>
+                      <span className={`font-semibold ${methodMeta.color}`}>
+                        {methodMeta[lang]}
+                      </span>
+                      {req.amount && (
+                        <span className="font-semibold text-[#22D3EE] tabular-nums">
+                          {req.amount}
+                        </span>
+                      )}
+                      {createdDate && (
+                        <span className="text-[#64748B] tabular-nums">{createdDate}</span>
+                      )}
+                    </div>
+                    <h4 className="text-base font-bold text-[#F1F5F9]">
+                      {req.clientName} — {req.packageName[lang]}
+                    </h4>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openTemplateComposer(
+                          req,
+                          req.status === 'verified'
+                            ? 'verified'
+                            : req.status === 'completed'
+                              ? 'completed'
+                              : req.status === 'rejected'
+                                ? 'rejected'
+                                : 'followUp',
+                        )
+                      }
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#22D3EE]/40 bg-[#22D3EE]/10 px-2.5 text-xs font-medium text-[#22D3EE] hover:bg-[#22D3EE]/20 cursor-pointer"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      <span>{lang === 'ar' ? 'قالب جاهز' : 'Template'}</span>
+                    </button>
+                    {req.status === 'verified' && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleStatusChange(req, 'completed')}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#6366F1]/45 bg-[#6366F1]/12 px-2.5 text-xs font-medium text-[#A5B4FC] hover:bg-[#6366F1]/25 hover:text-[#F1F5F9] disabled:opacity-50 cursor-pointer"
+                      >
+                        <PowerOff className="h-3.5 w-3.5" />
+                        <span>
+                          {lang === 'ar' ? 'إلغاء التفعيل (تم التنفيذ)' : 'Deactivate (Completed)'}
+                        </span>
+                      </button>
+                    )}
+                    {req.status !== 'verified' && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleStatusChange(req, 'verified')}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>
+                          {req.status === 'completed'
+                            ? lang === 'ar'
+                              ? 'إعادة التفعيل'
+                              : 'Reactivate'
+                            : lang === 'ar'
+                              ? 'تأكيد وتفعيل'
+                              : 'Verify & Activate'}
+                        </span>
+                      </button>
+                    )}
+                    {req.status !== 'rejected' && req.status !== 'completed' && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleStatusChange(req, 'rejected')}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-500/35 bg-red-950/30 px-2.5 text-xs font-medium text-red-300 hover:bg-red-950/50 disabled:opacity-50 cursor-pointer"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        <span>{lang === 'ar' ? 'رفض' : 'Reject'}</span>
+                      </button>
+                    )}
+                    {confirmDeleteId === req.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleDelete(req.id)}
+                          className="h-8 rounded-lg bg-red-600 px-2.5 text-xs font-semibold text-white cursor-pointer"
+                        >
+                          {lang === 'ar' ? 'تأكيد الحذف' : 'Confirm'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="h-8 rounded-lg border border-[#6366F1]/25 px-2 text-xs text-[#94A3B8] cursor-pointer"
+                        >
+                          {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(req.id)}
+                        aria-label={lang === 'ar' ? 'حذف' : 'Delete'}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/30 text-red-400 hover:bg-red-950/30 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#6366F1]/15 bg-[#0B1020] p-3 text-xs sm:grid-cols-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[#94A3B8]">
+                      {lang === 'ar' ? 'الهاتف:' : 'Phone:'}
+                    </span>
+                    <a
+                      href={`tel:${req.clientPhone}`}
+                      dir="ltr"
+                      className="font-semibold text-[#F1F5F9] hover:text-[#22D3EE]"
+                    >
+                      {req.clientPhone}
+                    </a>
+                    {waPhone && (
+                      <a
+                        href={`https://wa.me/${waPhone}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="WhatsApp"
+                        className="text-[#25D366] hover:opacity-80"
+                      >
+                        <WhatsAppIcon className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[#94A3B8] shrink-0">
+                      {lang === 'ar' ? 'المرجع / المحوّل:' : 'Ref / Sender:'}
+                    </span>
+                    <span dir="ltr" className="truncate font-mono text-[#22D3EE]">
+                      {req.senderOrRef}
+                    </span>
+                  </div>
+                  {req.notes && (
+                    <div className="sm:col-span-2 text-[#CBD5E1]">
+                      <span className="text-[#94A3B8]">
+                        {lang === 'ar' ? 'ملاحظات: ' : 'Notes: '}
+                      </span>
+                      {req.notes}
+                    </div>
+                  )}
+                </div>
+
+                {req.receiptImage ? (
+                  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#6366F1]/20 bg-[#0B1020] p-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewReceipt({
+                          url: req.receiptImage!,
+                          title: `${req.clientName} — ${req.packageName[lang]}`,
+                          subtitle: `${methodMeta[lang]}${req.amount ? ` · ${req.amount}` : ''}`,
+                        })
+                      }
+                      className="group relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-[#6366F1]/30 bg-[#121A33] cursor-pointer"
+                      aria-label={
+                        lang === 'ar'
+                          ? 'عرض صورة إثبات التحويل بالحجم الكامل'
+                          : 'View transfer receipt full size'
+                      }
+                    >
+                      <img
+                        src={req.receiptImage}
+                        alt={
+                          lang === 'ar'
+                            ? 'صورة إثبات التحويل'
+                            : 'Transfer receipt screenshot'
+                        }
+                        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                      />
+                      <span className="absolute inset-0 flex items-center justify-center bg-[#050814]/55 opacity-0 transition-opacity group-hover:opacity-100">
+                        <ZoomIn className="h-5 w-5 text-white" />
+                      </span>
+                    </button>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="flex items-center gap-1.5 text-xs font-semibold text-[#F1F5F9]">
+                        <ImageIcon className="h-3.5 w-3.5 text-[#22D3EE]" />
+                        <span>
+                          {lang === 'ar'
+                            ? 'صورة إثبات التحويل (اسكرين شوت)'
+                            : 'Transfer Receipt Screenshot'}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-[#94A3B8]">
+                        {lang === 'ar'
+                          ? 'اضغط لعرض الصورة بالحجم الكامل ومراجعة بيانات التحويل.'
+                          : 'Click to inspect the screenshot full size.'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewReceipt({
+                            url: req.receiptImage!,
+                            title: `${req.clientName} — ${req.packageName[lang]}`,
+                            subtitle: `${methodMeta[lang]}${req.amount ? ` · ${req.amount}` : ''}`,
+                          })
+                        }
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-[#6366F1]/35 bg-[#1B2547] px-2.5 text-[11px] font-medium text-[#F1F5F9] hover:border-[#22D3EE] cursor-pointer"
+                      >
+                        <ZoomIn className="h-3 w-3" />
+                        <span>{lang === 'ar' ? 'تكبير الصورة' : 'View Full Size'}</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="rounded-lg border border-[#6366F1]/12 bg-[#0B1020]/60 px-3 py-2 text-[11px] text-[#64748B]">
+                    {lang === 'ar'
+                      ? 'طلب قديم بدون مرفق (قبل تفعيل إلزامية اسكرين التحويل).'
+                      : 'Legacy order (no screenshot attached before it became required).'}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {previewReceipt && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewReceipt.title}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#050814]/90 p-3 sm:p-6 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPreviewReceipt(null);
+          }}
+        >
+          <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#6366F1]/35 bg-[#121A33] shadow-2xl shadow-black/70">
+            <div className="flex items-start justify-between gap-4 border-b border-[#6366F1]/20 px-5 py-3.5">
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-bold text-[#F1F5F9]">
+                  {previewReceipt.title}
+                </h3>
+                <p className="mt-0.5 text-xs text-[#94A3B8]">{previewReceipt.subtitle}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewReceipt(null)}
+                aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-[#1B2547] hover:text-[#F1F5F9] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-auto bg-[#0B1020] p-4 flex items-center justify-center">
+              <img
+                src={previewReceipt.url}
+                alt={previewReceipt.title}
+                className="max-h-[75vh] w-auto max-w-full rounded-lg object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+      {composer && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#050814]/88 p-3 sm:p-6 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setComposer(null);
+          }}
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-[#6366F1]/35 bg-[#121A33] shadow-2xl shadow-black/70 overflow-hidden">
+            <div className="flex items-start justify-between gap-4 border-b border-[#6366F1]/20 px-5 py-4">
+              <div>
+                <h3 className="text-sm font-bold text-[#F1F5F9]">
+                  {lang === 'ar'
+                    ? `إرسال رسالة جاهزة إلى ${composer.req.clientName}`
+                    : `Send Template to ${composer.req.clientName}`}
+                </h3>
+                <p dir="ltr" className="mt-0.5 text-xs text-[#94A3B8] font-mono">
+                  {composer.req.clientPhone}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setComposer(null)}
+                aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-[#1B2547] hover:text-[#F1F5F9] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    {key: 'verified', ar: 'تفعيل الباقة', en: 'Activated'},
+                    {key: 'completed', ar: 'تم التنفيذ', en: 'Completed'},
+                    {key: 'rejected', ar: 'رفض / مراجعة', en: 'Rejected'},
+                    {key: 'followUp', ar: 'متابعة', en: 'Follow-Up'},
+                  ] as Array<{key: WhatsAppTemplateKey; ar: string; en: string}>
+                ).map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => openTemplateComposer(composer.req, t.key)}
+                    className={`h-8 rounded-lg border px-3 text-xs font-medium cursor-pointer transition-colors ${
+                      composer.templateKey === t.key
+                        ? 'border-[#22D3EE]/70 bg-[#1B2547] text-[#F1F5F9]'
+                        : 'border-[#6366F1]/25 bg-[#0B1020] text-[#94A3B8] hover:text-[#F1F5F9]'
+                    }`}
+                  >
+                    {t[lang]}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={6}
+                maxLength={2000}
+                value={composer.message}
+                onChange={(e) => setComposer({...composer, message: e.target.value})}
+                className={fieldClass}
+              />
+
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  disabled={sendingTemplate || !composer.message.trim()}
+                  onClick={() => void handleSendComposerBackground()}
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg brand-gradient-bg px-4 text-xs font-semibold text-[#F1F5F9] disabled:opacity-50 cursor-pointer"
+                >
+                  {sendingTemplate ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Send className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {waConnected
+                      ? lang === 'ar'
+                        ? 'إرسال الآن في الخلفية'
+                        : 'Send Now in Background'
+                      : lang === 'ar'
+                        ? 'محاولة الإرسال في الخلفية'
+                        : 'Try Background Send'}
+                  </span>
+                </button>
+                <a
+                  href={buildWhatsAppFallbackUrl(composer.req.clientPhone, composer.message)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-4 text-xs font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
+                >
+                  <WhatsAppIcon className="h-3.5 w-3.5" />
+                  <span>{lang === 'ar' ? 'فتح واتساب' : 'Open WhatsApp'}</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

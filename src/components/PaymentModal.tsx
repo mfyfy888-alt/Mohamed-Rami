@@ -1,0 +1,819 @@
+import React, {useMemo, useRef, useState} from 'react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Copy,
+  CreditCard,
+  ExternalLink,
+  Image as ImageIcon,
+  Loader2,
+  Smartphone,
+  Trash2,
+  Upload,
+  Wallet,
+  X,
+} from 'lucide-react';
+import type {PackageItem} from '../data/portfolioData';
+import {useLanguage} from '../context/LanguageContext';
+import {useSiteData} from '../context/SiteDataContext';
+import {
+  submitPaymentRequest,
+  type PaymentMethod,
+} from '../lib/paymentService';
+import {compressReceiptScreenshot} from '../lib/receiptCompression';
+import {WhatsAppIcon} from './SocialIcons';
+
+interface PaymentModalProps {
+  pkg: PackageItem;
+  onClose: () => void;
+  onSubmitted?: (requestId: string) => void;
+}
+
+const METHOD_LABELS: Record<PaymentMethod, {ar: string; en: string}> = {
+  vodafone_cash: {ar: 'فودافون كاش', en: 'Vodafone Cash'},
+  instapay: {ar: 'إنستاباي', en: 'InstaPay'},
+  paypal: {ar: 'باي بال', en: 'PayPal'},
+};
+
+export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmitted}) => {
+  const {lang} = useLanguage();
+  const {paymentSettings, buildDynamicWhatsAppUrl} = useSiteData();
+
+  const availableMethods = useMemo<PaymentMethod[]>(() => {
+    const list: PaymentMethod[] = [];
+    if (paymentSettings.vodafoneEnabled) list.push('vodafone_cash');
+    if (paymentSettings.instapayEnabled) list.push('instapay');
+    if (paymentSettings.paypalEnabled) list.push('paypal');
+    return list;
+  }, [paymentSettings]);
+
+  const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>(
+    availableMethods[0] || 'vodafone_cash',
+  );
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+
+  // Form fields
+  const [clientName, setClientName] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
+  const [senderOrRef, setSenderOrRef] = useState('');
+  const [notes, setNotes] = useState('');
+  const [receiptDataUrl, setReceiptDataUrl] = useState('');
+  const [receiptSizeLabel, setReceiptSizeLabel] = useState('');
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submittedRef, setSubmittedRef] = useState<{
+    id: string;
+    method: PaymentMethod;
+    senderOrRef: string;
+    clientName: string;
+    clientPhone: string;
+  } | null>(null);
+
+  const hasVisiblePrice = pkg.showPrice && pkg.price?.[lang]?.trim();
+  const displayAmount = hasVisiblePrice ? pkg.price?.[lang]?.trim() || '' : '';
+
+  const handleCopy = async (text: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedField(key);
+      window.setTimeout(() => setCopiedField(null), 2000);
+    } catch {
+      // Clipboard API fallback ignored silently
+    }
+  };
+
+  const handleReceiptFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setReceiptError(null);
+    setError(null);
+    setReceiptBusy(true);
+    try {
+      const compressed = await compressReceiptScreenshot(file);
+      setReceiptDataUrl(compressed.dataUrl);
+      const kb = Math.max(1, Math.round(compressed.sizeBytes / 1024));
+      setReceiptSizeLabel(`${kb} KB`);
+    } catch (err) {
+      const code = err instanceof Error ? err.message : '';
+      if (code === 'INVALID_IMAGE_TYPE') {
+        setReceiptError(
+          lang === 'ar'
+            ? 'يرجى اختيار ملف صورة صحيح (JPG / PNG / WebP).'
+            : 'Please select a valid image file (JPG / PNG / WebP).',
+        );
+      } else if (code === 'IMAGE_TOO_LARGE') {
+        setReceiptError(
+          lang === 'ar'
+            ? 'حجم الصورة كبير جداً. الحد الأقصى 15 ميجابايت.'
+            : 'Image file is too large. Maximum allowed size is 15 MB.',
+        );
+      } else if (code === 'COMPRESSION_TOO_LARGE') {
+        setReceiptError(
+          lang === 'ar'
+            ? 'تعذر ضغط الصورة بما يكفي. جرّب لقطة شاشة أوضح وأصغر حجماً.'
+            : 'Could not compress the image enough. Please upload a smaller screenshot.',
+        );
+      } else {
+        setReceiptError(
+          lang === 'ar'
+            ? 'تعذر قراءة الصورة. جرّب صورة أخرى.'
+            : 'Could not read the image file. Please try another screenshot.',
+        );
+      }
+    } finally {
+      setReceiptBusy(false);
+    }
+  };
+
+  const handleRemoveReceipt = () => {
+    setReceiptDataUrl('');
+    setReceiptSizeLabel('');
+    setReceiptError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!clientName.trim()) {
+      setError(lang === 'ar' ? 'يرجى إدخال اسمك الكامل.' : 'Please enter your name.');
+      return;
+    }
+    if (clientPhone.trim().length < 6) {
+      setError(
+        lang === 'ar'
+          ? 'يرجى إدخال رقم هاتف أو واتساب صحيح.'
+          : 'Please enter a valid phone or WhatsApp number.',
+      );
+      return;
+    }
+    if (!senderOrRef.trim()) {
+      setError(
+        lang === 'ar'
+          ? 'يرجى إدخال رقم التحويل أو المرجع أو بريد PayPal.'
+          : 'Please enter your sender number, transaction reference, or PayPal email.',
+      );
+      return;
+    }
+    if (!receiptDataUrl) {
+      const msg =
+        lang === 'ar'
+          ? 'يرجى إرفاق صورة (اسكرين شوت) إثبات التحويل أولاً.'
+          : 'Please attach a screenshot of your transfer receipt first.';
+      setReceiptError(msg);
+      setError(msg);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const id = await submitPaymentRequest({
+        packageId: pkg.id,
+        packageName: pkg.name,
+        amount: displayAmount,
+        method: selectedMethod,
+        clientName,
+        clientPhone,
+        senderOrRef,
+        notes,
+        receiptImage: receiptDataUrl,
+      });
+      setSubmittedRef({
+        id,
+        method: selectedMethod,
+        senderOrRef: senderOrRef.trim(),
+        clientName: clientName.trim(),
+        clientPhone: clientPhone.trim(),
+      });
+      onSubmitted?.(id);
+    } catch {
+      setError(
+        lang === 'ar'
+          ? 'تعذر إرسال طلب التأكيد حالياً. حاول مرة أخرى أو أرسل البيانات عبر واتساب.'
+          : 'Could not submit your confirmation right now. Please try again or confirm via WhatsApp.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const requestDetailsWhatsappUrl = buildDynamicWhatsAppUrl(
+    lang === 'ar'
+      ? `السلام عليكم، أرغب في حجز باقة "${pkg.name.ar}" عبر ${METHOD_LABELS[selectedMethod].ar}. من فضلك أرسل لي بيانات الدفع.`
+      : `Hello, I would like to pay for the "${pkg.name.en}" package via ${METHOD_LABELS[selectedMethod].en}. Please share the payment details.`,
+  );
+
+  const confirmationWhatsappUrl = submittedRef
+    ? buildDynamicWhatsAppUrl(
+        lang === 'ar'
+          ? `السلام عليكم، قمت بإرسال طلب دفع لباقة "${pkg.name.ar}"${displayAmount ? ` (${displayAmount})` : ''}.\nالطريقة: ${METHOD_LABELS[submittedRef.method].ar}\nالاسم: ${submittedRef.clientName}\nالهاتف: ${submittedRef.clientPhone}\nالمرجع / المحول منه: ${submittedRef.senderOrRef}\nرقم الطلب: ${submittedRef.id}`
+          : `Hello, I submitted a payment confirmation for "${pkg.name.en}"${displayAmount ? ` (${displayAmount})` : ''}.\nMethod: ${METHOD_LABELS[submittedRef.method].en}\nName: ${submittedRef.clientName}\nPhone: ${submittedRef.clientPhone}\nSender / Ref: ${submittedRef.senderOrRef}\nRequest ID: ${submittedRef.id}`,
+      )
+    : '';
+
+  const fieldClass =
+    'w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3.5 py-2.5 text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#6366F1] focus:outline-none';
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="payment-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#050814]/85 p-3 sm:p-6 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#6366F1]/35 bg-[#121A33] shadow-2xl shadow-black/60">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4 border-b border-[#6366F1]/18 px-6 py-4">
+          <div>
+            <h2
+              id="payment-modal-title"
+              className="font-display text-xl font-bold text-[#F1F5F9]"
+            >
+              {lang === 'ar'
+                ? `حجز ودفع باقة "${pkg.name.ar}"`
+                : `Pay & Book "${pkg.name.en}"`}
+            </h2>
+            {displayAmount && (
+              <p className="mt-1 text-sm font-semibold brand-gradient-text tabular-nums">
+                {displayAmount}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-[#1B2547] hover:text-[#F1F5F9] cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+          {submittedRef ? (
+            <div className="py-4 text-center space-y-4">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
+                <CheckCircle2 className="h-7 w-7" />
+              </div>
+              <h3 className="font-display text-xl font-bold text-[#F1F5F9]">
+                {lang === 'ar'
+                  ? 'تم استلام طلب تأكيد الدفع'
+                  : 'Payment Confirmation Received'}
+              </h3>
+              <p className="mx-auto max-w-md text-sm leading-relaxed text-[#94A3B8]">
+                {lang === 'ar'
+                  ? 'تم تسجيل طلبك بنجاح وسيتم مراجعة التحويل والتواصل معك في أقرب وقت. يمكنك أيضاً إرسال تفاصيل الطلب على واتساب لتسريع التأكيد.'
+                  : 'Your payment request has been recorded for review. You can also send the confirmation summary on WhatsApp for faster approval.'}
+              </p>
+              <div className="mx-auto inline-flex items-center gap-2 rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-4 py-2 text-xs text-[#E2E8F0]">
+                <span className="text-[#94A3B8]">
+                  {lang === 'ar' ? 'رقم الطلب:' : 'Request ID:'}
+                </span>
+                <span dir="ltr" className="font-mono font-semibold text-[#22D3EE]">
+                  {submittedRef.id}
+                </span>
+              </div>
+              <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:justify-center">
+                <a
+                  href={confirmationWhatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#25D366] px-6 text-sm font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
+                >
+                  <WhatsAppIcon className="h-4 w-4" />
+                  <span>
+                    {lang === 'ar' ? 'إرسال التأكيد عبر واتساب' : 'Send Confirmation on WhatsApp'}
+                  </span>
+                </a>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="inline-flex h-11 items-center justify-center rounded-lg border border-[#6366F1]/35 bg-[#1B2547] px-6 text-sm font-medium text-[#F1F5F9] hover:border-[#6366F1] cursor-pointer"
+                >
+                  {lang === 'ar' ? 'إغلاق' : 'Close'}
+                </button>
+              </div>
+            </div>
+          ) : availableMethods.length === 0 ? (
+            <div className="py-6 text-center space-y-4">
+              <p className="text-sm text-[#94A3B8]">
+                {lang === 'ar'
+                  ? 'بوابات الدفع قيد الإعداد حالياً. يمكنك طلب تفاصيل الدفع مباشرة عبر واتساب.'
+                  : 'Payment methods are currently being configured. Request payment details directly on WhatsApp.'}
+              </p>
+              <a
+                href={requestDetailsWhatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#25D366] px-6 text-sm font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
+              >
+                <WhatsAppIcon className="h-4 w-4" />
+                <span>{lang === 'ar' ? 'اطلب بيانات الدفع واتساب' : 'Request via WhatsApp'}</span>
+              </a>
+            </div>
+          ) : (
+            <>
+              {/* Method selector tabs */}
+              <div>
+                <p className="mb-2.5 text-xs font-medium text-[#94A3B8]">
+                  {lang === 'ar' ? 'اختر طريقة الدفع المناسبة:' : 'Select a payment method:'}
+                </p>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {availableMethods.map((method) => {
+                    const active = selectedMethod === method;
+                    const Icon =
+                      method === 'paypal'
+                        ? CreditCard
+                        : method === 'vodafone_cash'
+                          ? Smartphone
+                          : Wallet;
+                    return (
+                      <button
+                        key={method}
+                        type="button"
+                        onClick={() => {
+                          setSelectedMethod(method);
+                          setError(null);
+                        }}
+                        className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-semibold transition-all cursor-pointer ${
+                          active
+                            ? 'border-[#22D3EE]/70 bg-[#1B2547] text-[#F1F5F9] shadow-md shadow-[#6366F1]/20'
+                            : 'border-[#6366F1]/20 bg-[#0B1020] text-[#94A3B8] hover:border-[#6366F1]/50 hover:text-[#E2E8F0]'
+                        }`}
+                      >
+                        <Icon
+                          className={`h-4 w-4 shrink-0 ${
+                            method === 'vodafone_cash'
+                              ? 'text-red-400'
+                              : method === 'instapay'
+                                ? 'text-[#A78BFA]'
+                                : 'text-[#38BDF8]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>{METHOD_LABELS[method][lang]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Method Instructions Panel */}
+              <div className="rounded-xl border border-[#6366F1]/25 bg-[#0B1020] p-4 sm:p-5 space-y-3">
+                {selectedMethod === 'vodafone_cash' && (
+                  <>
+                    <p className="text-sm font-semibold text-[#F1F5F9]">
+                      {lang === 'ar'
+                        ? 'التحويل عبر محفظة فودافون كاش'
+                        : 'Transfer via Vodafone Cash'}
+                    </p>
+                    {paymentSettings.vodafoneNumber ? (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#6366F1]/20 bg-[#121A33] px-4 py-3">
+                          <div>
+                            <p className="text-xs text-[#94A3B8]">
+                              {lang === 'ar' ? 'رقم المحفظة' : 'Wallet Number'}
+                            </p>
+                            <p
+                              dir="ltr"
+                              className="mt-0.5 text-lg font-bold tracking-wider text-[#F1F5F9] tabular-nums"
+                            >
+                              {paymentSettings.vodafoneNumber}
+                            </p>
+                            {paymentSettings.vodafoneHolder && (
+                              <p className="mt-0.5 text-xs text-[#94A3B8]">
+                                {paymentSettings.vodafoneHolder}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(paymentSettings.vodafoneNumber, 'vf')}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#6366F1]/35 bg-[#1B2547] px-3 text-xs font-semibold text-[#F1F5F9] hover:border-[#22D3EE] cursor-pointer"
+                          >
+                            {copiedField === 'vf' ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                <span>{lang === 'ar' ? 'تم النسخ' : 'Copied'}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                <span>{lang === 'ar' ? 'نسخ الرقم' : 'Copy'}</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <p className="text-xs leading-relaxed text-[#94A3B8]">
+                          {lang === 'ar'
+                            ? 'حوّل المبلغ المتفق عليه إلى الرقم أعلاه، ثم أدخل الرقم المحوّل منه أو رقم العملية بالأسفل لتأكيد الحجز.'
+                            : 'Transfer the agreed amount to the number above, then enter your sender wallet number or transaction ID below to confirm.'}
+                        </p>
+                      </>
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="text-xs text-[#94A3B8]">
+                          {lang === 'ar'
+                            ? 'رقم محفظة فودافون كاش غير مضاف بعد. اطلبه مباشرة عبر واتساب.'
+                            : 'Vodafone Cash number is not configured yet. Request it directly via WhatsApp.'}
+                        </p>
+                        <a
+                          href={requestDetailsWhatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#25D366] px-4 text-xs font-semibold text-[#052E16]"
+                        >
+                          <WhatsAppIcon className="h-3.5 w-3.5" />
+                          <span>{lang === 'ar' ? 'اطلب الرقم عبر واتساب' : 'Ask on WhatsApp'}</span>
+                        </a>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {selectedMethod === 'instapay' && (
+                  <>
+                    <p className="text-sm font-semibold text-[#F1F5F9]">
+                      {lang === 'ar' ? 'التحويل الفوري عبر إنستاباي (InstaPay)' : 'Transfer via InstaPay'}
+                    </p>
+                    {paymentSettings.instapayHandle || paymentSettings.instapayLink ? (
+                      <>
+                        {paymentSettings.instapayHandle && (
+                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#6366F1]/20 bg-[#121A33] px-4 py-3">
+                            <div className="min-w-0">
+                              <p className="text-xs text-[#94A3B8]">
+                                {lang === 'ar' ? 'عنوان الدفع (IPA)' : 'InstaPay Address (IPA)'}
+                              </p>
+                              <p
+                                dir="ltr"
+                                className="mt-0.5 truncate text-base font-bold text-[#F1F5F9]"
+                              >
+                                {paymentSettings.instapayHandle}
+                              </p>
+                              {paymentSettings.instapayHolder && (
+                                <p className="mt-0.5 text-xs text-[#94A3B8]">
+                                  {paymentSettings.instapayHolder}
+                                </p>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(paymentSettings.instapayHandle, 'ip')}
+                              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#6366F1]/35 bg-[#1B2547] px-3 text-xs font-semibold text-[#F1F5F9] hover:border-[#22D3EE] cursor-pointer"
+                            >
+                              {copiedField === 'ip' ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                  <span>{lang === 'ar' ? 'تم النسخ' : 'Copied'}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" />
+                                  <span>{lang === 'ar' ? 'نسخ العنوان' : 'Copy'}</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+                        {paymentSettings.instapayLink && (
+                          <a
+                            href={paymentSettings.instapayLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg brand-gradient-bg px-5 text-xs font-semibold text-[#F1F5F9] hover:opacity-92"
+                          >
+                            <span>
+                              {lang === 'ar' ? 'فتح رابط الدفع عبر InstaPay' : 'Open InstaPay Payment Link'}
+                            </span>
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                        <p className="text-xs leading-relaxed text-[#94A3B8]">
+                          {lang === 'ar'
+                            ? 'بعد التحويل من تطبيق InstaPay، أدخل عنوانك أو الرقم المرجعي للعملية بالأسفل لتأكيد الحجز.'
+                            : 'After sending via the InstaPay app, enter your sender address or reference number below to confirm.'}
+                        </p>
+                      </>
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="text-xs text-[#94A3B8]">
+                          {lang === 'ar'
+                            ? 'عنوان InstaPay غير مضاف بعد. يمكنك طلبه مباشرة عبر واتساب.'
+                            : 'InstaPay handle is not configured yet. Request it directly via WhatsApp.'}
+                        </p>
+                        <a
+                          href={requestDetailsWhatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#25D366] px-4 text-xs font-semibold text-[#052E16]"
+                        >
+                          <WhatsAppIcon className="h-3.5 w-3.5" />
+                          <span>{lang === 'ar' ? 'اطلب بيانات InstaPay' : 'Ask on WhatsApp'}</span>
+                        </a>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {selectedMethod === 'paypal' && (
+                  <>
+                    <p className="text-sm font-semibold text-[#F1F5F9]">
+                      {lang === 'ar' ? 'الدفع الإلكتروني عبر PayPal' : 'Pay Online with PayPal'}
+                    </p>
+                    {paymentSettings.paypalUrl ? (
+                      <>
+                        <p className="text-xs leading-relaxed text-[#94A3B8]">
+                          {paymentSettings.paypalNote[lang]}
+                        </p>
+                        <a
+                          href={paymentSettings.paypalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0070BA] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#005EA6]"
+                        >
+                          <CreditCard className="h-4 w-4" />
+                          <span>
+                            {lang === 'ar' ? 'الانتقال للدفع عبر PayPal' : 'Pay with PayPal'}
+                          </span>
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      </>
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="text-xs text-[#94A3B8]">
+                          {lang === 'ar'
+                            ? 'رابط PayPal غير مضاف بعد. تواصل معي عبر واتساب لاستلام رابط الدفع المباشر.'
+                            : 'PayPal link is not configured yet. Reach out on WhatsApp to receive the direct payment link.'}
+                        </p>
+                        <a
+                          href={requestDetailsWhatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#25D366] px-4 text-xs font-semibold text-[#052E16]"
+                        >
+                          <WhatsAppIcon className="h-3.5 w-3.5" />
+                          <span>{lang === 'ar' ? 'اطلب رابط PayPal' : 'Ask on WhatsApp'}</span>
+                        </a>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Confirmation Form */}
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <p className="text-sm font-semibold text-[#F1F5F9]">
+                  {lang === 'ar'
+                    ? 'بيانات تأكيد الدفع:'
+                    : 'Payment Confirmation Details:'}
+                </p>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs text-[#CBD5E1]">
+                      {lang === 'ar' ? 'الاسم بالكامل *' : 'Full Name *'}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={120}
+                      value={clientName}
+                      onChange={(e) => setClientName(e.target.value)}
+                      placeholder={lang === 'ar' ? 'أحمد محمد' : 'Your name'}
+                      className={fieldClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-[#CBD5E1]">
+                      {lang === 'ar' ? 'رقم الهاتف / واتساب *' : 'Phone / WhatsApp *'}
+                    </label>
+                    <input
+                      type="tel"
+                      dir="ltr"
+                      required
+                      maxLength={30}
+                      value={clientPhone}
+                      onChange={(e) => setClientPhone(e.target.value)}
+                      placeholder="01XXXXXXXXX"
+                      className={fieldClass}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs text-[#CBD5E1]">
+                    {selectedMethod === 'paypal'
+                      ? lang === 'ar'
+                        ? 'بريد PayPal أو رقم العملية (Transaction ID) *'
+                        : 'PayPal Email or Transaction ID *'
+                      : selectedMethod === 'instapay'
+                        ? lang === 'ar'
+                          ? 'عنوان InstaPay المحوّل منه أو رقم المرجع *'
+                          : 'Sender InstaPay Address or Reference *'
+                        : lang === 'ar'
+                          ? 'الرقم المحوّل منه أو رقم العملية *'
+                          : 'Sender Wallet Number or Transaction Ref *'}
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    required
+                    maxLength={160}
+                    value={senderOrRef}
+                    onChange={(e) => setSenderOrRef(e.target.value)}
+                    placeholder={
+                      selectedMethod === 'paypal'
+                        ? 'email@example.com / TXN-...'
+                        : selectedMethod === 'instapay'
+                          ? 'name@instapay / REF-...'
+                          : '010XXXXXXXX'
+                    }
+                    className={fieldClass}
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                    {lang === 'ar'
+                      ? 'صورة إثبات التحويل (اسكرين شوت) *'
+                      : 'Transfer Receipt Screenshot *'}
+                  </label>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => void handleReceiptFileChange(e)}
+                    className="sr-only"
+                    aria-label={
+                      lang === 'ar'
+                        ? 'رفع صورة إثبات التحويل'
+                        : 'Upload transfer receipt screenshot'
+                    }
+                  />
+
+                  {receiptDataUrl ? (
+                    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-500/35 bg-[#0B1020] p-3">
+                      <img
+                        src={receiptDataUrl}
+                        alt={
+                          lang === 'ar'
+                            ? 'معاينة صورة التحويل'
+                            : 'Transfer receipt preview'
+                        }
+                        className="h-20 w-20 rounded-lg border border-[#6366F1]/25 object-cover bg-[#121A33]"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            {lang === 'ar'
+                              ? 'تم إرفاق اسكرين التحويل'
+                              : 'Receipt screenshot attached'}
+                          </span>
+                        </div>
+                        {receiptSizeLabel && (
+                          <p className="text-[11px] text-[#94A3B8] tabular-nums">
+                            {lang === 'ar'
+                              ? `الحجم بعد الضغط: ${receiptSizeLabel}`
+                              : `Compressed size: ${receiptSizeLabel}`}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={receiptBusy || submitting}
+                            onClick={() => fileInputRef.current?.click()}
+                            className="inline-flex h-7 items-center gap-1 rounded-md border border-[#6366F1]/35 bg-[#1B2547] px-2.5 text-[11px] font-medium text-[#F1F5F9] hover:border-[#22D3EE] cursor-pointer disabled:opacity-50"
+                          >
+                            <Upload className="h-3 w-3" />
+                            <span>{lang === 'ar' ? 'تغيير الصورة' : 'Change'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={receiptBusy || submitting}
+                            onClick={handleRemoveReceipt}
+                            className="inline-flex h-7 items-center gap-1 rounded-md border border-red-500/35 bg-red-950/30 px-2.5 text-[11px] font-medium text-red-300 hover:bg-red-950/50 cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            <span>{lang === 'ar' ? 'إزالة' : 'Remove'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={receiptBusy || submitting}
+                      onClick={() => fileInputRef.current?.click()}
+                      className={`flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-5 text-center transition-colors cursor-pointer disabled:opacity-60 ${
+                        receiptError
+                          ? 'border-red-500/50 bg-red-950/15 hover:border-red-400'
+                          : 'border-[#6366F1]/35 bg-[#0B1020] hover:border-[#22D3EE]/70 hover:bg-[#121A33]/70'
+                      }`}
+                    >
+                      {receiptBusy ? (
+                        <>
+                          <Loader2 className="h-6 w-6 animate-spin text-[#22D3EE]" />
+                          <span className="text-xs text-[#CBD5E1]">
+                            {lang === 'ar'
+                              ? 'جارٍ تجهيز وضغط الصورة...'
+                              : 'Optimizing screenshot...'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#1B2547] text-[#818CF8]">
+                            <ImageIcon className="h-5 w-5" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold text-[#F1F5F9]">
+                              {lang === 'ar'
+                                ? 'اضغط لإرفاق اسكرين شوت التحويل (إجباري)'
+                                : 'Tap to upload transfer screenshot (required)'}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+                              {lang === 'ar'
+                                ? 'JPG أو PNG أو WebP — يتم ضغطها تلقائياً لتسريع الإرسال'
+                                : 'JPG, PNG, or WebP — auto-compressed for fast upload'}
+                            </p>
+                          </div>
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  {receiptError && (
+                    <p className="mt-1.5 flex items-center gap-1.5 text-xs text-red-300">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      <span>{receiptError}</span>
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs text-[#CBD5E1]">
+                    {lang === 'ar' ? 'ملاحظات إضافية (اختياري)' : 'Additional Notes (optional)'}
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={600}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder={
+                      lang === 'ar'
+                        ? 'مثال: تفاصيل سريعة عن مشروعك...'
+                        : 'Example: brief note about your project...'
+                    }
+                    className={fieldClass}
+                  />
+                </div>
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-950/30 px-3.5 py-2.5 text-xs text-red-300"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2.5 pt-1 sm:flex-row">
+                  <button
+                    type="submit"
+                    disabled={submitting || receiptBusy}
+                    className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg brand-gradient-bg px-5 text-sm font-semibold text-[#F1F5F9] disabled:opacity-60 cursor-pointer"
+                  >
+                    {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                    <span>
+                      {lang === 'ar' ? 'إرسال تأكيد الدفع' : 'Submit Payment Confirmation'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="inline-flex h-11 items-center justify-center rounded-lg border border-[#6366F1]/30 px-5 text-sm text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+                  >
+                    {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

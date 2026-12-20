@@ -152,7 +152,7 @@ export const WebPImageUploader: React.FC<WebPImageUploaderProps> = ({
 
           <div>
             <input
-              type="url"
+              type="text"
               dir="ltr"
               value={value}
               onChange={(e) => onChange(e.target.value)}

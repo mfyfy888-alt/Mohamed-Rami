@@ -166,6 +166,114 @@
         }
       },
       "required": ["enabled"]
+    },
+    "PaymentSettings": {
+      "title": "PaymentSettings",
+      "description": "Configurable PayPal, Vodafone Cash, and InstaPay payment options stored at /settings/payment.",
+      "type": "object",
+      "properties": {
+        "paypalEnabled": { "type": "boolean" },
+        "paypalUrl": { "type": "string", "maxLength": 300 },
+        "paypalNote": { "type": "object", "description": "Localized note { ar, en }." },
+        "vodafoneEnabled": { "type": "boolean" },
+        "vodafoneNumber": { "type": "string", "maxLength": 20, "pattern": "^[0-9+]*$" },
+        "vodafoneHolder": { "type": "string", "maxLength": 100 },
+        "instapayEnabled": { "type": "boolean" },
+        "instapayHandle": { "type": "string", "maxLength": 120 },
+        "instapayLink": { "type": "string", "maxLength": 300 },
+        "instapayHolder": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "paypalEnabled",
+        "paypalUrl",
+        "paypalNote",
+        "vodafoneEnabled",
+        "vodafoneNumber",
+        "vodafoneHolder",
+        "instapayEnabled",
+        "instapayHandle",
+        "instapayLink",
+        "instapayHolder",
+        "updatedAt"
+      ]
+    },
+    "PaymentRequest": {
+      "title": "PaymentRequest",
+      "description": "Client-submitted package payment confirmation request stored for admin review only.",
+      "type": "object",
+      "properties": {
+        "packageId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "packageName": { "type": "object", "description": "Localized package name { ar, en }." },
+        "amount": { "type": "string", "maxLength": 80 },
+        "method": { "type": "string", "enum": ["paypal", "vodafone_cash", "instapay"] },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "clientPhone": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "senderOrRef": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "receiptImage": { "type": "string", "minLength": 50, "maxLength": 220000, "description": "Required compressed transfer receipt screenshot (data:image/webp|jpeg;base64 or HTTPS URL)." },
+        "status": { "type": "string", "enum": ["pending", "verified", "rejected", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "packageId",
+        "packageName",
+        "amount",
+        "method",
+        "clientName",
+        "clientPhone",
+        "senderOrRef",
+        "notes",
+        "receiptImage",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentStatus": {
+      "title": "PaymentStatus",
+      "description": "PII-free public lookup status document synced with PaymentRequest so clients see live package activation.",
+      "type": "object",
+      "properties": {
+        "packageId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "packageName": { "type": "object", "description": "Localized package name { ar, en }." },
+        "amount": { "type": "string", "maxLength": 80 },
+        "method": { "type": "string", "enum": ["paypal", "vodafone_cash", "instapay"] },
+        "status": { "type": "string", "enum": ["pending", "verified", "rejected", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "packageId",
+        "packageName",
+        "amount",
+        "method",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WhatsAppSettings": {
+      "title": "WhatsAppSettings",
+      "description": "Admin-only WhatsApp automated message templates and auto-send preference stored at /settings/whatsapp.",
+      "type": "object",
+      "properties": {
+        "autoSendOnStatusChange": { "type": "boolean" },
+        "verifiedTemplate": { "type": "object", "description": "Localized template sent on package activation { ar, en }." },
+        "completedTemplate": { "type": "object", "description": "Localized template sent on completion/deactivation { ar, en }." },
+        "rejectedTemplate": { "type": "object", "description": "Localized template sent on payment rejection { ar, en }." },
+        "followUpTemplate": { "type": "object", "description": "Localized quick follow-up message template { ar, en }." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "autoSendOnStatusChange",
+        "verifiedTemplate",
+        "completedTemplate",
+        "rejectedTemplate",
+        "followUpTemplate",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -175,7 +283,15 @@
     },
     "/settings/{settingsId}": {
       "schema": { "$ref": "#/entities/SiteSettings" },
-      "description": "Singleton document at /settings/site. Publicly readable for contact links, services, packages, and FAQ. Writable only by verified admin."
+      "description": "Singleton documents at /settings/site and /settings/payment (publicly readable) plus admin-only /settings/whatsapp. Writable only by verified admin."
+    },
+    "/paymentRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/PaymentRequest" },
+      "description": "Client payment confirmations containing PII. Public visitors may only CREATE validated pending requests; only verified admin may read, list, update status, or delete."
+    },
+    "/paymentStatuses/{requestId}": {
+      "schema": { "$ref": "#/entities/PaymentStatus" },
+      "description": "PII-free status mirror for live client order tracking by exact requestId. List queries are forbidden; only verified admin may update or delete."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminMarker" },

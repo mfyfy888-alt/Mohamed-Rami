@@ -148,11 +148,8 @@ export const SITE_CONFIG = {
   },
   assets: {
     heroBackdrop: '/src/assets/images/hero_abstract_gold_1797728710118.jpg',
-    /**
-     * PLACEHOLDER: Replace with Mohamed Rami's real portrait photo.
-     */
-    profilePhoto: '/src/assets/images/developer_avatar_placeholder_1797728710736.jpg',
-    isProfilePhotoPlaceholder: true,
+    profilePhoto: '/assets/aistudio/image_5cc226d6.png',
+    isProfilePhotoPlaceholder: false,
   },
   contact: {
     whatsappNumberIntl: '201153925722',

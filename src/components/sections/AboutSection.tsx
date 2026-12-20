@@ -14,13 +14,20 @@ export const AboutSection: React.FC = () => {
           {/* Profile photo placeholder */}
           <Reveal className="lg:col-span-5">
             <div className="flex h-full flex-col">
-              <div className="overflow-hidden rounded-2xl border border-[#6366F1]/25 bg-[#0B1020] aspect-square lg:h-full lg:aspect-auto">
+              <div
+                tabIndex={0}
+                className="group relative overflow-hidden rounded-2xl border border-[#6366F1]/25 bg-[#0D1025] p-2 aspect-square max-w-md mx-auto w-full lg:mx-0 transition-all duration-500 ease-out hover:-translate-y-1 hover:border-[#22D3EE]/70 hover:shadow-[0_18px_46px_-14px_rgba(99,102,241,0.5),0_0_26px_-8px_rgba(34,211,238,0.32)] focus-visible:-translate-y-1 focus-visible:border-[#22D3EE]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE]/75 focus-visible:ring-offset-2 focus-visible:ring-offset-[#121A33] focus-visible:shadow-[0_18px_46px_-14px_rgba(99,102,241,0.5),0_0_26px_-8px_rgba(34,211,238,0.32)]"
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(34,211,238,0.14),rgba(99,102,241,0.08)_55%,transparent_80%)] opacity-0 transition-opacity duration-500 ease-out group-hover:opacity-100 group-focus-visible:opacity-100"
+                />
                 <SmartImage
                   src={SITE_CONFIG.assets.profilePhoto}
                   alt={SITE_CONFIG.name[lang]}
                   fallbackTitle={SITE_CONFIG.name[lang]}
-                  wrapperClassName="h-full w-full"
-                  className="h-full w-full object-cover"
+                  wrapperClassName="relative z-10 h-full w-full rounded-xl bg-transparent"
+                  className="h-full w-full object-contain transition-transform duration-500 ease-out group-hover:scale-105 group-focus-visible:scale-105"
                 />
               </div>
               {SITE_CONFIG.assets.isProfilePhotoPlaceholder && (

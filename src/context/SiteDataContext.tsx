@@ -4,18 +4,28 @@ import {
   fetchSiteSettings,
   type SiteSettingsDoc,
 } from '../lib/portfolioService';
+import {
+  DEFAULT_PAYMENT_SETTINGS,
+  fetchPaymentSettings,
+  type PaymentSettingsDoc,
+} from '../lib/paymentService';
 
 interface SiteDataContextValue {
   settings: SiteSettingsDoc;
   settingsLoaded: boolean;
+  paymentSettings: PaymentSettingsDoc;
   buildDynamicWhatsAppUrl: (message: string) => string;
   reloadSettings: () => Promise<void>;
+  reloadPaymentSettings: () => Promise<void>;
 }
 
 const SiteDataContext = createContext<SiteDataContextValue | undefined>(undefined);
 
 export const SiteDataProvider: React.FC<{children: React.ReactNode}> = ({children}) => {
   const [settings, setSettings] = useState<SiteSettingsDoc>(DEFAULT_SITE_SETTINGS);
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettingsDoc>(
+    DEFAULT_PAYMENT_SETTINGS,
+  );
   const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   const reloadSettings = useCallback(async () => {
@@ -31,9 +41,21 @@ export const SiteDataProvider: React.FC<{children: React.ReactNode}> = ({childre
     }
   }, []);
 
+  const reloadPaymentSettings = useCallback(async () => {
+    try {
+      const remote = await fetchPaymentSettings();
+      if (remote) {
+        setPaymentSettings(remote);
+      }
+    } catch {
+      // Gracefully keep default configuration if payment settings doc is not initialized yet
+    }
+  }, []);
+
   useEffect(() => {
     void reloadSettings();
-  }, [reloadSettings]);
+    void reloadPaymentSettings();
+  }, [reloadSettings, reloadPaymentSettings]);
 
   const buildDynamicWhatsAppUrl = useCallback(
     (message: string) => {
@@ -49,8 +71,10 @@ export const SiteDataProvider: React.FC<{children: React.ReactNode}> = ({childre
       value={{
         settings,
         settingsLoaded,
+        paymentSettings,
         buildDynamicWhatsAppUrl,
         reloadSettings,
+        reloadPaymentSettings,
       }}
     >
       {children}
