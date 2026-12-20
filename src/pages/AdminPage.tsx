@@ -17,6 +17,8 @@ import {
   CheckCircle2,
   Database,
   ExternalLink,
+  Copy,
+  Check,
   Eye,
   EyeOff,
   Loader2,
@@ -46,6 +48,8 @@ import {ProjectEditorModal} from '../components/admin/ProjectEditorModal';
 import {SiteSettingsTab} from '../components/admin/SiteSettingsTab';
 import {PaymentAdminTab} from '../components/admin/PaymentAdminTab';
 import {WhatsAppAdminTab} from '../components/admin/WhatsAppAdminTab';
+import {UsersAdminTab} from '../components/admin/UsersAdminTab';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 type AuthGateStatus = 'loading' | 'signed-out' | 'unverified' | 'denied' | 'authorized';
 
@@ -55,15 +59,19 @@ export const AdminPage: React.FC = () => {
 
   const [user, setUser] = useState<User | null>(null);
   const [gateStatus, setGateStatus] = useState<AuthGateStatus>('loading');
-  const [activeTab, setActiveTab] = useState<'projects' | 'payments' | 'whatsapp' | 'settings'>('projects');
+  const [activeTab, setActiveTab] = useState<'projects' | 'payments' | 'whatsapp' | 'users' | 'packages' | 'settings'>('projects');
 
   // Login form state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
-  const [loginMessage, setLoginMessage] = useState<{type: 'error' | 'info'; text: string} | null>(
-    null,
-  );
+  const [loginMessage, setLoginMessage] = useState<{
+    type: 'error' | 'info';
+    text: string;
+    code?: string;
+    unauthorizedDomain?: string;
+  } | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
 
   // Admin workspace state
   const [projects, setProjects] = useState<FirestoreProject[]>([]);
@@ -140,6 +148,16 @@ export const AdminPage: React.FC = () => {
     return '';
   };
 
+  const handleCopyDomain = async (domain: string) => {
+    try {
+      await navigator.clipboard.writeText(domain);
+      setCopiedDomain(true);
+      window.setTimeout(() => setCopiedDomain(false), 1800);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
+
   const handleGoogleLogin = async () => {
     setLoginBusy(true);
     setLoginMessage(null);
@@ -149,12 +167,28 @@ export const AdminPage: React.FC = () => {
       await signInWithPopup(auth, provider);
     } catch (err) {
       const code = getAuthErrorCode(err);
+      console.error('Google Sign-In error:', code, err);
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      if (code === 'auth/unauthorized-domain') {
+        const currentHost =
+          typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        setLoginMessage({
+          type: 'error',
+          code,
+          unauthorizedDomain: currentHost,
+          text:
+            lang === 'ar'
+              ? `الدومين (${currentHost}) غير مضاف في النطاقات المصرح بها (Authorized domains) داخل Firebase Authentication. أضفه من إعدادات Firebase ثم أعد المحاولة.`
+              : `The domain (${currentHost}) is not listed in Firebase Authentication Authorized domains. Add it in Firebase Console and try again.`,
+        });
         return;
       }
       if (code === 'auth/popup-blocked') {
         setLoginMessage({
           type: 'error',
+          code,
           text:
             lang === 'ar'
               ? 'قام المتصفح بحظر نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة لهذا الموقع وحاول مرة أخرى.'
@@ -162,12 +196,57 @@ export const AdminPage: React.FC = () => {
         });
         return;
       }
+      if (code === 'auth/operation-not-allowed') {
+        setLoginMessage({
+          type: 'error',
+          code,
+          text:
+            lang === 'ar'
+              ? 'تسجيل الدخول عبر Google غير مفعّل في Firebase Console → Authentication → Sign-in method.'
+              : 'Google Sign-In is not enabled in Firebase Console → Authentication → Sign-in method.',
+        });
+        return;
+      }
+      if (code === 'auth/network-request-failed') {
+        setLoginMessage({
+          type: 'error',
+          code,
+          text:
+            lang === 'ar'
+              ? 'تعذر الاتصال بخدمة تسجيل الدخول. تحقق من الإنترنت أو جرّب إيقاف مانع الإعلانات مؤقتاً.'
+              : 'Network error while reaching Google Sign-In. Check your connection or ad blocker.',
+        });
+        return;
+      }
+      if (code === 'auth/web-storage-unsupported') {
+        setLoginMessage({
+          type: 'error',
+          code,
+          text:
+            lang === 'ar'
+              ? 'المتصفح يمنع تخزين الجلسة (Cookies / Storage). افتح الرابط في تبويب عادي غير متخفي.'
+              : 'Browser storage is blocked. Open this page in a normal window with cookies enabled.',
+        });
+        return;
+      }
+      if (code === 'auth/account-exists-with-different-credential') {
+        setLoginMessage({
+          type: 'error',
+          code,
+          text:
+            lang === 'ar'
+              ? 'هذا البريد مسجّل بطريقة دخول مختلفة. جرّب تسجيل الدخول بالبريد وكلمة المرور.'
+              : 'An account already exists with this email using a different sign-in method.',
+        });
+        return;
+      }
       setLoginMessage({
         type: 'error',
+        code: code || undefined,
         text:
           lang === 'ar'
-            ? 'تعذر تسجيل الدخول عبر Google. حاول مرة أخرى.'
-            : 'Unable to sign in with Google. Please try again.',
+            ? `تعذر تسجيل الدخول عبر Google${code ? ` (${code})` : ''}. حاول مرة أخرى.`
+            : `Unable to sign in with Google${code ? ` (${code})` : ''}. Please try again.`,
       });
     } finally {
       setLoginBusy(false);
@@ -450,8 +529,15 @@ export const AdminPage: React.FC = () => {
     return (
       <div className="flex min-h-screen flex-col bg-[#0B1020] text-[#F1F5F9]">
         <div className="flex items-center justify-between px-6 py-4">
-          <Link to="/" className="font-display text-lg font-bold brand-gradient-text">
-            {SITE_CONFIG.name[lang]}
+          <Link to="/" className="inline-flex items-center gap-2.5">
+            <img
+              src="/assets/aistudio/image_5cc226d6.png"
+              alt={SITE_CONFIG.name[lang]}
+              className="h-9 w-9 rounded-full object-cover ring-1 ring-[#22D3EE]/50 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
+            />
+            <span className="font-display text-lg font-bold brand-gradient-text">
+              {SITE_CONFIG.name[lang]}
+            </span>
           </Link>
           <button
             type="button"
@@ -559,14 +645,49 @@ export const AdminPage: React.FC = () => {
             {loginMessage && (
               <div
                 role="alert"
-                className={`flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
+                className={`space-y-2 rounded-lg border px-3.5 py-2.5 text-xs ${
                   loginMessage.type === 'error'
                     ? 'border-red-500/40 bg-red-950/30 text-red-300'
                     : 'border-[#6366F1]/40 bg-[#1B2547] text-[#818CF8]'
                 }`}
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{loginMessage.text}</span>
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span className="leading-relaxed">{loginMessage.text}</span>
+                </div>
+                {loginMessage.unauthorizedDomain && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1 ps-6">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyDomain(loginMessage.unauthorizedDomain!)}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-red-400/35 bg-red-950/40 px-2.5 text-[11px] font-medium text-red-100 hover:bg-red-900/40 cursor-pointer"
+                    >
+                      {copiedDomain ? (
+                        <Check className="h-3 w-3 text-emerald-400" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      <span>
+                        {copiedDomain
+                          ? lang === 'ar'
+                            ? 'تم النسخ'
+                            : 'Copied'
+                          : lang === 'ar'
+                            ? 'نسخ الدومين'
+                            : 'Copy domain'}
+                      </span>
+                    </button>
+                    <a
+                      href={`https://console.firebase.google.com/project/${encodeURIComponent(firebaseConfig.projectId)}/authentication/settings`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-[#22D3EE]/40 bg-[#0B1020] px-2.5 text-[11px] font-medium text-[#22D3EE] hover:border-[#22D3EE]"
+                    >
+                      <span>{lang === 'ar' ? 'فتح إعدادات Firebase' : 'Open Firebase Settings'}</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                )}
               </div>
             )}
 
@@ -655,6 +776,14 @@ export const AdminPage: React.FC = () => {
               ? 'هذا الحساب غير مصرح له بإدارة الموقع. يقتصر الدخول على حساب المالك فقط.'
               : 'This account is not authorized to access the admin dashboard. Only the site owner account is permitted.'}
           </p>
+          {user?.email && (
+            <p
+              dir="ltr"
+              className="mx-auto inline-block rounded-md border border-[#6366F1]/25 bg-[#0B1020] px-3 py-1 font-mono text-xs text-[#CBD5E1]"
+            >
+              {user.email}
+            </p>
+          )}
           <div className="flex flex-col gap-2.5 pt-2">
             <button
               type="button"
@@ -679,10 +808,15 @@ export const AdminPage: React.FC = () => {
       <header className="sticky top-0 z-30 border-b border-[#6366F1]/20 bg-[#0B1020]/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
+            <img
+              src="/assets/aistudio/image_5cc226d6.png"
+              alt={SITE_CONFIG.name[lang]}
+              className="h-9 w-9 rounded-full object-cover ring-1 ring-[#22D3EE]/50 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
+            />
             <span className="font-display text-lg font-bold brand-gradient-text whitespace-nowrap">
               {SITE_CONFIG.name[lang]}
             </span>
-            <span className="text-xs text-[#94A3B8] whitespace-nowrap">
+            <span className="hidden text-xs text-[#94A3B8] whitespace-nowrap sm:inline">
               {lang === 'ar' ? 'لوحة الإدارة' : 'Admin'}
             </span>
           </div>
@@ -753,6 +887,28 @@ export const AdminPage: React.FC = () => {
               }`}
             >
               {lang === 'ar' ? 'رسائل واتساب' : 'WhatsApp'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('users')}
+              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'users'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-[#94A3B8] hover:text-[#818CF8]'
+              }`}
+            >
+              {lang === 'ar' ? 'العملاء المسجلون' : 'Clients'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('packages')}
+              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'packages'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-[#22D3EE] hover:text-[#F1F5F9]'
+              }`}
+            >
+              {lang === 'ar' ? 'الباقات والخصومات' : 'Packages & Discounts'}
             </button>
             <button
               type="button"
@@ -972,8 +1128,22 @@ export const AdminPage: React.FC = () => {
             />
           ) : activeTab === 'whatsapp' ? (
             <WhatsAppAdminTab />
+          ) : activeTab === 'users' ? (
+            <UsersAdminTab />
+          ) : activeTab === 'packages' ? (
+            <SiteSettingsTab
+              key="tab-packages"
+              initialSettings={settings}
+              initialSection="packages"
+              onSaved={reloadSettings}
+            />
           ) : (
-            <SiteSettingsTab initialSettings={settings} onSaved={reloadSettings} />
+            <SiteSettingsTab
+              key="tab-settings"
+              initialSettings={settings}
+              initialSection="contact"
+              onSaved={reloadSettings}
+            />
           )}
         </div>
       </main>

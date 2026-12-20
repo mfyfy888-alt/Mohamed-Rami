@@ -17,11 +17,13 @@ import {
 import type {PackageItem} from '../data/portfolioData';
 import {useLanguage} from '../context/LanguageContext';
 import {useSiteData} from '../context/SiteDataContext';
+import {useClientAuth} from '../context/ClientAuthContext';
 import {
   submitPaymentRequest,
   type PaymentMethod,
 } from '../lib/paymentService';
 import {compressReceiptScreenshot} from '../lib/receiptCompression';
+import {computeDiscountPercent, formatPackagePrice} from '../lib/priceFormatter';
 import {WhatsAppIcon} from './SocialIcons';
 
 interface PaymentModalProps {
@@ -39,6 +41,7 @@ const METHOD_LABELS: Record<PaymentMethod, {ar: string; en: string}> = {
 export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmitted}) => {
   const {lang} = useLanguage();
   const {paymentSettings, buildDynamicWhatsAppUrl} = useSiteData();
+  const {user, openAuthModal} = useClientAuth();
 
   const availableMethods = useMemo<PaymentMethod[]>(() => {
     const list: PaymentMethod[] = [];
@@ -54,7 +57,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   // Form fields
-  const [clientName, setClientName] = useState('');
+  const [clientName, setClientName] = useState(user?.displayName || '');
   const [clientPhone, setClientPhone] = useState('');
   const [senderOrRef, setSenderOrRef] = useState('');
   const [notes, setNotes] = useState('');
@@ -73,8 +76,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
     clientPhone: string;
   } | null>(null);
 
-  const hasVisiblePrice = pkg.showPrice && pkg.price?.[lang]?.trim();
-  const displayAmount = hasVisiblePrice ? pkg.price?.[lang]?.trim() || '' : '';
+  const originalPrice = pkg.showPrice ? formatPackagePrice(pkg.price, lang) : '';
+  const discountedPrice =
+    pkg.showPrice && pkg.discountEnabled ? formatPackagePrice(pkg.discountPrice, lang) : '';
+  const hasDiscount = Boolean(pkg.discountEnabled && discountedPrice && originalPrice);
+  const discountPct = hasDiscount
+    ? computeDiscountPercent(originalPrice, discountedPrice)
+    : null;
+  const displayAmount = hasDiscount ? discountedPrice : originalPrice || discountedPrice;
 
   const handleCopy = async (text: string, key: string) => {
     try {
@@ -174,6 +183,15 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
       return;
     }
 
+    if (!user) {
+      openAuthModal(
+        lang === 'ar'
+          ? 'يرجى تسجيل الدخول بحساب Gmail أولاً لإتمام حجز الباقة.'
+          : 'Please sign in with Gmail first to complete your booking.',
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const id = await submitPaymentRequest({
@@ -186,6 +204,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
         senderOrRef,
         notes,
         receiptImage: receiptDataUrl,
+        clientUid: user.uid,
+        clientEmail: user.email || undefined,
       });
       setSubmittedRef({
         id,
@@ -228,14 +248,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
       role="dialog"
       aria-modal="true"
       aria-labelledby="payment-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#050814]/85 p-3 sm:p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#050814]/85 p-0 sm:items-center sm:p-6 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#6366F1]/35 bg-[#121A33] shadow-2xl shadow-black/60">
+      <div className="flex max-h-[92svh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[#6366F1]/35 bg-[#121A33] shadow-2xl shadow-black/60 sm:rounded-2xl">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#6366F1]/18 px-6 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[#6366F1]/18 px-5 py-4 sm:px-6">
           <div>
             <h2
               id="payment-modal-title"
@@ -246,9 +266,28 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
                 : `Pay & Book "${pkg.name.en}"`}
             </h2>
             {displayAmount && (
-              <p className="mt-1 text-sm font-semibold brand-gradient-text tabular-nums">
-                {displayAmount}
-              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                {hasDiscount && (
+                  <>
+                    <span className="text-xs text-[#94A3B8] line-through decoration-rose-400/80 tabular-nums">
+                      {originalPrice}
+                    </span>
+                    <span className="rounded-md border border-rose-500/35 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
+                      {pkg.discountLabel?.[lang]?.trim() ||
+                        (discountPct
+                          ? lang === 'ar'
+                            ? `خصم ${discountPct}%`
+                            : `${discountPct}% OFF`
+                          : lang === 'ar'
+                            ? 'خصم'
+                            : 'OFF')}
+                    </span>
+                  </>
+                )}
+                <p className="text-sm font-bold brand-gradient-text tabular-nums">
+                  {displayAmount}
+                </p>
+              </div>
             )}
           </div>
           <button

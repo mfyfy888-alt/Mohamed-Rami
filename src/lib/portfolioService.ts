@@ -416,6 +416,15 @@ export async function saveSiteSettingsAdmin(
       ar: (p.price?.ar || '').trim().slice(0, 80),
       en: (p.price?.en || '').trim().slice(0, 80),
     },
+    discountEnabled: Boolean(p.discountEnabled),
+    discountPrice: {
+      ar: (p.discountPrice?.ar || '').trim().slice(0, 80),
+      en: (p.discountPrice?.en || '').trim().slice(0, 80),
+    },
+    discountLabel: {
+      ar: (p.discountLabel?.ar || '').trim().slice(0, 40),
+      en: (p.discountLabel?.en || '').trim().slice(0, 40),
+    },
     features: {
       ar: p.features.ar.map((f) => f.trim().slice(0, 240)).filter(Boolean).slice(0, 20),
       en: p.features.en.map((f) => f.trim().slice(0, 240)).filter(Boolean).slice(0, 20),

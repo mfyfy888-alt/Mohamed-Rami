@@ -16,7 +16,7 @@ function HeroFallbackOrb() {
       className="relative flex h-full w-full items-center justify-center"
     >
       <div
-        className="h-64 w-64 rounded-full sm:h-80 sm:w-80"
+        className="h-48 w-48 rounded-full sm:h-72 sm:w-72 lg:h-80 lg:w-80"
         style={{
           background:
             'radial-gradient(circle at 35% 35%, rgba(34, 211, 238, 0.35), rgba(99, 102, 241, 0.25) 48%, rgba(18, 26, 51, 0.05) 75%)',
@@ -25,11 +25,11 @@ function HeroFallbackOrb() {
         }}
       />
       <div
-        className="absolute h-52 w-52 rounded-full border border-[#22D3EE]/30 sm:h-64 sm:w-64"
+        className="absolute h-40 w-40 rounded-full border border-[#22D3EE]/30 sm:h-56 sm:w-56 lg:h-64 lg:w-64"
         style={{transform: 'rotate(28deg) scaleY(0.42)'}}
       />
       <div
-        className="absolute h-52 w-52 rounded-full border border-[#818CF8]/30 sm:h-64 sm:w-64"
+        className="absolute h-40 w-40 rounded-full border border-[#818CF8]/30 sm:h-56 sm:w-56 lg:h-64 lg:w-64"
         style={{transform: 'rotate(-32deg) scaleY(0.42)'}}
       />
     </div>
@@ -60,12 +60,12 @@ export const HeroSection: React.FC = () => {
   return (
     <section
       id="hero"
-      className="relative flex min-h-[calc(100svh-4rem)] items-center overflow-hidden bg-[#0B1020] py-16 lg:py-24"
+      className="relative flex min-h-[calc(100svh-4rem)] items-center overflow-hidden bg-[#0B1020] py-10 sm:py-16 lg:py-24"
     >
       <AuroraBackground />
 
       <div className="relative z-10 mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-center gap-8 sm:gap-12 lg:grid-cols-12">
           <div className="max-w-2xl lg:col-span-7">
             <motion.p
               initial={prefersReducedMotion ? false : {opacity: 0, y: 12}}
@@ -107,13 +107,13 @@ export const HeroSection: React.FC = () => {
               initial={prefersReducedMotion ? false : {opacity: 0, y: 16}}
               animate={{opacity: 1, y: 0}}
               transition={{duration: 0.55, delay: 0.24, ease: [0.16, 1, 0.3, 1]}}
-              className="mt-9 flex flex-wrap items-center gap-4"
+              className="mt-7 flex flex-col gap-3 sm:mt-9 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4"
             >
               <MagneticButton>
                 <button
                   type="button"
                   onClick={() => scrollTo('projects')}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-lg brand-gradient-bg px-6 text-sm font-semibold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/25 transition-opacity hover:opacity-92 whitespace-nowrap cursor-pointer"
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-6 text-sm font-semibold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/25 transition-opacity hover:opacity-92 whitespace-nowrap cursor-pointer sm:w-auto sm:rounded-lg"
                 >
                   <span>{UI_TEXT.hero.ctaPrimary[lang]}</span>
                   <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -124,7 +124,7 @@ export const HeroSection: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => scrollTo('contact')}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-[#6366F1]/45 bg-[#121A33] px-6 text-sm font-semibold text-[#F1F5F9] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE] whitespace-nowrap cursor-pointer"
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#6366F1]/45 bg-[#121A33] px-6 text-sm font-semibold text-[#F1F5F9] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE] whitespace-nowrap cursor-pointer sm:w-auto sm:rounded-lg"
                 >
                   <span>{UI_TEXT.hero.ctaSecondary[lang]}</span>
                   <ArrowIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -138,7 +138,7 @@ export const HeroSection: React.FC = () => {
             initial={prefersReducedMotion ? false : {opacity: 0, scale: 0.94}}
             animate={{opacity: 1, scale: 1}}
             transition={{duration: 0.7, delay: 0.15, ease: [0.16, 1, 0.3, 1]}}
-            className="mx-auto aspect-square w-full max-w-[360px] lg:col-span-5 lg:max-w-[440px]"
+            className="mx-auto aspect-square w-full max-w-[240px] sm:max-w-[340px] lg:col-span-5 lg:max-w-[440px]"
           >
             {enable3D ? (
               <Suspense fallback={<HeroFallbackOrb />}>

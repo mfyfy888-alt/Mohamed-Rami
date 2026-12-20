@@ -203,8 +203,9 @@ service cloud.firestore {
         && (data.packages.size() == 0 || (
           data.packages[0] is map &&
           data.packages[0].keys().hasAll(['id', 'name', 'summary', 'showPrice', 'features']) &&
-          data.packages[0].keys().hasOnly(['id', 'name', 'summary', 'recommended', 'price', 'showPrice', 'features']) &&
+          data.packages[0].keys().hasOnly(['id', 'name', 'summary', 'recommended', 'price', 'showPrice', 'discountEnabled', 'discountPrice', 'discountLabel', 'features']) &&
           data.packages[0].showPrice is bool &&
+          (!('discountEnabled' in data.packages[0]) || data.packages[0].discountEnabled is bool) &&
           isLocalizedPair(data.packages[0].name, 1, 100) &&
           isLocalizedPair(data.packages[0].summary, 1, 300)
         ))
@@ -321,6 +322,8 @@ service cloud.firestore {
           'senderOrRef',
           'notes',
           'receiptImage',
+          'clientUid',
+          'clientEmail',
           'status',
           'createdAt',
           'updatedAt'
@@ -334,9 +337,42 @@ service cloud.firestore {
         && data.senderOrRef is string && data.senderOrRef.size() >= 1 && data.senderOrRef.size() <= 160
         && isOptionalString(data.notes, 600)
         && (!('receiptImage' in data) || isValidReceiptImage(data.receiptImage))
+        && (!('clientUid' in data) || (data.clientUid is string && data.clientUid.size() >= 1 && data.clientUid.size() <= 128))
+        && (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 180))
         && data.status is string && data.status in ['pending', 'verified', 'rejected', 'completed']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'provider',
+          'emailVerified',
+          'createdAt',
+          'lastLoginAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'provider',
+          'emailVerified',
+          'createdAt',
+          'lastLoginAt'
+        ])
+        && data.uid is string && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && isOptionalString(data.displayName, 120)
+        && isValidSafeUrl(data.photoURL, 1000)
+        && data.provider is string && data.provider in ['google.com', 'password', 'other']
+        && data.emailVerified is bool
+        && data.createdAt is timestamp
+        && data.lastLoginAt is timestamp;
     }
 
     function isValidPaymentStatusData(data) {
@@ -501,11 +537,14 @@ service cloud.firestore {
       allow get: if isValidId(requestId) && isAdmin();
       allow list: if isAdmin();
 
-      allow create: if isValidId(requestId)
+      allow create: if isSignedIn()
+        && isValidId(requestId)
         && isValidPaymentRequestData(incoming())
         && 'receiptImage' in incoming()
         && isValidReceiptImage(incoming().receiptImage)
         && incoming().status == 'pending'
+        && (!('clientUid' in incoming()) || incoming().clientUid == request.auth.uid)
+        && (!('clientEmail' in incoming()) || incoming().clientEmail == request.auth.token.email)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/paymentStatuses/$(requestId));
@@ -551,6 +590,42 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{uid}
+    // Authenticated clients store only their own profile; admin may list all.
+    // -------------------------------------------------------------------------
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().lastLoginAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().lastLoginAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'photoURL',
+          'provider',
+          'emailVerified',
+          'lastLoginAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(uid) && isAdmin();
     }
 
     // -------------------------------------------------------------------------

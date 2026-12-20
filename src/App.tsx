@@ -3,10 +3,12 @@ import {BrowserRouter, Route, Routes, useLocation} from 'react-router-dom';
 import {AnimatePresence, MotionConfig, motion, useReducedMotion} from 'framer-motion';
 import {LanguageProvider} from './context/LanguageContext';
 import {SiteDataProvider} from './context/SiteDataContext';
+import {ClientAuthProvider} from './context/ClientAuthContext';
 import {ErrorBoundary} from './components/ErrorBoundary';
 import {Navbar} from './components/Navbar';
 import {Footer} from './components/Footer';
 import {FloatingWhatsApp} from './components/FloatingWhatsApp';
+import {AuthModal} from './components/AuthModal';
 import {OfflineIndicator} from './components/PWAControls';
 import {LottieOrbitBadge} from './components/motion/LottieVisual';
 
@@ -63,6 +65,7 @@ const AppShell: React.FC = () => {
         </main>
         {!isAdminRoute && <Footer />}
         {!isAdminRoute && <FloatingWhatsApp />}
+        {!isAdminRoute && <AuthModal />}
         <OfflineIndicator />
       </div>
     </>
@@ -74,11 +77,13 @@ export default function App() {
     <ErrorBoundary>
       <MotionConfig reducedMotion="user">
         <LanguageProvider>
-          <SiteDataProvider>
-            <BrowserRouter>
-              <AppShell />
-            </BrowserRouter>
-          </SiteDataProvider>
+          <ClientAuthProvider>
+            <SiteDataProvider>
+              <BrowserRouter>
+                <AppShell />
+              </BrowserRouter>
+            </SiteDataProvider>
+          </ClientAuthProvider>
         </LanguageProvider>
       </MotionConfig>
     </ErrorBoundary>

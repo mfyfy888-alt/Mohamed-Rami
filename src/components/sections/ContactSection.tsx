@@ -1,9 +1,10 @@
 import React, {useState} from 'react';
 import {Link} from 'react-router-dom';
-import {AlertCircle, CheckCircle2, Phone} from 'lucide-react';
+import {AlertCircle, CheckCircle2, Lock, Phone} from 'lucide-react';
 import {SITE_CONFIG, UI_TEXT} from '../../data/portfolioData';
 import {useLanguage} from '../../context/LanguageContext';
 import {useSiteData} from '../../context/SiteDataContext';
+import {useClientAuth} from '../../context/ClientAuthContext';
 import {FacebookIcon, WhatsAppIcon} from '../SocialIcons';
 import {Reveal} from '../Reveal';
 
@@ -13,7 +14,8 @@ const RATE_LIMIT_MS = 15000;
 export const ContactSection: React.FC = () => {
   const {lang} = useLanguage();
   const {settings, buildDynamicWhatsAppUrl} = useSiteData();
-  const [name, setName] = useState('');
+  const {user, openAuthModal} = useClientAuth();
+  const [name, setName] = useState(user?.displayName || '');
   const [phone, setPhone] = useState('');
   const [message, setMessage] = useState('');
   // Hidden honeypot field for basic spam protection
@@ -29,6 +31,15 @@ export const ContactSection: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setPreparedUrl(null);
+
+    if (!user) {
+      openAuthModal(
+        lang === 'ar'
+          ? 'سجّل الدخول بحساب Gmail أولاً لإرسال طلب مشروعك أو التواصل عبر النموذج.'
+          : 'Sign in with Gmail first to submit your project inquiry.',
+      );
+      return;
+    }
 
     // Silent drop if honeypot is populated by a bot
     if (website.trim().length > 0) {
@@ -98,13 +109,13 @@ export const ContactSection: React.FC = () => {
   };
 
   return (
-    <section id="contact" className="scroll-mt-20 border-t border-[#6366F1]/12 bg-[#0B1020] py-20 lg:py-28">
+    <section id="contact" className="scroll-mt-20 border-t border-[#6366F1]/12 bg-[#0B1020] py-16 sm:py-20 lg:py-28">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+        <div className="grid grid-cols-1 gap-8 sm:gap-10 lg:grid-cols-12 lg:gap-12">
           {/* Direct contact links */}
           <Reveal className="flex flex-col justify-between lg:col-span-5">
             <div>
-              <h2 className="font-display text-3xl font-bold tracking-tight text-[#F1F5F9] sm:text-4xl">
+              <h2 className="font-display text-2xl font-bold tracking-tight text-[#F1F5F9] sm:text-4xl">
                 {UI_TEXT.contact.sectionTitle[lang]}
               </h2>
               <p className="mt-4 text-base leading-relaxed text-[#94A3B8]">
@@ -300,10 +311,20 @@ export const ContactSection: React.FC = () => {
 
               <button
                 type="submit"
-                className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg brand-gradient-bg px-6 text-sm font-semibold text-[#F1F5F9] transition-opacity hover:opacity-90 cursor-pointer"
+                className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-6 text-sm font-semibold text-[#F1F5F9] transition-opacity hover:opacity-90 cursor-pointer sm:rounded-lg"
               >
-                <WhatsAppIcon className="h-4 w-4 shrink-0" />
-                <span>{UI_TEXT.contact.submitBtn[lang]}</span>
+                {user ? (
+                  <WhatsAppIcon className="h-4 w-4 shrink-0" />
+                ) : (
+                  <Lock className="h-4 w-4 shrink-0" />
+                )}
+                <span>
+                  {user
+                    ? UI_TEXT.contact.submitBtn[lang]
+                    : lang === 'ar'
+                      ? 'سجّل الدخول لإرسال الرسالة'
+                      : 'Sign in to Send Message'}
+                </span>
               </button>
 
               <p className="mt-4 text-xs leading-relaxed text-[#94A3B8]">

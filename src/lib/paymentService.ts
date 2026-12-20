@@ -42,6 +42,8 @@ export interface PaymentRequestInput {
   senderOrRef: string;
   notes: string;
   receiptImage: string;
+  clientUid?: string;
+  clientEmail?: string;
 }
 
 export interface PaymentRequestDoc extends Omit<PaymentRequestInput, 'receiptImage'> {
@@ -193,7 +195,7 @@ export async function submitPaymentRequest(input: PaymentRequestInput): Promise<
       throw new Error('INVALID_RECEIPT_IMAGE');
     }
 
-    batch.set(doc(db, 'paymentRequests', requestId), {
+    const payload: Record<string, unknown> = {
       packageId: cleanPackageId,
       packageName: cleanPackageName,
       amount: cleanAmount,
@@ -206,7 +208,15 @@ export async function submitPaymentRequest(input: PaymentRequestInput): Promise<
       status: 'pending',
       createdAt: now,
       updatedAt: now,
-    });
+    };
+    if (input.clientUid && input.clientUid.trim()) {
+      payload.clientUid = input.clientUid.trim().slice(0, 128);
+    }
+    if (input.clientEmail && input.clientEmail.trim()) {
+      payload.clientEmail = input.clientEmail.trim().slice(0, 180);
+    }
+
+    batch.set(doc(db, 'paymentRequests', requestId), payload);
 
     batch.set(doc(db, 'paymentStatuses', requestId), {
       packageId: cleanPackageId,
@@ -295,6 +305,8 @@ export async function fetchPaymentRequestsAdmin(): Promise<PaymentRequestDoc[]> 
         senderOrRef: String(data.senderOrRef || ''),
         notes: String(data.notes || ''),
         receiptImage: data.receiptImage ? String(data.receiptImage) : undefined,
+        clientUid: data.clientUid ? String(data.clientUid) : undefined,
+        clientEmail: data.clientEmail ? String(data.clientEmail) : undefined,
         status: (data.status as PaymentRequestStatus) || 'pending',
         createdAt: (data.createdAt as Timestamp) ?? null,
         updatedAt: (data.updatedAt as Timestamp) ?? null,

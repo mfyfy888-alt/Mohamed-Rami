@@ -22,13 +22,27 @@ export type WhatsAppGatewayStatus =
   | 'error'
   | 'unavailable';
 
+export type StopReasonCode =
+  | 'connection_replaced'
+  | 'bad_session'
+  | 'certificate_expired'
+  | 'logged_out'
+  | 'max_retries'
+  | null;
+
 export interface WhatsAppGatewaySnapshot {
   status: WhatsAppGatewayStatus;
   qrDataUrl: string | null;
   phone: string | null;
   displayName: string | null;
+  savedPhone: string | null;
+  savedDisplayName: string | null;
+  savedConnectedAt: string | null;
+  reconnectAttempts: number;
+  maxReconnectAttempts: number;
+  stopReason: StopReasonCode;
   lastError: string | null;
-  hasSavedSession?: boolean;
+  hasSavedSession: boolean;
 }
 
 export interface WhatsAppSendResult {
@@ -36,6 +50,59 @@ export interface WhatsAppSendResult {
   messageId?: string | null;
   code?: string;
   error?: string;
+}
+
+export type BulkState = 'idle' | 'running' | 'paused' | 'completed' | 'cancelled';
+
+export interface BulkRecipientInput {
+  phone: string;
+  name?: string;
+  packageName?: string;
+  amount?: string;
+  orderId?: string;
+}
+
+export interface BulkCampaignSnapshot {
+  campaignId: string | null;
+  state: BulkState;
+  total: number;
+  sent: number;
+  failed: number;
+  cancelled: number;
+  pending: number;
+  delayMs: number;
+  currentPhone: string | null;
+  currentName: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  lastError: string | null;
+}
+
+export type LogEntryStatus = 'sent' | 'failed' | 'cancelled';
+
+export interface MessageLogEntry {
+  id: string;
+  campaignId: string | null;
+  phone: string;
+  name: string;
+  message: string;
+  status: LogEntryStatus;
+  error: string | null;
+  messageId: string | null;
+  createdAt: string;
+  source: 'single' | 'auto' | 'bulk' | 'retry';
+}
+
+export interface MessageLogsResponse {
+  ok: boolean;
+  logs: MessageLogEntry[];
+  counts: {
+    total: number;
+    sent: number;
+    failed: number;
+    cancelled: number;
+  };
+  unavailable?: boolean;
 }
 
 export const DEFAULT_WHATSAPP_SETTINGS: WhatsAppSettingsDoc = {
@@ -117,7 +184,7 @@ export function normalizeWaPhone(raw: string): string {
   return digits;
 }
 
-export function buildWhatsAppFallbackUrl(phone: string, message: string): string {
+export function buildWhatsAppUrl(phone: string, message: string): string {
   const digits = normalizeWaPhone(phone);
   if (!digits) return '';
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
@@ -186,134 +253,188 @@ export async function saveWhatsAppSettingsAdmin(
 }
 
 // ---------------------------------------------------------------------------
-// Authenticated Server Gateway API calls (/api/whatsapp/*)
+// Authenticated Baileys Gateway API Client (/api/whatsapp/*)
 // ---------------------------------------------------------------------------
-async function getAuthHeaders(): Promise<Record<string, string> | null> {
+const EMPTY_GATEWAY: WhatsAppGatewaySnapshot = {
+  status: 'unavailable',
+  qrDataUrl: null,
+  phone: null,
+  displayName: null,
+  savedPhone: null,
+  savedDisplayName: null,
+  savedConnectedAt: null,
+  reconnectAttempts: 0,
+  maxReconnectAttempts: 4,
+  stopReason: null,
+  lastError: null,
+  hasSavedSession: false,
+};
+
+export const EMPTY_BULK: BulkCampaignSnapshot = {
+  campaignId: null,
+  state: 'idle',
+  total: 0,
+  sent: 0,
+  failed: 0,
+  cancelled: 0,
+  pending: 0,
+  delayMs: 2500,
+  currentPhone: null,
+  currentName: null,
+  startedAt: null,
+  finishedAt: null,
+  lastError: null,
+};
+
+async function getAuthHeaders(forceRefresh = false): Promise<Record<string, string> | null> {
   const user = auth.currentUser;
   if (!user) return null;
-  const token = await user.getIdToken();
+  const token = await user.getIdToken(forceRefresh);
   return {
     Authorization: `Bearer ${token}`,
+    'X-Firebase-Token': token,
     'Content-Type': 'application/json',
   };
 }
 
-export async function fetchWhatsAppGatewayStatus(): Promise<WhatsAppGatewaySnapshot> {
-  try {
-    const headers = await getAuthHeaders();
-    if (!headers) {
-      return {
-        status: 'unavailable',
-        qrDataUrl: null,
-        phone: null,
-        displayName: null,
-        lastError: 'Sign in required.',
-      };
+async function fetchWithAuth(
+  url: string,
+  init: Omit<RequestInit, 'headers'> = {},
+): Promise<Response | null> {
+  let headers = await getAuthHeaders(false);
+  if (!headers) return null;
+  let res = await fetch(url, {
+    ...init,
+    headers,
+    cache: 'no-store',
+    credentials: 'same-origin',
+  });
+  if (res.status === 401 || res.status === 403) {
+    headers = await getAuthHeaders(true);
+    if (headers) {
+      res = await fetch(url, {
+        ...init,
+        headers,
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
     }
-    const res = await fetch('/api/whatsapp/status', {method: 'GET', headers});
-    const contentType = res.headers.get('content-type') || '';
-    if (!res.ok || !contentType.includes('application/json')) {
-      return {
-        status: 'unavailable',
-        qrDataUrl: null,
-        phone: null,
-        displayName: null,
-        lastError: null,
-      };
-    }
-    const data = (await res.json()) as Partial<WhatsAppGatewaySnapshot>;
-    return {
-      status: data.status || 'disconnected',
-      qrDataUrl: data.qrDataUrl || null,
-      phone: data.phone || null,
-      displayName: data.displayName || null,
-      lastError: data.lastError || null,
-      hasSavedSession: Boolean(data.hasSavedSession),
-    };
-  } catch {
-    return {
-      status: 'unavailable',
-      qrDataUrl: null,
-      phone: null,
-      displayName: null,
-      lastError: null,
-    };
   }
+  return res;
 }
 
-export async function connectWhatsAppGateway(fresh = false): Promise<WhatsAppGatewaySnapshot> {
-  const headers = await getAuthHeaders();
-  if (!headers) {
-    throw new Error('NOT_AUTHENTICATED');
-  }
-  const res = await fetch('/api/whatsapp/connect', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({fresh}),
-  });
-  const contentType = res.headers.get('content-type') || '';
-  if (!res.ok || !contentType.includes('application/json')) {
-    return {
-      status: 'unavailable',
-      qrDataUrl: null,
-      phone: null,
-      displayName: null,
-      lastError: null,
-    };
-  }
-  const data = (await res.json()) as Partial<WhatsAppGatewaySnapshot>;
+function parseGateway(data: Partial<WhatsAppGatewaySnapshot>): WhatsAppGatewaySnapshot {
   return {
-    status: data.status || 'connecting',
+    status: data.status || 'disconnected',
     qrDataUrl: data.qrDataUrl || null,
     phone: data.phone || null,
     displayName: data.displayName || null,
+    savedPhone: data.savedPhone || null,
+    savedDisplayName: data.savedDisplayName || null,
+    savedConnectedAt: data.savedConnectedAt || null,
+    reconnectAttempts: typeof data.reconnectAttempts === 'number' ? data.reconnectAttempts : 0,
+    maxReconnectAttempts:
+      typeof data.maxReconnectAttempts === 'number' ? data.maxReconnectAttempts : 4,
+    stopReason: data.stopReason || null,
     lastError: data.lastError || null,
     hasSavedSession: Boolean(data.hasSavedSession),
   };
 }
 
-export async function disconnectWhatsAppGateway(): Promise<WhatsAppGatewaySnapshot> {
-  const headers = await getAuthHeaders();
-  if (!headers) {
-    throw new Error('NOT_AUTHENTICATED');
+async function parseGatewayResponse(res: Response | null): Promise<WhatsAppGatewaySnapshot> {
+  if (!res) {
+    return {
+      ...EMPTY_GATEWAY,
+      status: 'error',
+      lastError: 'لم يتم العثور على جلسة تسجيل دخول حالية. أعد تسجيل الدخول إلى لوحة التحكم.',
+    };
   }
-  const res = await fetch('/api/whatsapp/disconnect', {
-    method: 'POST',
-    headers,
-  });
-  if (!res.ok) {
-    throw new Error('DISCONNECT_FAILED');
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    const isStaticPages = host.endsWith('.pages.dev') || host.endsWith('.netlify.app') || host.endsWith('.vercel.app');
+    return {
+      ...EMPTY_GATEWAY,
+      status: 'unavailable',
+      lastError: isStaticPages
+        ? 'أنت تفتح حالياً نسخة استضافة ثابتة (Cloudflare Pages) لا تشغّل خادم Node / Baileys الخلفي. لربط واتساب بالباركود والإرسال التلقائي افتح نسخة الخادم (AI Studio أو VPS يعمل بـ npm start)، بينما يظل الإرسال السريع عبر رابط واتساب متاحاً في تبويب «بوابات الدفع».'
+        : 'خادم واتساب الخلفي غير متاح في هذه النسخة (تأكد من تشغيل السيرفر عبر npm run dev أو npm start).',
+    };
   }
-  return {
-    status: 'disconnected',
-    qrDataUrl: null,
-    phone: null,
-    displayName: null,
-    lastError: null,
-    hasSavedSession: false,
+  const data = (await res.json()) as Partial<WhatsAppGatewaySnapshot> & {
+    ok?: boolean;
+    error?: string;
+    code?: string;
   };
+  if (!res.ok || data.ok === false) {
+    return {
+      ...EMPTY_GATEWAY,
+      status: 'error',
+      lastError: data.error || `تعذر الاتصال بواجهة واتساب (HTTP ${res.status}).`,
+    };
+  }
+  return parseGateway(data);
+}
+
+export async function fetchWhatsAppGatewayStatus(): Promise<WhatsAppGatewaySnapshot> {
+  try {
+    const res = await fetchWithAuth('/api/whatsapp/status', {method: 'GET'});
+    return await parseGatewayResponse(res);
+  } catch {
+    return {
+      ...EMPTY_GATEWAY,
+      status: 'unavailable',
+      lastError: 'تعذر الوصول إلى خادم واتساب على هذا الرابط.',
+    };
+  }
+}
+
+export async function connectWhatsAppGateway(fresh = false): Promise<WhatsAppGatewaySnapshot> {
+  try {
+    const res = await fetchWithAuth('/api/whatsapp/connect', {
+      method: 'POST',
+      body: JSON.stringify({fresh}),
+    });
+    return await parseGatewayResponse(res);
+  } catch {
+    return {
+      ...EMPTY_GATEWAY,
+      status: 'unavailable',
+      lastError: 'تعذر الوصول إلى خادم واتساب لبدء الربط.',
+    };
+  }
+}
+
+export async function disconnectWhatsAppGateway(): Promise<WhatsAppGatewaySnapshot> {
+  const res = await fetchWithAuth('/api/whatsapp/disconnect', {method: 'POST'});
+  if (!res) throw new Error('NOT_AUTHENTICATED');
+  if (!res.ok) throw new Error('DISCONNECT_FAILED');
+  const data = (await res.json()) as Partial<WhatsAppGatewaySnapshot>;
+  return parseGateway(data);
 }
 
 export async function sendWhatsAppBackgroundMessage(
   phone: string,
   message: string,
+  options?: {name?: string; source?: 'single' | 'auto'},
 ): Promise<WhatsAppSendResult> {
   try {
-    const headers = await getAuthHeaders();
-    if (!headers) {
-      return {ok: false, code: 'NOT_AUTHENTICATED', error: 'Sign in required.'};
-    }
-    const res = await fetch('/api/whatsapp/send', {
+    const res = await fetchWithAuth('/api/whatsapp/send', {
       method: 'POST',
-      headers,
-      body: JSON.stringify({phone, message}),
+      body: JSON.stringify({
+        phone,
+        message,
+        name: options?.name || '',
+        source: options?.source || 'single',
+      }),
     });
-    const contentType = res.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) {
+    if (!res) return {ok: false, code: 'NOT_AUTHENTICATED', error: 'Sign in required.'};
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
       return {
         ok: false,
         code: 'GATEWAY_UNAVAILABLE',
-        error: 'Background WhatsApp server is not available on this host.',
+        error: 'خادم واتساب غير متاح في هذه البيئة.',
       };
     }
     const data = (await res.json()) as WhatsAppSendResult;
@@ -321,7 +442,7 @@ export async function sendWhatsAppBackgroundMessage(
       return {
         ok: false,
         code: data.code || 'SEND_FAILED',
-        error: data.error || 'Failed to send message.',
+        error: data.error || 'فشل إرسال الرسالة.',
       };
     }
     return data;
@@ -329,7 +450,102 @@ export async function sendWhatsAppBackgroundMessage(
     return {
       ok: false,
       code: 'GATEWAY_UNAVAILABLE',
-      error: 'Could not reach the WhatsApp background server.',
+      error: 'تعذر الوصول إلى خادم واتساب.',
     };
+  }
+}
+
+// Bulk Campaign API
+export async function fetchBulkCampaignStatus(): Promise<BulkCampaignSnapshot | null> {
+  try {
+    const res = await fetchWithAuth('/api/whatsapp/bulk/status', {method: 'GET'});
+    if (!res) return null;
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) return null;
+    const data = (await res.json()) as BulkCampaignSnapshot;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+async function postBulkAction(
+  endpoint: string,
+  payload?: Record<string, unknown>,
+): Promise<{ok: boolean; snapshot?: BulkCampaignSnapshot; error?: string}> {
+  try {
+    const res = await fetchWithAuth(endpoint, {
+      method: 'POST',
+      body: payload ? JSON.stringify(payload) : undefined,
+    });
+    if (!res) return {ok: false, error: 'يجب تسجيل الدخول أولاً.'};
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      return {ok: false, error: 'خادم واتساب غير متاح حالياً.'};
+    }
+    const data = (await res.json()) as BulkCampaignSnapshot & {ok?: boolean; error?: string};
+    if (!res.ok || data.ok === false) {
+      return {ok: false, error: data.error || 'تعذر تنفيذ الأمر.'};
+    }
+    return {ok: true, snapshot: data};
+  } catch {
+    return {ok: false, error: 'تعذر الاتصال بخادم واتساب.'};
+  }
+}
+
+export function startBulkCampaign(
+  recipients: BulkRecipientInput[],
+  template: string,
+  delayMs: number,
+) {
+  return postBulkAction('/api/whatsapp/bulk/start', {recipients, template, delayMs});
+}
+
+export function pauseBulkCampaign() {
+  return postBulkAction('/api/whatsapp/bulk/pause');
+}
+
+export function resumeBulkCampaign() {
+  return postBulkAction('/api/whatsapp/bulk/resume');
+}
+
+export function cancelBulkCampaign() {
+  return postBulkAction('/api/whatsapp/bulk/cancel');
+}
+
+export function retryFailedWhatsAppLogs(ids?: string[], delayMs = 2500) {
+  return postBulkAction('/api/whatsapp/logs/retry-failed', {
+    ...(ids ? {ids} : {}),
+    delayMs,
+  });
+}
+
+export async function fetchWhatsAppLogs(): Promise<MessageLogsResponse> {
+  try {
+    const res = await fetchWithAuth('/api/whatsapp/logs', {method: 'GET'});
+    if (!res) {
+      return {ok: false, logs: [], counts: {total: 0, sent: 0, failed: 0, cancelled: 0}, unavailable: true};
+    }
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) {
+      return {ok: false, logs: [], counts: {total: 0, sent: 0, failed: 0, cancelled: 0}, unavailable: true};
+    }
+    const data = (await res.json()) as MessageLogsResponse;
+    return {
+      ok: true,
+      logs: Array.isArray(data.logs) ? data.logs : [],
+      counts: data.counts || {total: 0, sent: 0, failed: 0, cancelled: 0},
+    };
+  } catch {
+    return {ok: false, logs: [], counts: {total: 0, sent: 0, failed: 0, cancelled: 0}, unavailable: true};
+  }
+}
+
+export async function clearWhatsAppLogs(): Promise<boolean> {
+  try {
+    const res = await fetchWithAuth('/api/whatsapp/logs', {method: 'DELETE'});
+    return Boolean(res?.ok);
+  } catch {
+    return false;
   }
 }

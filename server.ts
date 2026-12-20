@@ -12,7 +12,19 @@ import makeWASocket, {
   type WASocket,
 } from '@whiskeysockets/baileys';
 
+// ---------------------------------------------------------------------------
+// Types & Constants
+// ---------------------------------------------------------------------------
 type GatewayStatus = 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
+type StopReasonCode =
+  | 'connection_replaced'
+  | 'bad_session'
+  | 'certificate_expired'
+  | 'logged_out'
+  | 'max_retries'
+  | null;
+type BulkState = 'idle' | 'running' | 'paused' | 'completed' | 'cancelled';
+type LogEntryStatus = 'sent' | 'failed' | 'cancelled';
 
 interface FirebaseClientConfig {
   projectId: string;
@@ -25,16 +37,70 @@ interface AdminAuthCacheEntry {
   expiresAt: number;
 }
 
-interface SendRateBucket {
-  timestamps: number[];
+interface SavedSystemMeta {
+  phone: string | null;
+  displayName: string | null;
+  connectedAt: string | null;
+}
+
+interface MessageLogEntry {
+  id: string;
+  campaignId: string | null;
+  phone: string;
+  name: string;
+  message: string;
+  status: LogEntryStatus;
+  error: string | null;
+  messageId: string | null;
+  createdAt: string;
+  source: 'single' | 'auto' | 'bulk' | 'retry';
+}
+
+interface BulkQueueItem {
+  id: string;
+  phone: string;
+  name: string;
+  message: string;
+  source: 'bulk' | 'retry';
+}
+
+interface BulkCampaignSnapshot {
+  campaignId: string | null;
+  state: BulkState;
+  total: number;
+  sent: number;
+  failed: number;
+  cancelled: number;
+  pending: number;
+  delayMs: number;
+  currentPhone: string | null;
+  currentName: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  lastError: string | null;
 }
 
 const PORT = Number(process.env.PORT) || 3000;
-const SESSION_DIR = path.resolve(process.cwd(), '.whatsapp-session');
-const CONFIG_PATH = path.resolve(process.cwd(), 'firebase-applet-config.json');
+const BASE_DIR = path.resolve(process.cwd());
+const SESSION_DIR = path.resolve(BASE_DIR, '.whatsapp-session');
+const META_PATH = path.resolve(SESSION_DIR, 'meta.json');
+const LOGS_PATH = path.resolve(SESSION_DIR, 'message-logs.json');
+const CONFIG_PATH = path.resolve(BASE_DIR, 'firebase-applet-config.json');
+
+const MAX_RECONNECT_ATTEMPTS = 4;
+const RECONNECT_BACKOFF_MS = [3000, 6000, 12000, 24000];
 const MAX_MESSAGE_LENGTH = 2000;
-const MAX_SENDS_PER_MINUTE = 20;
+const MAX_BULK_RECIPIENTS = 200;
+const MIN_BULK_DELAY_MS = 1500;
+const MAX_BULK_DELAY_MS = 15000;
+const MAX_LOGS_STORED = 500;
+const MAX_SINGLE_SENDS_PER_MINUTE = 30;
 const ADMIN_CACHE_TTL_MS = 60_000;
+
+function isInsideBaseDir(target: string, base: string): boolean {
+  const resolved = path.resolve(target);
+  return resolved.startsWith(base + path.sep);
+}
 
 function loadFirebaseConfig(): FirebaseClientConfig | null {
   try {
@@ -55,18 +121,122 @@ function loadFirebaseConfig(): FirebaseClientConfig | null {
 
 const firebaseConfig = loadFirebaseConfig();
 const adminCache = new Map<string, AdminAuthCacheEntry>();
-const sendRates = new Map<string, SendRateBucket>();
+const singleSendRates = new Map<string, number[]>();
 
 // ---------------------------------------------------------------------------
-// Firebase ID token + Firestore rule-based admin authorization
+// Safe Local Persistence inside .whatsapp-session/
 // ---------------------------------------------------------------------------
-async function verifyAdminBearerToken(idToken: string): Promise<string | null> {
-  if (!firebaseConfig || !idToken || idToken.length > 4096) return null;
+function ensureSessionDir(): void {
+  if (!isInsideBaseDir(SESSION_DIR, BASE_DIR)) return;
+  fs.mkdirSync(SESSION_DIR, {recursive: true});
+}
+
+function loadSystemMeta(): SavedSystemMeta {
+  try {
+    if (!isInsideBaseDir(META_PATH, SESSION_DIR) || !fs.existsSync(META_PATH)) {
+      return {phone: null, displayName: null, connectedAt: null};
+    }
+    const parsed = JSON.parse(fs.readFileSync(META_PATH, 'utf8')) as Partial<SavedSystemMeta>;
+    return {
+      phone: typeof parsed.phone === 'string' ? parsed.phone : null,
+      displayName: typeof parsed.displayName === 'string' ? parsed.displayName : null,
+      connectedAt: typeof parsed.connectedAt === 'string' ? parsed.connectedAt : null,
+    };
+  } catch {
+    return {phone: null, displayName: null, connectedAt: null};
+  }
+}
+
+function saveSystemMeta(meta: SavedSystemMeta): void {
+  try {
+    ensureSessionDir();
+    if (!isInsideBaseDir(META_PATH, SESSION_DIR)) return;
+    fs.writeFileSync(META_PATH, JSON.stringify(meta, null, 2), 'utf8');
+  } catch {
+    // Ignore filesystem errors
+  }
+}
+
+function loadMessageLogs(): MessageLogEntry[] {
+  try {
+    if (!isInsideBaseDir(LOGS_PATH, SESSION_DIR) || !fs.existsSync(LOGS_PATH)) {
+      return [];
+    }
+    const parsed = JSON.parse(fs.readFileSync(LOGS_PATH, 'utf8'));
+    return Array.isArray(parsed) ? (parsed.slice(0, MAX_LOGS_STORED) as MessageLogEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+let messageLogs: MessageLogEntry[] = loadMessageLogs();
+
+function persistMessageLogs(): void {
+  try {
+    ensureSessionDir();
+    if (!isInsideBaseDir(LOGS_PATH, SESSION_DIR)) return;
+    fs.writeFileSync(LOGS_PATH, JSON.stringify(messageLogs.slice(0, MAX_LOGS_STORED)), 'utf8');
+  } catch {
+    // Ignore filesystem errors
+  }
+}
+
+function appendMessageLog(entry: Omit<MessageLogEntry, 'id' | 'createdAt'>): MessageLogEntry {
+  const created: MessageLogEntry = {
+    id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+    createdAt: new Date().toISOString(),
+    ...entry,
+  };
+  messageLogs = [created, ...messageLogs].slice(0, MAX_LOGS_STORED);
+  persistMessageLogs();
+  return created;
+}
+
+// Preserve logs across QR session resets; remove only Baileys auth files
+function clearAuthCredsKeepLogs(): void {
+  if (!isInsideBaseDir(SESSION_DIR, BASE_DIR) || !fs.existsSync(SESSION_DIR)) return;
+  try {
+    const entries = fs.readdirSync(SESSION_DIR);
+    for (const name of entries) {
+      if (name === 'message-logs.json') continue;
+      const fullPath = path.resolve(SESSION_DIR, name);
+      if (!isInsideBaseDir(fullPath, SESSION_DIR)) continue;
+      fs.rmSync(fullPath, {recursive: true, force: true});
+    }
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Firebase ID Token + Firestore Rule-Based Admin Authorization
+// ---------------------------------------------------------------------------
+type AdminVerifyResult =
+  | {ok: true; uid: string}
+  | {ok: false; code: string; status: number; error: string};
+
+async function verifyAdminBearerToken(idToken: string): Promise<AdminVerifyResult> {
+  if (!firebaseConfig) {
+    return {
+      ok: false,
+      code: 'SERVER_MISCONFIGURED',
+      status: 500,
+      error: 'إعدادات Firebase غير مكتملة على الخادم.',
+    };
+  }
+  if (!idToken || idToken.length > 4096) {
+    return {
+      ok: false,
+      code: 'AUTH_MISSING',
+      status: 401,
+      error: 'يجب تسجيل دخول المسؤول أولاً.',
+    };
+  }
 
   const tokenHash = crypto.createHash('sha256').update(idToken).digest('hex');
   const cached = adminCache.get(tokenHash);
   if (cached && cached.expiresAt > Date.now()) {
-    return cached.uid;
+    return {ok: true, uid: cached.uid};
   }
 
   try {
@@ -76,36 +246,113 @@ async function verifyAdminBearerToken(idToken: string): Promise<string | null> {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({idToken}),
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(10_000),
       },
     );
-    if (!lookupRes.ok) return null;
+    if (!lookupRes.ok) {
+      console.warn(`[whatsapp-auth] Identity lookup failed with HTTP ${lookupRes.status}`);
+      return {
+        ok: false,
+        code: 'TOKEN_INVALID',
+        status: 401,
+        error: 'انتهت صلاحية جلسة تسجيل الدخول. أعد تسجيل الدخول أو اضغط تحديث.',
+      };
+    }
     const lookupJson = (await lookupRes.json()) as {
       users?: Array<{localId?: string; emailVerified?: boolean}>;
     };
     const user = lookupJson.users?.[0];
-    if (!user?.localId || !user.emailVerified) return null;
+    if (!user?.localId) {
+      return {
+        ok: false,
+        code: 'TOKEN_INVALID',
+        status: 401,
+        error: 'تعذر التحقق من حساب المسؤول.',
+      };
+    }
+    if (!user.emailVerified) {
+      return {
+        ok: false,
+        code: 'EMAIL_UNVERIFIED',
+        status: 403,
+        error: 'يجب تأكيد البريد الإلكتروني لحساب المسؤول أولاً.',
+      };
+    }
 
-    // Defer final admin check to Firestore security rules (paymentRequests list is admin-only)
+    // Defer final admin check to Firestore security rules using the caller's own ID token.
+    // Checking a single admin-only doc GET (settings/whatsapp: 200 or 404 means allowed)
+    // avoids list-query quirks on some Firestore editions, with paymentRequests list as fallback.
     const dbId = encodeURIComponent(firebaseConfig.firestoreDatabaseId || '(default)');
     const projectId = encodeURIComponent(firebaseConfig.projectId);
-    const ruleCheckRes = await fetch(
-      `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents/paymentRequests?pageSize=1`,
-      {
+    const keyParam = `?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const authHeaders = {Authorization: `Bearer ${idToken}`};
+
+    const docCheckUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents/settings/whatsapp${keyParam}`;
+    const docCheckRes = await fetch(docCheckUrl, {
+      method: 'GET',
+      headers: authHeaders,
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    let authorized = docCheckRes.status === 200 || docCheckRes.status === 404;
+    let lastStatus = docCheckRes.status;
+    let lastReason = '';
+
+    if (!authorized) {
+      try {
+        const errJson = (await docCheckRes.json()) as {
+          error?: {status?: string; message?: string};
+        };
+        lastReason = `${errJson.error?.status || ''} ${errJson.error?.message || ''}`.trim();
+      } catch {
+        // Ignore parse error
+      }
+
+      const listCheckUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents/paymentRequests?pageSize=1&key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+      const listCheckRes = await fetch(listCheckUrl, {
         method: 'GET',
-        headers: {Authorization: `Bearer ${idToken}`},
-        signal: AbortSignal.timeout(8000),
-      },
-    );
-    if (!ruleCheckRes.ok) return null;
+        headers: authHeaders,
+        signal: AbortSignal.timeout(10_000),
+      });
+      authorized = listCheckRes.status === 200;
+      if (!authorized) {
+        lastStatus = listCheckRes.status;
+        try {
+          const errJson = (await listCheckRes.json()) as {
+            error?: {status?: string; message?: string};
+          };
+          lastReason = `${errJson.error?.status || ''} ${errJson.error?.message || ''}`.trim() || lastReason;
+        } catch {
+          // Ignore parse error
+        }
+      }
+    }
+
+    if (!authorized) {
+      console.warn(
+        `[whatsapp-auth] Firestore rule check failed with HTTP ${lastStatus}${lastReason ? ` (${lastReason})` : ''}`,
+      );
+      return {
+        ok: false,
+        code: 'RULES_DENIED',
+        status: 403,
+        error: `الحساب الحالي لا يملك صلاحية المسؤول في Firestore (HTTP ${lastStatus}). تأكد من تسجيل الدخول بحساب Google المالك وتحديث الصفحة.`,
+      };
+    }
 
     adminCache.set(tokenHash, {
       uid: user.localId,
       expiresAt: Date.now() + ADMIN_CACHE_TTL_MS,
     });
-    return user.localId;
-  } catch {
-    return null;
+    return {ok: true, uid: user.localId};
+  } catch (err) {
+    console.warn(`[whatsapp-auth] Verification error: ${err instanceof Error ? err.message : 'unknown'}`);
+    return {
+      ok: false,
+      code: 'AUTH_VERIFY_NETWORK',
+      status: 502,
+      error: 'تعذر التواصل مع خدمة التحقق من الحساب مؤقتاً. حاول مرة أخرى.',
+    };
   }
 }
 
@@ -113,72 +360,62 @@ interface AuthedRequest extends Request {
   adminUid?: string;
 }
 
-async function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): Promise<void> {
+function extractRequestToken(req: Request): string {
   const authHeader = req.headers.authorization || '';
-  if (!authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ok: false, error: 'Authentication required.'});
+  if (authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
+  }
+  const altHeader = req.headers['x-firebase-token'];
+  if (typeof altHeader === 'string' && altHeader.trim()) {
+    return altHeader.trim();
+  }
+  return '';
+}
+
+async function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): Promise<void> {
+  const token = extractRequestToken(req);
+  if (!token) {
+    res.status(401).json({
+      ok: false,
+      code: 'AUTH_MISSING',
+      error: 'يجب تسجيل دخول المسؤول أولاً.',
+    });
     return;
   }
-  const token = authHeader.slice(7).trim();
-  const uid = await verifyAdminBearerToken(token);
-  if (!uid) {
-    res.status(403).json({ok: false, error: 'Admin authorization failed.'});
+  const result = await verifyAdminBearerToken(token);
+  if (!result.ok) {
+    res.status(result.status).json({
+      ok: false,
+      code: result.code,
+      error: result.error,
+    });
     return;
   }
-  req.adminUid = uid;
+  req.adminUid = result.uid;
   next();
 }
 
-function checkSendRate(uid: string): boolean {
+function checkSingleSendRate(uid: string): boolean {
   const now = Date.now();
   const cutoff = now - 60_000;
-  const bucket = sendRates.get(uid) || {timestamps: []};
-  bucket.timestamps = bucket.timestamps.filter((t) => t > cutoff);
-  if (bucket.timestamps.length >= MAX_SENDS_PER_MINUTE) {
-    sendRates.set(uid, bucket);
+  const arr = (singleSendRates.get(uid) || []).filter((t) => t > cutoff);
+  if (arr.length >= MAX_SINGLE_SENDS_PER_MINUTE) {
+    singleSendRates.set(uid, arr);
     return false;
   }
-  bucket.timestamps.push(now);
-  sendRates.set(uid, bucket);
+  arr.push(now);
+  singleSendRates.set(uid, arr);
   return true;
 }
 
 // ---------------------------------------------------------------------------
-// WhatsApp Baileys Gateway State Manager
+// Phone & Error Helpers
 // ---------------------------------------------------------------------------
-let sock: WASocket | null = null;
-let status: GatewayStatus = 'disconnected';
-let qrDataUrl: string | null = null;
-let connectedPhone: string | null = null;
-let displayName: string | null = null;
-let lastError: string | null = null;
-let manualDisconnect = false;
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-let connectInFlight = false;
-let reconnectAttempts = 0;
-
-function clearReconnectTimer(): void {
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
-  }
-}
-
-function removeSessionDirSafely(): void {
-  const expectedBase = path.resolve(process.cwd());
-  if (!SESSION_DIR.startsWith(expectedBase + path.sep)) return;
-  try {
-    fs.rmSync(SESSION_DIR, {recursive: true, force: true});
-  } catch {
-    // Ignore cleanup errors
-  }
-}
-
 function normalizePhoneDigits(raw: string): string | null {
   let digits = raw.replace(/[^\d]/g, '');
   if (!digits) return null;
   if (digits.startsWith('00')) digits = digits.slice(2);
-  // Local Egyptian mobile numbers (010/011/012/015 + 8 digits)
   if (digits.length === 11 && digits.startsWith('01')) {
     digits = `2${digits}`;
   }
@@ -192,15 +429,94 @@ function extractPhoneFromJid(jid: string | undefined): string | null {
   return /^[0-9]{6,18}$/.test(base) ? base : null;
 }
 
+function extractErrorText(err: unknown): string {
+  if (!err) return '';
+  if (typeof err === 'string') return err;
+  if (err instanceof Error) {
+    const causeText =
+      err.cause instanceof Error
+        ? err.cause.message
+        : typeof err.cause === 'string'
+          ? err.cause
+          : '';
+    return `${err.message} ${causeText}`.trim();
+  }
+  if (typeof err === 'object') {
+    const obj = err as {message?: unknown; error?: unknown; output?: {payload?: {message?: unknown}}};
+    return [obj.message, obj.error, obj.output?.payload?.message]
+      .filter((v): v is string => typeof v === 'string')
+      .join(' ');
+  }
+  return '';
+}
+
+function isCertificateExpiredError(err: unknown): boolean {
+  const txt = extractErrorText(err).toLowerCase();
+  return (
+    txt.includes('certificate has expired') ||
+    txt.includes('cert_has_expired') ||
+    txt.includes('certificate is not yet valid')
+  );
+}
+
+// ---------------------------------------------------------------------------
+// WhatsApp Baileys Gateway State Manager (with loop protection)
+// ---------------------------------------------------------------------------
+let sock: WASocket | null = null;
+let status: GatewayStatus = 'disconnected';
+let qrDataUrl: string | null = null;
+let savedMeta: SavedSystemMeta = loadSystemMeta();
+let connectedPhone: string | null = null;
+let displayName: string | null = null;
+let lastError: string | null = null;
+let stopReason: StopReasonCode = null;
+let manualDisconnect = false;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let connectInFlight = false;
+let reconnectAttempts = 0;
+
+function clearReconnectTimer(): void {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+}
+
 function getGatewaySnapshot() {
+  const hasSavedSession = fs.existsSync(path.join(SESSION_DIR, 'creds.json'));
   return {
     status,
     qrDataUrl,
     phone: connectedPhone,
     displayName,
+    savedPhone: savedMeta.phone,
+    savedDisplayName: savedMeta.displayName,
+    savedConnectedAt: savedMeta.connectedAt,
+    reconnectAttempts,
+    maxReconnectAttempts: MAX_RECONNECT_ATTEMPTS,
+    stopReason,
     lastError,
-    hasSavedSession: fs.existsSync(path.join(SESSION_DIR, 'creds.json')),
+    hasSavedSession,
   };
+}
+
+function stopWithFatalError(code: StopReasonCode, arabicMessage: string, wipeAuth = false): void {
+  clearReconnectTimer();
+  reconnectAttempts = 0;
+  stopReason = code;
+  lastError = arabicMessage;
+  status = 'error';
+  qrDataUrl = null;
+  connectedPhone = null;
+  displayName = null;
+  if (wipeAuth) {
+    clearAuthCredsKeepLogs();
+    savedMeta = {phone: null, displayName: null, connectedAt: null};
+  }
+  if (bulkState === 'running') {
+    bulkState = 'paused';
+    bulkLastError = arabicMessage;
+  }
 }
 
 async function startWhatsAppConnection(forceFreshQr = false): Promise<void> {
@@ -210,7 +526,12 @@ async function startWhatsAppConnection(forceFreshQr = false): Promise<void> {
   connectInFlight = true;
   manualDisconnect = false;
   clearReconnectTimer();
-  lastError = null;
+
+  if (forceFreshQr) {
+    reconnectAttempts = 0;
+    stopReason = null;
+    lastError = null;
+  }
 
   try {
     if (sock) {
@@ -225,14 +546,14 @@ async function startWhatsAppConnection(forceFreshQr = false): Promise<void> {
     }
 
     if (forceFreshQr) {
-      removeSessionDirSafely();
+      clearAuthCredsKeepLogs();
+      savedMeta = {phone: null, displayName: null, connectedAt: null};
       qrDataUrl = null;
       connectedPhone = null;
       displayName = null;
-      reconnectAttempts = 0;
     }
 
-    fs.mkdirSync(SESSION_DIR, {recursive: true});
+    ensureSessionDir();
     status = 'connecting';
     qrDataUrl = null;
 
@@ -242,8 +563,15 @@ async function startWhatsAppConnection(forceFreshQr = false): Promise<void> {
     try {
       const latest = await fetchLatestBaileysVersion();
       version = latest.version;
-    } catch {
-      // Proceed with bundled default version if lookup fails
+    } catch (verErr) {
+      if (isCertificateExpiredError(verErr)) {
+        stopWithFatalError(
+          'certificate_expired',
+          'تم إيقاف الاتصال فوراً بسبب عدم تطابق تاريخ ووقت النظام (certificate has expired). اضبط التاريخ والوقت على الجهاز/الخادم ثم أعد المحاولة.',
+          false,
+        );
+        return;
+      }
     }
 
     const socket = makeWASocket({
@@ -279,29 +607,36 @@ async function startWhatsAppConnection(forceFreshQr = false): Promise<void> {
             if (sock !== socket) return;
             qrDataUrl = dataUrl;
             status = 'qr';
+            stopReason = null;
             lastError = null;
           })
           .catch(() => {
             status = 'error';
-            lastError = 'Failed to render QR code image.';
+            lastError = 'تعذر إنشاء صورة الباركود، يرجى المحاولة مرة أخرى.';
           });
       }
 
       if (connection === 'open') {
         status = 'connected';
         qrDataUrl = null;
+        stopReason = null;
         lastError = null;
         reconnectAttempts = 0;
         connectedPhone = extractPhoneFromJid(socket.user?.id);
         displayName = socket.user?.name || null;
+
+        savedMeta = {
+          phone: connectedPhone,
+          displayName,
+          connectedAt: new Date().toISOString(),
+        };
+        saveSystemMeta(savedMeta);
       }
 
       if (connection === 'close') {
-        const boomError = lastDisconnect?.error as
-          | {output?: {statusCode?: number}; message?: string}
-          | undefined;
+        const err = lastDisconnect?.error;
+        const boomError = err as {output?: {statusCode?: number}} | undefined;
         const statusCode = boomError?.output?.statusCode;
-        const isLoggedOut = statusCode === DisconnectReason.loggedOut;
 
         connectedPhone = null;
         displayName = null;
@@ -313,46 +648,93 @@ async function startWhatsAppConnection(forceFreshQr = false): Promise<void> {
           return;
         }
 
-        if (isLoggedOut) {
-          removeSessionDirSafely();
-          status = 'disconnected';
-          qrDataUrl = null;
-          lastError = 'WhatsApp session logged out from your phone. Scan the QR code again.';
+        // 1) Certificate / clock mismatch -> immediate stop
+        if (isCertificateExpiredError(err)) {
+          stopWithFatalError(
+            'certificate_expired',
+            'تم إيقاف الاتصال فوراً بسبب عدم تطابق تاريخ ووقت النظام (certificate has expired). اضبط التاريخ والوقت الصحيحين ثم أعد المحاولة.',
+            false,
+          );
           return;
         }
 
-        // Reconnect automatically a limited number of times for transient drops
-        if (reconnectAttempts < 5) {
+        // 2) connectionReplaced (440) -> opened in another browser/device -> immediate stop
+        if (statusCode === DisconnectReason.connectionReplaced || statusCode === 440) {
+          stopWithFatalError(
+            'connection_replaced',
+            'تم إيقاف الاتصال لأن جلسة واتساب فُتحت من متصفح أو جهاز آخر (connectionReplaced - 440). أغلق الجلسة الأخرى أو أعد الربط بالباركود.',
+            false,
+          );
+          return;
+        }
+
+        // 3) badSession (500) -> corrupted session -> immediate stop
+        if (statusCode === DisconnectReason.badSession || statusCode === 500) {
+          stopWithFatalError(
+            'bad_session',
+            'تم إيقاف الاتصال بسبب تلف ملف جلسة واتساب (badSession - 500). اضغط «توليد باركود جديد» لإعادة الربط بشكل نظيف.',
+            false,
+          );
+          return;
+        }
+
+        // 4) loggedOut (401) -> logged out from phone -> clear session & stop
+        if (statusCode === DisconnectReason.loggedOut || statusCode === 401) {
+          stopWithFatalError(
+            'logged_out',
+            'تم تسجيل الخروج من جلسة واتساب على هاتفك. يرجى مسح باركود جديد للاتصال.',
+            true,
+          );
+          return;
+        }
+
+        // 5) Transient drop -> bounded exponential backoff (MAX 4 attempts)
+        if (reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
+          const attemptIndex = reconnectAttempts;
           reconnectAttempts += 1;
+          const delayMs = RECONNECT_BACKOFF_MS[attemptIndex] ?? 24_000;
           status = 'connecting';
-          const delayMs = Math.min(2000 * reconnectAttempts, 10_000);
+          stopReason = null;
+          lastError = `انقطع الاتصال مؤقتاً — جاري إعادة المحاولة (${reconnectAttempts} من ${MAX_RECONNECT_ATTEMPTS}) خلال ${Math.round(delayMs / 1000)} ثوانٍ...`;
           reconnectTimer = setTimeout(() => {
             void startWhatsAppConnection(false);
           }, delayMs);
         } else {
-          status = 'error';
-          qrDataUrl = null;
-          lastError =
-            'Could not maintain a connection to WhatsApp from this server environment. You can try again or use one-click WhatsApp send.';
+          stopWithFatalError(
+            'max_retries',
+            `تم إيقاف إعادة الاتصال التلقائي بعد ${MAX_RECONNECT_ATTEMPTS} محاولات فاشلة لحماية الجلسة. تحقق من اتصال الإنترنت أو اضغط «إعادة الاتصال».`,
+            false,
+          );
         }
       }
     });
   } catch (err) {
-    status = 'error';
-    qrDataUrl = null;
-    lastError =
-      err instanceof Error && err.message
-        ? 'Could not start WhatsApp pairing connection from this server.'
-        : 'WhatsApp connection failed.';
+    if (isCertificateExpiredError(err)) {
+      stopWithFatalError(
+        'certificate_expired',
+        'تم إيقاف الاتصال فوراً بسبب عدم تطابق تاريخ ووقت النظام (certificate has expired). اضبط التاريخ والوقت ثم أعد المحاولة.',
+        false,
+      );
+    } else {
+      status = 'error';
+      qrDataUrl = null;
+      lastError = 'تعذر بدء اتصال واتساب من هذا الخادم حالياً.';
+    }
   } finally {
     connectInFlight = false;
   }
 }
 
-async function disconnectWhatsApp(): Promise<void> {
+async function disconnectWhatsApp(clearCreds = true): Promise<void> {
   manualDisconnect = true;
   clearReconnectTimer();
   reconnectAttempts = 0;
+  stopReason = null;
+
+  if (bulkState === 'running' || bulkState === 'paused') {
+    cancelBulkCampaign();
+  }
+
   const active = sock;
   sock = null;
   if (active) {
@@ -366,7 +748,10 @@ async function disconnectWhatsApp(): Promise<void> {
       }
     }
   }
-  removeSessionDirSafely();
+  if (clearCreds) {
+    clearAuthCredsKeepLogs();
+    savedMeta = {phone: null, displayName: null, connectedAt: null};
+  }
   status = 'disconnected';
   qrDataUrl = null;
   connectedPhone = null;
@@ -374,23 +759,260 @@ async function disconnectWhatsApp(): Promise<void> {
   lastError = null;
 }
 
-// Auto-resume existing session silently if creds already exist on disk
+async function sendSingleWhatsAppText(
+  rawPhone: string,
+  text: string,
+): Promise<{ok: true; messageId: string | null; digits: string} | {ok: false; code: string; error: string; digits: string | null}> {
+  const digits = normalizePhoneDigits(rawPhone);
+  if (!digits) {
+    return {ok: false, code: 'INVALID_PHONE', error: 'رقم الهاتف غير صالح.', digits: null};
+  }
+  if (status !== 'connected' || !sock) {
+    return {
+      ok: false,
+      code: 'NOT_CONNECTED',
+      error: 'واتساب غير متصل حالياً. امسح الباركود أولاً.',
+      digits,
+    };
+  }
+
+  try {
+    const candidateJid = `${digits}@s.whatsapp.net`;
+    let targetJid = candidateJid;
+    try {
+      const lookup = await sock.onWhatsApp(candidateJid);
+      const match = Array.isArray(lookup) ? lookup[0] : undefined;
+      if (match && match.exists === false) {
+        return {
+          ok: false,
+          code: 'NOT_ON_WHATSAPP',
+          error: 'الرقم غير مسجل على واتساب.',
+          digits,
+        };
+      }
+      if (match?.jid) {
+        targetJid = match.jid;
+      }
+    } catch {
+      // Fall back to standard JID if onWhatsApp check temporarily fails
+    }
+
+    const sent = await sock.sendMessage(targetJid, {text});
+    return {ok: true, messageId: sent?.key?.id || null, digits};
+  } catch (err) {
+    if (isCertificateExpiredError(err)) {
+      stopWithFatalError(
+        'certificate_expired',
+        'تم إيقاف الإرسال بسبب عدم تطابق تاريخ ووقت النظام (certificate has expired).',
+        false,
+      );
+      return {
+        ok: false,
+        code: 'CERT_EXPIRED',
+        error: 'عدم تطابق تاريخ ووقت النظام (certificate has expired).',
+        digits,
+      };
+    }
+    return {
+      ok: false,
+      code: 'SEND_FAILED',
+      error: 'فشل إرسال الرسالة، تأكد من استقرار اتصال واتساب.',
+      digits,
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Server-Side Bulk Campaign Queue (Pause / Resume / Cancel / Retry Failed)
+// ---------------------------------------------------------------------------
+let bulkCampaignId: string | null = null;
+let bulkState: BulkState = 'idle';
+let bulkQueue: BulkQueueItem[] = [];
+let bulkTotal = 0;
+let bulkSent = 0;
+let bulkFailed = 0;
+let bulkCancelled = 0;
+let bulkDelayMs = 2500;
+let bulkCurrentPhone: string | null = null;
+let bulkCurrentName: string | null = null;
+let bulkStartedAt: string | null = null;
+let bulkFinishedAt: string | null = null;
+let bulkLastError: string | null = null;
+let bulkTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearBulkTimer(): void {
+  if (bulkTimer) {
+    clearTimeout(bulkTimer);
+    bulkTimer = null;
+  }
+}
+
+function getBulkSnapshot(): BulkCampaignSnapshot {
+  return {
+    campaignId: bulkCampaignId,
+    state: bulkState,
+    total: bulkTotal,
+    sent: bulkSent,
+    failed: bulkFailed,
+    cancelled: bulkCancelled,
+    pending: bulkQueue.length,
+    delayMs: bulkDelayMs,
+    currentPhone: bulkCurrentPhone,
+    currentName: bulkCurrentName,
+    startedAt: bulkStartedAt,
+    finishedAt: bulkFinishedAt,
+    lastError: bulkLastError,
+  };
+}
+
+function cancelBulkCampaign(): void {
+  clearBulkTimer();
+  const remaining = [...bulkQueue];
+  bulkQueue = [];
+  for (const item of remaining) {
+    bulkCancelled += 1;
+    appendMessageLog({
+      campaignId: bulkCampaignId,
+      phone: item.phone,
+      name: item.name,
+      message: item.message,
+      status: 'cancelled',
+      error: 'تم إلغاء الحملة قبل الإرسال.',
+      messageId: null,
+      source: item.source,
+    });
+  }
+  bulkState = 'cancelled';
+  bulkCurrentPhone = null;
+  bulkCurrentName = null;
+  bulkFinishedAt = new Date().toISOString();
+}
+
+function scheduleNextBulkItem(delayOverrideMs?: number): void {
+  clearBulkTimer();
+  if (bulkState !== 'running') return;
+  if (bulkQueue.length === 0) {
+    bulkState = 'completed';
+    bulkCurrentPhone = null;
+    bulkCurrentName = null;
+    bulkFinishedAt = new Date().toISOString();
+    return;
+  }
+
+  const delay = typeof delayOverrideMs === 'number' ? delayOverrideMs : bulkDelayMs;
+  bulkTimer = setTimeout(() => {
+    void processNextBulkItem();
+  }, Math.max(0, delay));
+}
+
+async function processNextBulkItem(): Promise<void> {
+  if (bulkState !== 'running') return;
+
+  if (status !== 'connected' || !sock) {
+    bulkState = 'paused';
+    bulkLastError = 'توقفت الحملة مؤقتاً لأن اتصال واتساب غير نشط. أعد الاتصال ثم اضغط «استئناف».';
+    return;
+  }
+
+  const item = bulkQueue.shift();
+  if (!item) {
+    bulkState = 'completed';
+    bulkCurrentPhone = null;
+    bulkCurrentName = null;
+    bulkFinishedAt = new Date().toISOString();
+    return;
+  }
+
+  bulkCurrentPhone = item.phone;
+  bulkCurrentName = item.name;
+  bulkLastError = null;
+
+  const result = await sendSingleWhatsAppText(item.phone, item.message);
+  if (result.ok) {
+    bulkSent += 1;
+    appendMessageLog({
+      campaignId: bulkCampaignId,
+      phone: result.digits,
+      name: item.name,
+      message: item.message,
+      status: 'sent',
+      error: null,
+      messageId: result.messageId,
+      source: item.source,
+    });
+  } else {
+    bulkFailed += 1;
+    bulkLastError = result.error;
+    appendMessageLog({
+      campaignId: bulkCampaignId,
+      phone: result.digits || item.phone,
+      name: item.name,
+      message: item.message,
+      status: 'failed',
+      error: result.error,
+      messageId: null,
+      source: item.source,
+    });
+  }
+
+  if (bulkState === 'running') {
+    scheduleNextBulkItem();
+  }
+}
+
+function startBulkCampaign(items: BulkQueueItem[], delayMs: number): void {
+  clearBulkTimer();
+  bulkCampaignId = `cmp-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+  bulkQueue = items;
+  bulkTotal = items.length;
+  bulkSent = 0;
+  bulkFailed = 0;
+  bulkCancelled = 0;
+  bulkDelayMs = Math.min(MAX_BULK_DELAY_MS, Math.max(MIN_BULK_DELAY_MS, Math.round(delayMs)));
+  bulkCurrentPhone = null;
+  bulkCurrentName = null;
+  bulkStartedAt = new Date().toISOString();
+  bulkFinishedAt = null;
+  bulkLastError = null;
+  bulkState = 'running';
+  scheduleNextBulkItem(150);
+}
+
+// Auto-connect silently on server start/restart when saved session creds exist
 if (fs.existsSync(path.join(SESSION_DIR, 'creds.json'))) {
   void startWhatsAppConnection(false);
 }
 
 // ---------------------------------------------------------------------------
-// Express Application
+// Express Application + Shared Vite Dev Server
 // ---------------------------------------------------------------------------
 async function createServer(): Promise<void> {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({limit: '32kb'}));
+  app.use(express.json({limit: '128kb'}));
 
   const apiRouter = express.Router();
 
-  // Admin-only WhatsApp gateway endpoints
+  apiRouter.use('/whatsapp', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
+
+  // Public PII-free liveness probe so the admin UI can tell server-down apart from auth errors
+  apiRouter.get('/whatsapp/ping', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      service: 'whatsapp-gateway',
+      configured: Boolean(firebaseConfig),
+    });
+  });
+
   apiRouter.use('/whatsapp', (req: AuthedRequest, res: Response, next: NextFunction) => {
+    if (req.path === '/ping') {
+      next();
+      return;
+    }
     void requireAdmin(req, res, next);
   });
 
@@ -405,93 +1027,284 @@ async function createServer(): Promise<void> {
   });
 
   apiRouter.post('/whatsapp/disconnect', async (_req: AuthedRequest, res: Response) => {
-    await disconnectWhatsApp();
+    await disconnectWhatsApp(true);
     res.json({ok: true, ...getGatewaySnapshot()});
   });
 
   apiRouter.post('/whatsapp/send', async (req: AuthedRequest, res: Response) => {
     const uid = req.adminUid || '';
-    if (!checkSendRate(uid)) {
+    if (!checkSingleSendRate(uid)) {
       res.status(429).json({
         ok: false,
         code: 'RATE_LIMITED',
-        error: 'Too many messages sent in a short time. Please wait a moment.',
+        error: 'تم تجاوز حد الإرسال المؤقت. انتظر لحظة ثم حاول مجدداً.',
       });
       return;
     }
 
-    const body = (req.body || {}) as {phone?: unknown; message?: unknown};
+    const body = (req.body || {}) as {
+      phone?: unknown;
+      message?: unknown;
+      name?: unknown;
+      source?: unknown;
+    };
     const rawPhone = typeof body.phone === 'string' ? body.phone : '';
     const rawMessage = typeof body.message === 'string' ? body.message.trim() : '';
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
+    const source = body.source === 'auto' ? 'auto' : 'single';
 
-    const digits = normalizePhoneDigits(rawPhone);
-    if (!digits) {
-      res.status(400).json({
-        ok: false,
-        code: 'INVALID_PHONE',
-        error: 'Invalid recipient phone number.',
-      });
-      return;
-    }
     if (!rawMessage || rawMessage.length > MAX_MESSAGE_LENGTH) {
       res.status(400).json({
         ok: false,
         code: 'INVALID_MESSAGE',
-        error: 'Message must be between 1 and 2000 characters.',
+        error: 'يجب أن تكون الرسالة بين 1 و2000 حرف.',
       });
       return;
     }
 
+    const result = await sendSingleWhatsAppText(rawPhone, rawMessage);
+    if (result.ok) {
+      appendMessageLog({
+        campaignId: null,
+        phone: result.digits,
+        name,
+        message: rawMessage,
+        status: 'sent',
+        error: null,
+        messageId: result.messageId,
+        source,
+      });
+      res.json({ok: true, messageId: result.messageId, to: result.digits});
+      return;
+    }
+
+    appendMessageLog({
+      campaignId: null,
+      phone: result.digits || rawPhone.slice(0, 24),
+      name,
+      message: rawMessage,
+      status: 'failed',
+      error: result.error,
+      messageId: null,
+      source,
+    });
+    const httpStatus =
+      result.code === 'INVALID_PHONE'
+        ? 400
+        : result.code === 'NOT_CONNECTED'
+          ? 409
+          : result.code === 'NOT_ON_WHATSAPP'
+            ? 404
+            : 502;
+    res.status(httpStatus).json({ok: false, code: result.code, error: result.error});
+  });
+
+  // Bulk campaign routes
+  apiRouter.get('/whatsapp/bulk/status', (_req: AuthedRequest, res: Response) => {
+    res.json({ok: true, ...getBulkSnapshot()});
+  });
+
+  apiRouter.post('/whatsapp/bulk/start', (req: AuthedRequest, res: Response) => {
     if (status !== 'connected' || !sock) {
       res.status(409).json({
         ok: false,
         code: 'NOT_CONNECTED',
-        error: 'WhatsApp is not connected. Scan the QR code first.',
+        error: 'واتساب غير متصل حالياً. امسح الباركود أولاً قبل بدء الإرسال الجماعي.',
+      });
+      return;
+    }
+    if (bulkState === 'running') {
+      res.status(409).json({
+        ok: false,
+        code: 'ALREADY_RUNNING',
+        error: 'توجد حملة إرسال جارية بالفعل. أوقفها مؤقتاً أو ألغها أولاً.',
       });
       return;
     }
 
-    try {
-      const candidateJid = `${digits}@s.whatsapp.net`;
-      let targetJid = candidateJid;
-      try {
-        const lookup = await sock.onWhatsApp(candidateJid);
-        const match = Array.isArray(lookup) ? lookup[0] : undefined;
-        if (match && match.exists === false) {
-          res.status(404).json({
-            ok: false,
-            code: 'NOT_ON_WHATSAPP',
-            error: 'This phone number is not registered on WhatsApp.',
-          });
-          return;
-        }
-        if (match?.jid) {
-          targetJid = match.jid;
-        }
-      } catch {
-        // Proceed with standard s.whatsapp.net JID if check endpoint temporarily fails
-      }
+    const body = (req.body || {}) as {
+      recipients?: unknown;
+      template?: unknown;
+      delayMs?: unknown;
+    };
+    const rawRecipients = Array.isArray(body.recipients) ? body.recipients : [];
+    const template = typeof body.template === 'string' ? body.template.trim() : '';
+    const delayMs = typeof body.delayMs === 'number' && Number.isFinite(body.delayMs) ? body.delayMs : 2500;
 
-      const sent = await sock.sendMessage(targetJid, {text: rawMessage});
-      res.json({
-        ok: true,
-        messageId: sent?.key?.id || null,
-        to: digits,
-      });
-    } catch {
-      res.status(502).json({
+    if (!template || template.length > MAX_MESSAGE_LENGTH) {
+      res.status(400).json({ok: false, error: 'نص القالب غير صالح (1 - 2000 حرف).'});
+      return;
+    }
+    if (rawRecipients.length === 0 || rawRecipients.length > MAX_BULK_RECIPIENTS) {
+      res.status(400).json({
         ok: false,
-        code: 'SEND_FAILED',
-        error: 'Failed to send WhatsApp message. Check connection status.',
+        error: `عدد المستلمين يجب أن يكون بين 1 و${MAX_BULK_RECIPIENTS}.`,
+      });
+      return;
+    }
+
+    const seenPhones = new Set<string>();
+    const items: BulkQueueItem[] = [];
+    for (const rawItem of rawRecipients) {
+      if (!rawItem || typeof rawItem !== 'object') continue;
+      const obj = rawItem as {
+        phone?: unknown;
+        name?: unknown;
+        packageName?: unknown;
+        amount?: unknown;
+        orderId?: unknown;
+      };
+      const phoneDigits = typeof obj.phone === 'string' ? normalizePhoneDigits(obj.phone) : null;
+      if (!phoneDigits || seenPhones.has(phoneDigits)) continue;
+      seenPhones.add(phoneDigits);
+
+      const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 120) : '';
+      const packageName =
+        typeof obj.packageName === 'string' ? obj.packageName.trim().slice(0, 120) : '';
+      const amount = typeof obj.amount === 'string' ? obj.amount.trim().slice(0, 80) : '';
+      const orderId = typeof obj.orderId === 'string' ? obj.orderId.trim().slice(0, 80) : '';
+
+      const rendered = template
+        .replaceAll('{clientName}', name || 'عميلنا العزيز')
+        .replaceAll('{packageName}', packageName)
+        .replaceAll('{amount}', amount)
+        .replaceAll('{orderId}', orderId)
+        .trim()
+        .slice(0, MAX_MESSAGE_LENGTH);
+
+      if (!rendered) continue;
+      items.push({
+        id: `q-${crypto.randomBytes(4).toString('hex')}`,
+        phone: phoneDigits,
+        name,
+        message: rendered,
+        source: 'bulk',
       });
     }
+
+    if (items.length === 0) {
+      res.status(400).json({ok: false, error: 'لم يتم العثور على أرقام صالحة للإرسال.'});
+      return;
+    }
+
+    startBulkCampaign(items, delayMs);
+    res.json({ok: true, ...getBulkSnapshot()});
+  });
+
+  apiRouter.post('/whatsapp/bulk/pause', (_req: AuthedRequest, res: Response) => {
+    if (bulkState === 'running') {
+      clearBulkTimer();
+      bulkState = 'paused';
+      bulkCurrentPhone = null;
+      bulkCurrentName = null;
+    }
+    res.json({ok: true, ...getBulkSnapshot()});
+  });
+
+  apiRouter.post('/whatsapp/bulk/resume', (_req: AuthedRequest, res: Response) => {
+    if (status !== 'connected' || !sock) {
+      res.status(409).json({
+        ok: false,
+        code: 'NOT_CONNECTED',
+        error: 'أعد اتصال واتساب أولاً ثم اضغط «استئناف».',
+      });
+      return;
+    }
+    if (bulkState === 'paused' && bulkQueue.length > 0) {
+      bulkState = 'running';
+      bulkLastError = null;
+      scheduleNextBulkItem(200);
+    }
+    res.json({ok: true, ...getBulkSnapshot()});
+  });
+
+  apiRouter.post('/whatsapp/bulk/cancel', (_req: AuthedRequest, res: Response) => {
+    if (bulkState === 'running' || bulkState === 'paused') {
+      cancelBulkCampaign();
+    }
+    res.json({ok: true, ...getBulkSnapshot()});
+  });
+
+  // Logs & Retry Failed routes
+  apiRouter.get('/whatsapp/logs', (_req: AuthedRequest, res: Response) => {
+    res.json({
+      ok: true,
+      logs: messageLogs,
+      counts: {
+        total: messageLogs.length,
+        sent: messageLogs.filter((l) => l.status === 'sent').length,
+        failed: messageLogs.filter((l) => l.status === 'failed').length,
+        cancelled: messageLogs.filter((l) => l.status === 'cancelled').length,
+      },
+    });
+  });
+
+  apiRouter.delete('/whatsapp/logs', (_req: AuthedRequest, res: Response) => {
+    messageLogs = [];
+    persistMessageLogs();
+    res.json({ok: true, logs: []});
+  });
+
+  apiRouter.post('/whatsapp/logs/retry-failed', (req: AuthedRequest, res: Response) => {
+    if (status !== 'connected' || !sock) {
+      res.status(409).json({
+        ok: false,
+        code: 'NOT_CONNECTED',
+        error: 'واتساب غير متصل حالياً. امسح الباركود أولاً قبل إعادة الإرسال.',
+      });
+      return;
+    }
+    if (bulkState === 'running') {
+      res.status(409).json({
+        ok: false,
+        code: 'ALREADY_RUNNING',
+        error: 'توجد حملة إرسال جارية بالفعل. انتظر حتى تنتهي أو أوقفها مؤقتاً.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {ids?: unknown; delayMs?: unknown};
+    const requestedIds = Array.isArray(body.ids)
+      ? new Set(body.ids.filter((id): id is string => typeof id === 'string'))
+      : null;
+    const delayMs = typeof body.delayMs === 'number' && Number.isFinite(body.delayMs) ? body.delayMs : 2500;
+
+    const failedLogs = messageLogs.filter(
+      (entry) => entry.status === 'failed' && (!requestedIds || requestedIds.has(entry.id)),
+    );
+
+    if (failedLogs.length === 0) {
+      res.status(400).json({ok: false, error: 'لا توجد رسائل فاشلة لإعادة إرسالها.'});
+      return;
+    }
+
+    const items: BulkQueueItem[] = [];
+    for (const log of failedLogs.slice(0, MAX_BULK_RECIPIENTS)) {
+      const digits = normalizePhoneDigits(log.phone);
+      if (!digits || !log.message.trim()) continue;
+      items.push({
+        id: `rt-${crypto.randomBytes(4).toString('hex')}`,
+        phone: digits,
+        name: log.name,
+        message: log.message.slice(0, MAX_MESSAGE_LENGTH),
+        source: 'retry',
+      });
+    }
+
+    if (items.length === 0) {
+      res.status(400).json({ok: false, error: 'الرسائل الفاشلة المحددة لا تحتوي على أرقام صالحة.'});
+      return;
+    }
+
+    startBulkCampaign(items, delayMs);
+    res.json({ok: true, ...getBulkSnapshot()});
   });
 
   app.use('/api', apiRouter);
 
   const httpServer = http.createServer(app);
 
-  // Vite dev middleware or production static assets
+  // Attach Vite WebSocket server to httpServer so @vite/client never falls back to port 24678
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
     const {createServer: createViteServer} = await import('vite');
@@ -506,7 +1319,7 @@ async function createServer(): Promise<void> {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
+    const distDir = path.resolve(BASE_DIR, 'dist');
     app.use(express.static(distDir));
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method !== 'GET' || req.path.startsWith('/api/')) {
@@ -518,7 +1331,6 @@ async function createServer(): Promise<void> {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    // Minimal startup banner without exposing secrets
     console.log(`Server listening on http://localhost:${PORT}`);
   });
 }

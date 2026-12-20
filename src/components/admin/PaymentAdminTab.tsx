@@ -1,10 +1,13 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  Copy,
   CreditCard,
   Image as ImageIcon,
   Loader2,
+  Mail,
   MessageSquare,
   PowerOff,
   RefreshCw,
@@ -31,7 +34,7 @@ import {
 import {WhatsAppIcon} from '../SocialIcons';
 import {
   DEFAULT_WHATSAPP_SETTINGS,
-  buildWhatsAppFallbackUrl,
+  buildWhatsAppUrl,
   fetchWhatsAppGatewayStatus,
   fetchWhatsAppSettingsAdmin,
   getTemplateByKey,
@@ -115,6 +118,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
     message: string;
   } | null>(null);
   const [sendingTemplate, setSendingTemplate] = useState(false);
+  const [copiedMessage, setCopiedMessage] = useState(false);
 
   const [feedback, setFeedback] = useState<{type: 'success' | 'error'; text: string} | null>(null);
 
@@ -202,6 +206,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
 
   const openTemplateComposer = (req: PaymentRequestDoc, key: WhatsAppTemplateKey) => {
     const raw = getTemplateByKey(waSettings, key)[lang];
+    setCopiedMessage(false);
     setComposer({
       req,
       templateKey: key,
@@ -209,28 +214,46 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
     });
   };
 
+  const handleCopyComposerMessage = async () => {
+    if (!composer?.message.trim()) return;
+    try {
+      await navigator.clipboard.writeText(composer.message);
+      setCopiedMessage(true);
+      window.setTimeout(() => setCopiedMessage(false), 1800);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
   const handleSendComposerBackground = async () => {
-    if (!composer || !composer.message.trim()) return;
+    if (!composer?.message.trim()) return;
     setSendingTemplate(true);
     setFeedback(null);
-    const res = await sendWhatsAppBackgroundMessage(composer.req.clientPhone, composer.message);
+    const res = await sendWhatsAppBackgroundMessage(
+      composer.req.clientPhone,
+      composer.message,
+      {name: composer.req.clientName, source: 'single'},
+    );
     setSendingTemplate(false);
     if (res.ok) {
+      setWaConnected(true);
       setComposer(null);
       setFeedback({
         type: 'success',
         text:
           lang === 'ar'
-            ? 'تم إرسال رسالة واتساب للعميل في الخلفية بنجاح!'
-            : 'WhatsApp message sent in the background!',
+            ? 'تم إرسال الرسالة للعميل تلقائياً وتسجيلها في سجل الرسائل!'
+            : 'Message sent in the background and saved to logs!',
       });
     } else {
+      setWaConnected(false);
       setFeedback({
         type: 'error',
         text:
-          lang === 'ar'
-            ? `تعذر الإرسال في الخلفية (${res.error || 'غير متصل'}). يمكنك فتح واتساب لإرسال القالب فوراً.`
-            : `Background send failed (${res.error || 'not connected'}). Use the WhatsApp fallback button instead.`,
+          res.error ||
+          (lang === 'ar'
+            ? 'تعذر الإرسال التلقائي. تأكد من ربط الباركود أو اضغط «واتساب».'
+            : 'Auto-send failed. Check QR pairing or click WhatsApp.'),
       });
     }
   };
@@ -240,31 +263,37 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
     setFeedback(null);
     try {
       await updatePaymentRequestStatusAdmin(req, status);
-      setRequests((prev) => prev.map((r) => (r.id === req.id ? {...r, status} : r)));
+      const updatedReq: PaymentRequestDoc = {...req, status};
+      setRequests((prev) => prev.map((r) => (r.id === req.id ? updatedReq : r)));
 
-      let waSuffix = '';
+      let waNote = '';
+      let shouldOpenComposer = false;
       if (
         waSettings.autoSendOnStatusChange &&
         (status === 'verified' || status === 'completed' || status === 'rejected')
       ) {
         const rendered = renderWhatsAppTemplate(
           getTemplateByKey(waSettings, status)[lang],
-          req,
+          updatedReq,
           lang,
         );
-        const sendRes = await sendWhatsAppBackgroundMessage(req.clientPhone, rendered);
+        const sendRes = await sendWhatsAppBackgroundMessage(updatedReq.clientPhone, rendered, {
+          name: updatedReq.clientName,
+          source: 'auto',
+        });
         if (sendRes.ok) {
           setWaConnected(true);
-          waSuffix =
+          waNote =
             lang === 'ar'
-              ? ' — وتم إرسال رسالة واتساب للعميل في الخلفية تلقائياً ✓'
-              : ' — WhatsApp notification sent automatically in the background!';
+              ? ' — وتم إرسال رسالة واتساب تلقائياً في الخلفية ✓'
+              : ' — WhatsApp message sent automatically in the background!';
         } else {
           setWaConnected(false);
-          waSuffix =
+          shouldOpenComposer = true;
+          waNote =
             lang === 'ar'
-              ? ' — واتساب غير متصل بالباركود حالياً، اضغط «إرسال قالب جاهز» لإرسال الرسالة.'
-              : ' — WhatsApp QR is not connected right now; click Send Template to notify manually.';
+              ? ' — واتساب غير متصل بالباركود حالياً، تم فتح الرسالة الجاهزة للإرسال.'
+              : ' — WhatsApp is not connected; opened the ready template.';
         }
       }
 
@@ -281,8 +310,12 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                 : 'Project marked complete and package deactivated live!'
               : lang === 'ar'
                 ? 'تم تحديث حالة الطلب بنجاح.'
-                : 'Payment request status updated.') + waSuffix,
+                : 'Payment request status updated.') + waNote,
       });
+
+      if (shouldOpenComposer && (status === 'verified' || status === 'completed' || status === 'rejected')) {
+        openTemplateComposer(updatedReq, status);
+      }
     } catch {
       setFeedback({
         type: 'error',
@@ -776,6 +809,17 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                       {req.senderOrRef}
                     </span>
                   </div>
+                  {req.clientEmail && (
+                    <div className="sm:col-span-2 flex items-center gap-2 min-w-0">
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-[#22D3EE]" />
+                      <span className="text-[#94A3B8] shrink-0">
+                        {lang === 'ar' ? 'حساب Gmail:' : 'Gmail:'}
+                      </span>
+                      <span dir="ltr" className="truncate font-mono text-[#E2E8F0]">
+                        {req.clientEmail}
+                      </span>
+                    </div>
+                  )}
                   {req.notes && (
                     <div className="sm:col-span-2 text-[#CBD5E1]">
                       <span className="text-[#94A3B8]">
@@ -962,36 +1006,48 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
               />
 
               <div className="flex flex-wrap gap-2.5">
-                <button
-                  type="button"
-                  disabled={sendingTemplate || !composer.message.trim()}
-                  onClick={() => void handleSendComposerBackground()}
-                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg brand-gradient-bg px-4 text-xs font-semibold text-[#F1F5F9] disabled:opacity-50 cursor-pointer"
-                >
-                  {sendingTemplate ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Send className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    {waConnected
-                      ? lang === 'ar'
-                        ? 'إرسال الآن في الخلفية'
-                        : 'Send Now in Background'
-                      : lang === 'ar'
-                        ? 'محاولة الإرسال في الخلفية'
-                        : 'Try Background Send'}
-                  </span>
-                </button>
+                {waConnected && (
+                  <button
+                    type="button"
+                    disabled={sendingTemplate || !composer.message.trim()}
+                    onClick={() => void handleSendComposerBackground()}
+                    className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg brand-gradient-bg px-4 text-xs font-semibold text-[#F1F5F9] disabled:opacity-50 cursor-pointer"
+                  >
+                    {sendingTemplate ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" />
+                    )}
+                    <span>{lang === 'ar' ? 'إرسال تلقائي الآن' : 'Auto-Send Now'}</span>
+                  </button>
+                )}
                 <a
-                  href={buildWhatsAppFallbackUrl(composer.req.clientPhone, composer.message)}
+                  href={buildWhatsAppUrl(composer.req.clientPhone, composer.message)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-4 text-xs font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-4 text-xs font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
                 >
-                  <WhatsAppIcon className="h-3.5 w-3.5" />
-                  <span>{lang === 'ar' ? 'فتح واتساب' : 'Open WhatsApp'}</span>
+                  <WhatsAppIcon className="h-4 w-4" />
+                  <span>{lang === 'ar' ? 'إرسال عبر واتساب' : 'Send on WhatsApp'}</span>
                 </a>
+                <button
+                  type="button"
+                  disabled={!composer.message.trim()}
+                  onClick={() => void handleCopyComposerMessage()}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#6366F1]/35 bg-[#1B2547] px-4 text-xs font-semibold text-[#F1F5F9] hover:border-[#22D3EE] disabled:opacity-50 cursor-pointer"
+                >
+                  {copiedMessage ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>{lang === 'ar' ? 'تم النسخ' : 'Copied'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>{lang === 'ar' ? 'نسخ' : 'Copy'}</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           </div>

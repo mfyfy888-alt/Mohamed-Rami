@@ -1,9 +1,26 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
-import {Check, CheckCircle2, Clock, CreditCard, HelpCircle, Loader2, Search, XCircle} from 'lucide-react';
+import {AnimatePresence, motion} from 'framer-motion';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  CreditCard,
+  HelpCircle,
+  Loader2,
+  Search,
+  Sparkles,
+  Tag,
+  X,
+  XCircle,
+} from 'lucide-react';
 import {UI_TEXT, type PackageItem} from '../../data/portfolioData';
 import {useLanguage} from '../../context/LanguageContext';
 import {useSiteData} from '../../context/SiteDataContext';
+import {useClientAuth} from '../../context/ClientAuthContext';
 import {
   fetchPaymentStatusById,
   getSavedOrderIds,
@@ -12,6 +29,7 @@ import {
   type PaymentMethod,
   type PaymentStatusDoc,
 } from '../../lib/paymentService';
+import {computeDiscountPercent, formatPackagePrice} from '../../lib/priceFormatter';
 import {WhatsAppIcon} from '../SocialIcons';
 import {PaymentModal} from '../PaymentModal';
 import {PaymentGuideModal} from '../PaymentGuideModal';
@@ -23,12 +41,23 @@ const METHOD_LABELS: Record<PaymentMethod, {ar: string; en: string}> = {
   paypal: {ar: 'باي بال', en: 'PayPal'},
 };
 
+interface BookingConfirmation {
+  requestId: string;
+  packageName: string;
+  amount: string;
+}
+
 export const PackagesSection: React.FC = () => {
-  const {lang} = useLanguage();
+  const {lang, isRTL} = useLanguage();
   const {settings, paymentSettings, buildDynamicWhatsAppUrl} = useSiteData();
+  const {user, openAuthModal} = useClientAuth();
   const [searchParams] = useSearchParams();
   const [selectedPkg, setSelectedPkg] = useState<PackageItem | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [bookingConfirmation, setBookingConfirmation] = useState<BookingConfirmation | null>(null);
+  const [copiedConfirmId, setCopiedConfirmId] = useState(false);
+
+  const BtnArrow = isRTL ? ArrowLeft : ArrowRight;
 
   // Tracked order IDs (from ?order=... URL param + local browser history)
   const [trackedIds, setTrackedIds] = useState<string[]>(() => {
@@ -45,6 +74,12 @@ export const PackagesSection: React.FC = () => {
   const [lookupBusy, setLookupBusy] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
 
+  const requireAuth = (reasonAr: string, reasonEn: string): boolean => {
+    if (user) return true;
+    openAuthModal(lang === 'ar' ? reasonAr : reasonEn);
+    return false;
+  };
+
   // Sync URL ?order= changes (e.g. clicking link from WhatsApp)
   useEffect(() => {
     const urlOrder = searchParams.get('order')?.trim() || '';
@@ -54,9 +89,9 @@ export const PackagesSection: React.FC = () => {
     }
   }, [searchParams]);
 
-  // Live Firestore subscriptions for tracked order IDs
+  // Live Firestore subscriptions for tracked order IDs (only when signed in)
   useEffect(() => {
-    if (trackedIds.length === 0) return;
+    if (!user || trackedIds.length === 0) return;
     const unsubscribers = trackedIds.map((id) =>
       subscribePaymentStatus(id, (docData) => {
         setStatusesMap((prev) => {
@@ -73,14 +108,16 @@ export const PackagesSection: React.FC = () => {
     return () => {
       unsubscribers.forEach((unsub) => unsub());
     };
-  }, [trackedIds]);
+  }, [user, trackedIds]);
 
   const trackedOrders = useMemo(
     () =>
-      trackedIds
-        .map((id) => statusesMap[id])
-        .filter((item): item is PaymentStatusDoc => Boolean(item)),
-    [trackedIds, statusesMap],
+      user
+        ? trackedIds
+            .map((id) => statusesMap[id])
+            .filter((item): item is PaymentStatusDoc => Boolean(item))
+        : [],
+    [user, trackedIds, statusesMap],
   );
 
   // Map latest status per packageId
@@ -94,8 +131,26 @@ export const PackagesSection: React.FC = () => {
     return map;
   }, [trackedOrders]);
 
+  const handleCopyConfirmId = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedConfirmId(true);
+      window.setTimeout(() => setCopiedConfirmId(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
   const handleTrackLookup = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (
+      !requireAuth(
+        'سجّل الدخول بحساب Gmail أولاً لمتابعة حالة طلبك.',
+        'Sign in with Gmail first to track your order status.',
+      )
+    ) {
+      return;
+    }
     const id = lookupInput.trim();
     if (!id) return;
     setLookupBusy(true);
@@ -138,31 +193,52 @@ export const PackagesSection: React.FC = () => {
   }
 
   return (
-    <section id="packages" className="scroll-mt-20 border-t border-[#6366F1]/12 bg-[#0B1020] py-20 lg:py-28">
+    <section
+      id="packages"
+      className="scroll-mt-20 border-t border-[#6366F1]/12 bg-[#0B1020] py-16 sm:py-20 lg:py-28"
+    >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <Reveal>
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div className="max-w-2xl">
-              <h2 className="font-display text-3xl font-bold tracking-tight text-[#F1F5F9] sm:text-4xl">
+              <h2 className="font-display text-2xl font-bold tracking-tight text-[#F1F5F9] sm:text-4xl">
                 {UI_TEXT.packages.sectionTitle[lang]}
               </h2>
-              <p className="mt-3 text-base leading-relaxed text-[#94A3B8]">
+              <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8] sm:mt-3 sm:text-base">
                 {UI_TEXT.packages.sectionSubtitle[lang]}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
               <button
                 type="button"
-                onClick={() => setGuideOpen(true)}
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#6366F1]/30 bg-[#121A33] px-3.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE] cursor-pointer"
+                onClick={() => {
+                  if (
+                    requireAuth(
+                      'سجّل الدخول بحساب Gmail أولاً لعرض طريقة الدفع وحجز الباقات.',
+                      'Sign in with Gmail first to view payment instructions.',
+                    )
+                  ) {
+                    setGuideOpen(true);
+                  }
+                }}
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#6366F1]/30 bg-[#121A33] px-3.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE] cursor-pointer sm:h-9 sm:rounded-lg"
               >
                 <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{lang === 'ar' ? 'طريقة الدفع' : 'How to Pay'}</span>
               </button>
               <button
                 type="button"
-                onClick={() => setLookupOpen((v) => !v)}
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#6366F1]/30 bg-[#121A33] px-3.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE] cursor-pointer"
+                onClick={() => {
+                  if (
+                    requireAuth(
+                      'سجّل الدخول بحساب Gmail أولاً لمتابعة حالة طلبك.',
+                      'Sign in with Gmail first to track your order status.',
+                    )
+                  ) {
+                    setLookupOpen((v) => !v);
+                  }
+                }}
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#6366F1]/30 bg-[#121A33] px-3.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE] cursor-pointer sm:h-9 sm:rounded-lg"
               >
                 <Search className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{lang === 'ar' ? 'متابعة حالة طلب' : 'Track Order Status'}</span>
@@ -172,7 +248,7 @@ export const PackagesSection: React.FC = () => {
         </Reveal>
 
         {/* Manual order ID lookup */}
-        {lookupOpen && (
+        {user && lookupOpen && (
           <form
             onSubmit={handleTrackLookup}
             className="mt-5 rounded-xl border border-[#6366F1]/25 bg-[#121A33] p-4 flex flex-col gap-3 sm:flex-row sm:items-center"
@@ -183,12 +259,12 @@ export const PackagesSection: React.FC = () => {
               value={lookupInput}
               onChange={(e) => setLookupInput(e.target.value)}
               placeholder="pay-1797..."
-              className="h-10 flex-1 rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3.5 text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#6366F1] focus:outline-none"
+              className="h-11 flex-1 rounded-xl border border-[#6366F1]/25 bg-[#0B1020] px-3.5 text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#6366F1] focus:outline-none sm:h-10 sm:rounded-lg"
             />
             <button
               type="submit"
               disabled={lookupBusy}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg brand-gradient-bg px-5 text-xs font-semibold text-[#F1F5F9] disabled:opacity-60 cursor-pointer"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-xs font-semibold text-[#F1F5F9] disabled:opacity-60 cursor-pointer sm:h-10 sm:rounded-lg"
             >
               {lookupBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>{lang === 'ar' ? 'عرض الحالة' : 'Check Status'}</span>
@@ -198,6 +274,67 @@ export const PackagesSection: React.FC = () => {
             )}
           </form>
         )}
+
+        {/* Booking success confirmation banner */}
+        <AnimatePresence>
+          {bookingConfirmation && (
+            <motion.div
+              role="status"
+              initial={{opacity: 0, y: -12, scale: 0.98}}
+              animate={{opacity: 1, y: 0, scale: 1}}
+              exit={{opacity: 0, y: -10, scale: 0.98}}
+              transition={{duration: 0.25, ease: [0.16, 1, 0.3, 1]}}
+              className="mt-6 flex flex-col gap-3 rounded-2xl border border-emerald-500/50 bg-gradient-to-br from-emerald-500/15 via-[#0F2429] to-[#121A33] p-4 shadow-lg shadow-emerald-950/35 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+            >
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-400/40 bg-emerald-500/20 text-emerald-300">
+                  <CheckCircle2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-[#F1F5F9] sm:text-base">
+                    {lang === 'ar'
+                      ? `تم إتمام حجز باقة "${bookingConfirmation.packageName}" بنجاح!`
+                      : `Your "${bookingConfirmation.packageName}" booking is confirmed!`}
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-[#CBD5E1]">
+                    {lang === 'ar'
+                      ? 'تم تسجيل طلبك وجاري مراجعة التحويل وتفعيل الباقة لك في أقرب وقت.'
+                      : 'Your payment request has been received and is now under review.'}
+                    {bookingConfirmation.amount ? ` · ${bookingConfirmation.amount}` : ''}
+                  </p>
+                  <div className="mt-2 inline-flex items-center gap-2 rounded-lg border border-emerald-400/30 bg-[#0B1020]/70 px-2.5 py-1 text-[11px]">
+                    <span className="text-[#94A3B8]">
+                      {lang === 'ar' ? 'رقم الطلب:' : 'Order ID:'}
+                    </span>
+                    <span dir="ltr" className="font-mono font-semibold text-[#22D3EE]">
+                      {bookingConfirmation.requestId}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyConfirmId(bookingConfirmation.requestId)}
+                      className="inline-flex items-center gap-1 text-emerald-300 hover:text-white cursor-pointer"
+                      aria-label={lang === 'ar' ? 'نسخ رقم الطلب' : 'Copy Order ID'}
+                    >
+                      {copiedConfirmId ? (
+                        <Check className="h-3 w-3" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBookingConfirmation(null)}
+                aria-label={lang === 'ar' ? 'إغلاق الرسالة' : 'Dismiss confirmation'}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center self-end rounded-lg text-[#94A3B8] hover:bg-white/10 hover:text-[#F1F5F9] cursor-pointer sm:self-start"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Live status banner for the client's most recent tracked order */}
         {trackedOrders.length > 0 && (
@@ -209,7 +346,7 @@ export const PackagesSection: React.FC = () => {
               return (
                 <div
                   key={order.id}
-                  className={`flex flex-col gap-3 rounded-xl border px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${
+                  className={`flex flex-col gap-3 rounded-xl border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 ${
                     isVerified
                       ? 'border-emerald-500/50 bg-emerald-500/10'
                       : isCompleted
@@ -266,7 +403,7 @@ export const PackagesSection: React.FC = () => {
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-4 text-xs font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors whitespace-nowrap"
+                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-4 text-xs font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors whitespace-nowrap sm:h-9 sm:rounded-lg"
                     >
                       <WhatsAppIcon className="h-3.5 w-3.5" />
                       <span>{lang === 'ar' ? 'ابدأ المشروع عبر واتساب' : 'Start via WhatsApp'}</span>
@@ -278,14 +415,30 @@ export const PackagesSection: React.FC = () => {
           </div>
         )}
 
-        <div className="mt-10 grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
+        <div className="mt-8 grid grid-cols-1 items-stretch gap-5 sm:mt-10 sm:gap-6 lg:grid-cols-3">
           {settings.packages.map((pkg, index) => {
-            const msg = UI_TEXT.packages.quoteWhatsappMsg[lang].replace(
-              '{pkg}',
-              pkg.name[lang],
-            );
-            const whatsappUrl = buildDynamicWhatsAppUrl(msg);
-            const hasVisiblePrice = pkg.showPrice && pkg.price?.[lang]?.trim();
+            const originalPrice = pkg.showPrice ? formatPackagePrice(pkg.price, lang) : '';
+            const discountedPrice =
+              pkg.showPrice && pkg.discountEnabled
+                ? formatPackagePrice(pkg.discountPrice, lang)
+                : '';
+            const hasDiscount = Boolean(pkg.discountEnabled && discountedPrice && originalPrice);
+            const hasVisiblePrice = Boolean(originalPrice || discountedPrice);
+            const discountPct = hasDiscount
+              ? computeDiscountPercent(originalPrice, discountedPrice)
+              : null;
+            const customDiscountLabel = pkg.discountLabel?.[lang]?.trim();
+            const discountBadgeText = hasDiscount
+              ? customDiscountLabel ||
+                (discountPct
+                  ? lang === 'ar'
+                    ? `خصم ${discountPct}%`
+                    : `${discountPct}% OFF`
+                  : lang === 'ar'
+                    ? 'خصم خاص'
+                    : 'Special Offer')
+              : '';
+
             const pkgOrder = latestByPackage[pkg.id];
             const isPkgActive = pkgOrder?.status === 'verified';
             const isPkgPending = pkgOrder?.status === 'pending';
@@ -293,53 +446,73 @@ export const PackagesSection: React.FC = () => {
             return (
               <Reveal key={pkg.id} delay={index * 0.07} className="flex">
                 <div
-                  className={`flex w-full flex-col justify-between rounded-2xl p-7 transition-colors ${
+                  className={`relative flex w-full flex-col justify-between rounded-2xl p-5 transition-all duration-300 sm:p-7 ${
                     isPkgActive
                       ? 'border border-emerald-500/60 bg-[#12262E] shadow-[0_18px_50px_-24px_rgba(16,185,129,0.32)]'
                       : pkg.recommended
-                        ? 'border border-[#6366F1]/60 bg-[#151E3B] shadow-[0_18px_50px_-24px_rgba(99,102,241,0.32)]'
-                        : 'theme-card'
+                        ? 'border border-[#6366F1]/65 bg-gradient-to-b from-[#172144] to-[#121A33] shadow-[0_20px_55px_-24px_rgba(99,102,241,0.42)]'
+                        : 'theme-card hover:border-[#6366F1]/45'
                   }`}
                 >
                   <div>
-                    <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="font-display text-2xl font-bold text-[#F1F5F9]">
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="font-display text-xl font-bold text-[#F1F5F9] sm:text-2xl">
                         {pkg.name[lang]}
                       </h3>
                       {isPkgActive ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300 whitespace-nowrap">
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           <span>{lang === 'ar' ? 'مفعّلة' : 'Active'}</span>
                         </span>
                       ) : isPkgPending ? (
-                        <span className="text-xs font-semibold text-amber-300 whitespace-nowrap">
+                        <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300 whitespace-nowrap">
                           {lang === 'ar' ? 'قيد المراجعة' : 'Pending'}
                         </span>
                       ) : pkg.recommended ? (
-                        <span className="text-xs font-semibold text-[#818CF8] whitespace-nowrap">
-                          {UI_TEXT.packages.recommendedLabel[lang]}
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#6366F1]/45 bg-[#6366F1]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#A5B4FC] whitespace-nowrap">
+                          <Sparkles className="h-3 w-3 text-[#22D3EE]" />
+                          <span>{UI_TEXT.packages.recommendedLabel[lang]}</span>
                         </span>
                       ) : null}
                     </div>
 
-                    <p className="mt-3 text-sm leading-relaxed text-[#94A3B8]">
+                    <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8] sm:mt-3">
                       {pkg.summary[lang]}
                     </p>
 
                     {hasVisiblePrice && (
-                      <p className="mt-5 text-2xl font-bold brand-gradient-text tabular-nums">
-                        {pkg.price?.[lang]}
-                      </p>
+                      <div className="mt-4 sm:mt-5">
+                        {hasDiscount ? (
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-medium text-[#94A3B8] line-through decoration-rose-400/80 decoration-2 tabular-nums">
+                                {originalPrice}
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/15 px-2 py-0.5 text-[11px] font-bold text-rose-300">
+                                <Tag className="h-3 w-3" aria-hidden="true" />
+                                <span>{discountBadgeText}</span>
+                              </span>
+                            </div>
+                            <p className="text-2xl font-extrabold brand-gradient-text tabular-nums sm:text-3xl">
+                              {discountedPrice}
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="text-2xl font-extrabold brand-gradient-text tabular-nums sm:text-3xl">
+                            {originalPrice || discountedPrice}
+                          </p>
+                        )}
+                      </div>
                     )}
 
-                    <div className="theme-divider my-6" />
+                    <div className="theme-divider my-5 sm:my-6" />
 
-                    <ul className="space-y-3">
+                    <ul className="space-y-2.5 sm:space-y-3">
                       {pkg.features[lang].map((feature, i) => (
                         <li key={i} className="flex items-start gap-2.5 text-sm text-[#E2E8F0]">
                           <Check
                             className={`mt-0.5 h-4 w-4 shrink-0 ${
-                              isPkgActive ? 'text-emerald-400' : 'text-[#6366F1]'
+                              isPkgActive ? 'text-emerald-400' : 'text-[#22D3EE]'
                             }`}
                             aria-hidden="true"
                           />
@@ -349,7 +522,7 @@ export const PackagesSection: React.FC = () => {
                     </ul>
                   </div>
 
-                  <div className="mt-8 space-y-2.5">
+                  <div className="mt-7 sm:mt-8">
                     {isPkgActive && pkgOrder ? (
                       <a
                         href={buildDynamicWhatsAppUrl(
@@ -359,38 +532,55 @@ export const PackagesSection: React.FC = () => {
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#25D366] px-4 text-sm font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors whitespace-nowrap"
+                        className="group relative inline-flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-[#25D366] px-5 text-sm font-bold text-[#052E16] shadow-lg shadow-emerald-900/30 transition-all hover:bg-[#1DA851] hover:text-white active:scale-[0.985] whitespace-nowrap"
                       >
                         <WhatsAppIcon className="h-4 w-4 shrink-0" />
                         <span>
                           {lang === 'ar' ? 'مفعّلة — ابدأ عبر واتساب' : 'Active — Start on WhatsApp'}
                         </span>
                       </a>
-                    ) : enabledMethodNames.length > 0 ? (
+                    ) : (
                       <button
                         type="button"
-                        onClick={() => setSelectedPkg(pkg)}
-                        className={`inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                        onClick={() => {
+                          if (
+                            requireAuth(
+                              `سجّل الدخول بحساب Gmail أولاً لحجز باقة "${pkg.name.ar}".`,
+                              `Sign in with Gmail first to book the "${pkg.name.en}" package.`,
+                            )
+                          ) {
+                            setSelectedPkg(pkg);
+                          }
+                        }}
+                        className={`group relative inline-flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-xl px-5 text-sm font-bold tracking-tight transition-all duration-300 active:scale-[0.98] whitespace-nowrap cursor-pointer ${
                           pkg.recommended
-                            ? 'brand-gradient-bg text-[#F1F5F9] hover:opacity-90'
-                            : 'border border-[#6366F1]/50 bg-[#1B2547] text-[#F1F5F9] hover:border-[#22D3EE] hover:text-[#22D3EE]'
+                            ? 'bg-gradient-to-l from-[#22D3EE] via-[#6366F1] to-[#4F46E5] text-white shadow-[0_12px_30px_-10px_rgba(99,102,241,0.75)] hover:shadow-[0_16px_38px_-10px_rgba(34,211,238,0.65)] hover:brightness-110'
+                            : 'border border-[#6366F1]/55 bg-gradient-to-br from-[#1B2547] to-[#141D3B] text-[#F1F5F9] shadow-[0_10px_24px_-14px_rgba(99,102,241,0.5)] hover:border-[#22D3EE] hover:from-[#21305C] hover:to-[#18254D] hover:text-white hover:shadow-[0_14px_30px_-12px_rgba(34,211,238,0.45)]'
                         }`}
                       >
-                        <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>{lang === 'ar' ? 'ادفع واحجز الباقة' : 'Pay & Book Package'}</span>
+                        {/* Subtle diagonal light sweep on hover */}
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-y-0 -start-1/2 w-1/2 -skew-x-20 bg-gradient-to-r from-transparent via-white/25 to-transparent opacity-0 transition-all duration-700 group-hover:start-[110%] group-hover:opacity-100"
+                        />
+                        <CreditCard
+                          className={`relative z-10 h-4 w-4 shrink-0 transition-transform duration-300 group-hover:scale-110 ${
+                            pkg.recommended ? 'text-white' : 'text-[#22D3EE]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className="relative z-10">
+                          {lang === 'ar' ? 'ادفع لحجز الباقة' : 'Pay to Book Package'}
+                        </span>
+                        <BtnArrow
+                          className={`relative z-10 h-4 w-4 shrink-0 transition-transform duration-300 ${
+                            isRTL
+                              ? 'group-hover:-translate-x-1'
+                              : 'group-hover:translate-x-1'
+                          }`}
+                          aria-hidden="true"
+                        />
                       </button>
-                    ) : null}
-
-                    {!isPkgActive && (
-                      <a
-                        href={whatsappUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#6366F1]/25 bg-transparent px-4 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#25D366]/60 hover:text-[#25D366] whitespace-nowrap"
-                      >
-                        <WhatsAppIcon className="h-3.5 w-3.5 shrink-0" />
-                        <span>{UI_TEXT.packages.requestQuote[lang]}</span>
-                      </a>
                     )}
                   </div>
                 </div>
@@ -411,17 +601,29 @@ export const PackagesSection: React.FC = () => {
         </div>
       </div>
 
-      {selectedPkg && (
+      {user && selectedPkg && (
         <PaymentModal
           pkg={selectedPkg}
           onClose={() => setSelectedPkg(null)}
           onSubmitted={(requestId) => {
+            const orig = selectedPkg.showPrice
+              ? formatPackagePrice(selectedPkg.price, lang)
+              : '';
+            const disc =
+              selectedPkg.showPrice && selectedPkg.discountEnabled
+                ? formatPackagePrice(selectedPkg.discountPrice, lang)
+                : '';
             setTrackedIds((prev) => Array.from(new Set([requestId, ...prev])).slice(0, 3));
+            setBookingConfirmation({
+              requestId,
+              packageName: selectedPkg.name[lang],
+              amount: disc || orig,
+            });
           }}
         />
       )}
 
-      {guideOpen && <PaymentGuideModal onClose={() => setGuideOpen(false)} />}
+      {user && guideOpen && <PaymentGuideModal onClose={() => setGuideOpen(false)} />}
     </section>
   );
 };

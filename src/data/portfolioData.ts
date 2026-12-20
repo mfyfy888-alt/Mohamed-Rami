@@ -88,6 +88,10 @@ export interface PackageItem {
    */
   price?: LocalizedText;
   showPrice: boolean;
+  /** Optional package discount shown as strikethrough old price + new price underneath */
+  discountEnabled?: boolean;
+  discountPrice?: LocalizedText;
+  discountLabel?: LocalizedText;
   features: {
     ar: string[];
     en: string[];

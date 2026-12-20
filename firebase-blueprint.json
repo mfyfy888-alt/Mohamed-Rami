@@ -141,7 +141,7 @@
         },
         "packages": {
           "type": "array",
-          "description": "Bilingual quote packages list (max 6)."
+          "description": "Bilingual packages list (max 6) with optional price, discountEnabled, and discountPrice."
         },
         "faq": {
           "type": "array",
@@ -212,6 +212,8 @@
         "senderOrRef": { "type": "string", "minLength": 1, "maxLength": 160 },
         "notes": { "type": "string", "maxLength": 600 },
         "receiptImage": { "type": "string", "minLength": 50, "maxLength": 220000, "description": "Required compressed transfer receipt screenshot (data:image/webp|jpeg;base64 or HTTPS URL)." },
+        "clientUid": { "type": "string", "minLength": 1, "maxLength": 128, "description": "UID of the authenticated client submitting the payment request." },
+        "clientEmail": { "type": "string", "format": "email", "maxLength": 180, "description": "Verified or signed-in email/Gmail of the client." },
         "status": { "type": "string", "enum": ["pending", "verified", "rejected", "completed"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -274,6 +276,31 @@
         "followUpTemplate",
         "updatedAt"
       ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated client account profile synced on sign-in and visible to the admin only.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "provider": { "type": "string", "enum": ["google.com", "password", "other"] },
+        "emailVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastLoginAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoURL",
+        "provider",
+        "emailVerified",
+        "createdAt",
+        "lastLoginAt"
+      ]
     }
   },
   "firestore": {
@@ -287,11 +314,15 @@
     },
     "/paymentRequests/{requestId}": {
       "schema": { "$ref": "#/entities/PaymentRequest" },
-      "description": "Client payment confirmations containing PII. Public visitors may only CREATE validated pending requests; only verified admin may read, list, update status, or delete."
+      "description": "Client payment confirmations containing PII. Only signed-in clients may CREATE validated pending requests; only verified admin may read, list, update status, or delete."
     },
     "/paymentStatuses/{requestId}": {
       "schema": { "$ref": "#/entities/PaymentStatus" },
       "description": "PII-free status mirror for live client order tracking by exact requestId. List queries are forbidden; only verified admin may update or delete."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Signed-in client profiles. Users may read/write only their own profile; only verified admin may list or delete all client profiles."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminMarker" },

@@ -34,8 +34,15 @@ export const Footer: React.FC = () => {
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-10 md:flex-row md:items-start md:justify-between">
           <div className="max-w-sm">
-            <Link to="/" className="font-display text-2xl font-bold brand-gradient-text">
-              {SITE_CONFIG.name[lang]}
+            <Link to="/" className="inline-flex items-center gap-3">
+              <img
+                src="/assets/aistudio/image_5cc226d6.png"
+                alt={SITE_CONFIG.name[lang]}
+                className="h-10 w-10 rounded-full object-cover ring-1 ring-[#22D3EE]/50 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
+              />
+              <span className="font-display text-2xl font-bold brand-gradient-text">
+                {SITE_CONFIG.name[lang]}
+              </span>
             </Link>
             <p className="mt-3 text-sm leading-relaxed text-[#94A3B8]">
               {UI_TEXT.footer.tagline[lang]}
