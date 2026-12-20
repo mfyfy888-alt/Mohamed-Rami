@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "A portfolio web development project displayed on the public site and managed from /admin.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "URL-safe unique identifier for /projects/:slug",
+          "minLength": 2,
+          "maxLength": 100,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "order": {
+          "type": "number",
+          "description": "Display sort order in the public portfolio grid (ascending)."
+        },
+        "published": {
+          "type": "boolean",
+          "description": "When true, visible to all public visitors; when false, visible only to admin."
+        },
+        "category": {
+          "type": "string",
+          "description": "Project category for public filtering.",
+          "enum": ["restaurants", "business", "dashboards"]
+        },
+        "year": {
+          "type": "string",
+          "description": "4-digit completion year.",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "name": {
+          "type": "object",
+          "description": "Localized project name { ar, en }."
+        },
+        "shortDescription": {
+          "type": "object",
+          "description": "Localized short summary shown on cards { ar, en }."
+        },
+        "role": {
+          "type": "object",
+          "description": "Localized developer role { ar, en }."
+        },
+        "overview": {
+          "type": "object",
+          "description": "Localized full project overview { ar, en }."
+        },
+        "problem": {
+          "type": "object",
+          "description": "Localized challenge/problem statement { ar, en }."
+        },
+        "solution": {
+          "type": "object",
+          "description": "Localized implemented solution { ar, en }."
+        },
+        "features": {
+          "type": "object",
+          "description": "Localized list of key features { ar: string[], en: string[] }."
+        },
+        "technologies": {
+          "type": "array",
+          "description": "Technology icon keys used by the project (max 20)."
+        },
+        "liveUrl": {
+          "type": "string",
+          "description": "Live demo URL.",
+          "maxLength": 500
+        },
+        "coverImage": {
+          "type": "string",
+          "description": "Cover image HTTPS URL or asset path.",
+          "maxLength": 1000
+        },
+        "coverAlt": {
+          "type": "object",
+          "description": "Localized alt text for cover image { ar, en }."
+        },
+        "isCoverPlaceholder": {
+          "type": "boolean",
+          "description": "Whether the cover image is still an illustrative placeholder."
+        },
+        "demoVideoUrl": {
+          "type": "string",
+          "description": "Optional demo video URL.",
+          "maxLength": 500
+        },
+        "gallery": {
+          "type": "array",
+          "description": "Screenshot gallery items (max 15)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on document creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every modification."
+        }
+      },
+      "required": [
+        "slug",
+        "order",
+        "published",
+        "category",
+        "year",
+        "name",
+        "shortDescription",
+        "role",
+        "overview",
+        "problem",
+        "solution",
+        "features",
+        "technologies",
+        "liveUrl",
+        "coverImage",
+        "coverAlt",
+        "isCoverPlaceholder",
+        "demoVideoUrl",
+        "gallery",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Editable contact links, services, packages, and FAQ managed from /admin.",
+      "type": "object",
+      "properties": {
+        "contact": {
+          "type": "object",
+          "description": "Public contact links: whatsappNumberIntl, phoneDisplay, facebookUrl, defaultWhatsappMessage."
+        },
+        "services": {
+          "type": "array",
+          "description": "Bilingual services list (max 12)."
+        },
+        "packages": {
+          "type": "array",
+          "description": "Bilingual quote packages list (max 6)."
+        },
+        "faq": {
+          "type": "array",
+          "description": "Bilingual FAQ entries list (max 25)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every modification."
+        }
+      },
+      "required": ["contact", "services", "packages", "faq", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Read-only admin authorization marker document managed outside client writes.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether this UID holds admin privileges."
+        }
+      },
+      "required": ["enabled"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Portfolio projects. Public visitors may read only documents with published == true. Only verified admin may list drafts, create, update, or delete."
+    },
+    "/settings/{settingsId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Singleton document at /settings/site. Publicly readable for contact links, services, packages, and FAQ. Writable only by verified admin."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Optional server-managed admin allowlist lookup. Client writes are forbidden."
+    }
+  }
+}

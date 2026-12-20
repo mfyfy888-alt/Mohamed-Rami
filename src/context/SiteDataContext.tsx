@@ -1,0 +1,67 @@
+import React, {createContext, useCallback, useContext, useEffect, useState} from 'react';
+import {
+  DEFAULT_SITE_SETTINGS,
+  fetchSiteSettings,
+  type SiteSettingsDoc,
+} from '../lib/portfolioService';
+
+interface SiteDataContextValue {
+  settings: SiteSettingsDoc;
+  settingsLoaded: boolean;
+  buildDynamicWhatsAppUrl: (message: string) => string;
+  reloadSettings: () => Promise<void>;
+}
+
+const SiteDataContext = createContext<SiteDataContextValue | undefined>(undefined);
+
+export const SiteDataProvider: React.FC<{children: React.ReactNode}> = ({children}) => {
+  const [settings, setSettings] = useState<SiteSettingsDoc>(DEFAULT_SITE_SETTINGS);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+
+  const reloadSettings = useCallback(async () => {
+    try {
+      const remote = await fetchSiteSettings();
+      if (remote) {
+        setSettings(remote);
+      }
+    } catch {
+      // Gracefully keep default configuration if Firestore settings doc is not initialized yet
+    } finally {
+      setSettingsLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void reloadSettings();
+  }, [reloadSettings]);
+
+  const buildDynamicWhatsAppUrl = useCallback(
+    (message: string) => {
+      const num =
+        settings.contact.whatsappNumberIntl.replace(/[^\d]/g, '') || '201153925722';
+      return `https://wa.me/${num}?text=${encodeURIComponent(message)}`;
+    },
+    [settings.contact.whatsappNumberIntl],
+  );
+
+  return (
+    <SiteDataContext.Provider
+      value={{
+        settings,
+        settingsLoaded,
+        buildDynamicWhatsAppUrl,
+        reloadSettings,
+      }}
+    >
+      {children}
+    </SiteDataContext.Provider>
+  );
+};
+
+export function useSiteData(): SiteDataContextValue {
+  const ctx = useContext(SiteDataContext);
+  if (!ctx) {
+    throw new Error('useSiteData must be used within a SiteDataProvider');
+  }
+  return ctx;
+}

@@ -1,0 +1,185 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #0b1020;
+  --bg-surface: #121a33;
+  --bg-elevated: #1b2547;
+  --accent-primary: #6366f1;
+  --accent-light: #818cf8;
+  --accent-dark: #4f46e5;
+  --accent-secondary: #22d3ee;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --border-subtle: rgba(129, 140, 248, 0.16);
+  --border-hover: rgba(99, 102, 241, 0.48);
+  --glow-indigo: rgba(99, 102, 241, 0.28);
+  --glow-cyan: rgba(34, 211, 238, 0.18);
+  --whatsapp: #25d366;
+  --whatsapp-dark: #1da851;
+}
+
+@theme {
+  --color-midnight: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-indigo-primary: var(--accent-primary);
+  --color-indigo-light: var(--accent-light);
+  --color-indigo-dark: var(--accent-dark);
+  --color-cyan-accent: var(--accent-secondary);
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-whatsapp: var(--whatsapp);
+  --color-whatsapp-dark: var(--whatsapp-dark);
+  --font-arabic: "Cairo", system-ui, -apple-system, sans-serif;
+  --font-sans-en: "Poppins", system-ui, -apple-system, sans-serif;
+  --font-display-en: "Playfair Display", Georgia, serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    scroll-behavior: smooth;
+  }
+
+  html[lang="ar"] body {
+    font-family: "Cairo", system-ui, -apple-system, sans-serif;
+  }
+
+  html[lang="en"] body {
+    font-family: "Poppins", system-ui, -apple-system, sans-serif;
+  }
+
+  html[lang="en"] .font-display {
+    font-family: "Playfair Display", Georgia, serif;
+  }
+
+  html[lang="ar"] .font-display {
+    font-family: "Cairo", system-ui, -apple-system, sans-serif;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-secondary);
+    outline-offset: 3px;
+  }
+}
+
+/* Indigo -> Cyan design system utilities */
+.brand-gradient-text {
+  background: linear-gradient(135deg, var(--accent-light) 0%, var(--accent-primary) 48%, var(--accent-secondary) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.brand-gradient-bg {
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-dark) 45%, var(--accent-secondary) 100%);
+}
+
+.brand-gradient-bg-soft {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.16) 0%, rgba(34, 211, 238, 0.1) 100%);
+}
+
+.theme-card {
+  background-color: rgba(18, 26, 51, 0.78);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.theme-card:hover {
+  border-color: var(--border-hover);
+  box-shadow: 0 18px 46px -20px var(--glow-indigo), 0 0 0 1px rgba(34, 211, 238, 0.08);
+}
+
+.theme-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(99, 102, 241, 0.42) 38%,
+    rgba(34, 211, 238, 0.35) 62%,
+    transparent 100%
+  );
+}
+
+/* Lightweight GPU-only Aurora Mesh Animation */
+@keyframes auroraDriftA {
+  0% {
+    transform: translate3d(-4%, -3%, 0) scale(1);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(5%, 4%, 0) scale(1.08);
+    opacity: 0.56;
+  }
+  100% {
+    transform: translate3d(-4%, -3%, 0) scale(1);
+    opacity: 0.42;
+  }
+}
+
+@keyframes auroraDriftB {
+  0% {
+    transform: translate3d(4%, 2%, 0) scale(1.04);
+    opacity: 0.28;
+  }
+  50% {
+    transform: translate3d(-5%, -4%, 0) scale(0.96);
+    opacity: 0.44;
+  }
+  100% {
+    transform: translate3d(4%, 2%, 0) scale(1.04);
+    opacity: 0.28;
+  }
+}
+
+.aurora-blob-a {
+  animation: auroraDriftA 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.aurora-blob-b {
+  animation: auroraDriftB 22s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .aurora-blob-a,
+  .aurora-blob-b {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Custom Midnight Indigo scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(99, 102, 241, 0.38);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.58);
+}

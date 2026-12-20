@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ar" dir="rtl" class="scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>محمد رامي | مطوّر مواقع</title>
+    <meta
+      name="description"
+      content="الموقع الشخصي لمحمد رامي، مطوّر مواقع وتطبيقات ويب. تصميم منيو مطاعم رقمي مع طلب عبر واتساب، مواقع شركات، ولوحات تحكم ثنائية اللغة."
+    />
+
+    <!-- Canonical & Hreflang (updated dynamically per route & language) -->
+    <link rel="canonical" href="https://mohamed-rami.pages.dev/" />
+    <link rel="alternate" hreflang="ar" href="https://mohamed-rami.pages.dev/?lang=ar" />
+    <link rel="alternate" hreflang="en" href="https://mohamed-rami.pages.dev/?lang=en" />
+    <link rel="alternate" hreflang="x-default" href="https://mohamed-rami.pages.dev/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="محمد رامي | Mohamed Rami" />
+    <meta property="og:title" content="محمد رامي | مطوّر مواقع" />
+    <meta
+      property="og:description"
+      content="الموقع الشخصي لمحمد رامي، مطوّر مواقع وتطبيقات ويب. تصميم منيو مطاعم رقمي مع طلب عبر واتساب، مواقع شركات، ولوحات تحكم ثنائية اللغة."
+    />
+    <meta property="og:image" content="/src/assets/images/og_share_midnight_indigo_1797729590171.jpg" />
+    <meta property="og:locale" content="ar_EG" />
+    <meta property="og:locale:alternate" content="en_US" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="محمد رامي | مطوّر مواقع" />
+    <meta
+      name="twitter:description"
+      content="الموقع الشخصي لمحمد رامي، مطوّر مواقع وتطبيقات ويب. تصميم منيو مطاعم رقمي مع طلب عبر واتساب، مواقع شركات، ولوحات تحكم ثنائية اللغة."
+    />
+    <meta name="twitter:image" content="/src/assets/images/og_share_midnight_indigo_1797729590171.jpg" />
+
+    <!-- PWA & Theme -->
+    <meta name="theme-color" content="#0B1020" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="محمد رامي" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+
+    <!-- Google Fonts: Cairo (Arabic), Poppins (English Body), Playfair Display (English Display) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&family=Poppins:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Schema.org Structured Data (Person + CreativeWork ItemList) -->
+    <script type="application/ld+json" id="schema-jsonld">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Person",
+            "name": "Mohamed Rami",
+            "alternateName": "محمد رامي",
+            "jobTitle": "Web Developer",
+            "url": "https://mohamed-rami.pages.dev/",
+            "telephone": "+201153925722",
+            "sameAs": [
+              "https://wa.me/201153925722",
+              "https://www.facebook.com/profile.php?id=100052471821062"
+            ],
+            "knowsAbout": [
+              "Web Development",
+              "React",
+              "TypeScript",
+              "Tailwind CSS",
+              "Firebase",
+              "Bilingual Websites",
+              "Restaurant Digital Menus"
+            ]
+          },
+          {
+            "@type": "ItemList",
+            "name": "Selected Web Development Projects",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "item": {
+                  "@type": "CreativeWork",
+                  "name": "Al Atawla | العتاولة",
+                  "url": "https://al-atawla.pages.dev/",
+                  "description": "Bilingual restaurant digital menu with shopping cart, WhatsApp ordering, admin dashboard, and AI chat.",
+                  "creator": {
+                    "@type": "Person",
+                    "name": "Mohamed Rami"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <!--
+      Cloudflare Web Analytics (Privacy-Friendly)
+      Replace REPLACE_WITH_CLOUDFLARE_WEB_ANALYTICS_TOKEN with your real token from the Cloudflare Dashboard
+      and uncomment the script tag before deploying to production.
+    -->
+    <!--
+    <script
+      defer
+      src="https://static.cloudflareinsights.com/beacon.min.js"
+      data-cf-beacon='{"token": "REPLACE_WITH_CLOUDFLARE_WEB_ANALYTICS_TOKEN"}'
+    ></script>
+    -->
+  </head>
+  <body class="bg-[#0B1020] text-[#F1F5F9] antialiased selection:bg-[#6366F1]/35 selection:text-[#F1F5F9]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

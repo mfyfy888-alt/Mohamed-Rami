@@ -1,0 +1,86 @@
+import React, {Suspense, lazy, useEffect} from 'react';
+import {BrowserRouter, Route, Routes, useLocation} from 'react-router-dom';
+import {AnimatePresence, MotionConfig, motion, useReducedMotion} from 'framer-motion';
+import {LanguageProvider} from './context/LanguageContext';
+import {SiteDataProvider} from './context/SiteDataContext';
+import {ErrorBoundary} from './components/ErrorBoundary';
+import {Navbar} from './components/Navbar';
+import {Footer} from './components/Footer';
+import {FloatingWhatsApp} from './components/FloatingWhatsApp';
+import {OfflineIndicator} from './components/PWAControls';
+import {LottieOrbitBadge} from './components/motion/LottieVisual';
+
+const HomePage = lazy(() => import('./pages/HomePage'));
+const ProjectDetailsPage = lazy(() => import('./pages/ProjectDetailsPage'));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+const AdminPage = lazy(() => import('./pages/AdminPage'));
+
+const ScrollToTop: React.FC = () => {
+  const {pathname} = useLocation();
+  useEffect(() => {
+    window.scrollTo({top: 0, behavior: 'auto'});
+  }, [pathname]);
+  return null;
+};
+
+const PageLoader: React.FC = () => (
+  <div className="flex min-h-[60svh] items-center justify-center bg-[#0B1020]">
+    <LottieOrbitBadge className="h-16 w-16" />
+  </div>
+);
+
+const AppShell: React.FC = () => {
+  const location = useLocation();
+  const prefersReducedMotion = useReducedMotion();
+  const isAdminRoute = location.pathname.startsWith('/admin');
+
+  return (
+    <>
+      <ScrollToTop />
+      <div className="flex min-h-screen flex-col bg-[#0B1020] text-[#F1F5F9]">
+        {!isAdminRoute && <Navbar />}
+        <main className="flex-1">
+          <Suspense fallback={<PageLoader />}>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={location.pathname}
+                initial={prefersReducedMotion ? false : {opacity: 0, y: 10}}
+                animate={{opacity: 1, y: 0}}
+                exit={prefersReducedMotion ? {opacity: 0} : {opacity: 0, y: -8}}
+                transition={{duration: 0.28, ease: [0.16, 1, 0.3, 1]}}
+              >
+                <Routes location={location}>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/projects/:slug" element={<ProjectDetailsPage />} />
+                  <Route path="/privacy" element={<PrivacyPage />} />
+                  <Route path="/admin" element={<AdminPage />} />
+                  <Route path="*" element={<NotFoundPage />} />
+                </Routes>
+              </motion.div>
+            </AnimatePresence>
+          </Suspense>
+        </main>
+        {!isAdminRoute && <Footer />}
+        {!isAdminRoute && <FloatingWhatsApp />}
+        <OfflineIndicator />
+      </div>
+    </>
+  );
+};
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <LanguageProvider>
+          <SiteDataProvider>
+            <BrowserRouter>
+              <AppShell />
+            </BrowserRouter>
+          </SiteDataProvider>
+        </LanguageProvider>
+      </MotionConfig>
+    </ErrorBoundary>
+  );
+}

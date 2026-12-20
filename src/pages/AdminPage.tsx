@@ -1,0 +1,1002 @@
+import React, {useCallback, useEffect, useState} from 'react';
+import {Link} from 'react-router-dom';
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import {
+  AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  Database,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  LogOut,
+  MailCheck,
+  Pencil,
+  Plus,
+  ShieldAlert,
+  Trash2,
+} from 'lucide-react';
+import {SITE_CONFIG, UI_TEXT} from '../data/portfolioData';
+import {auth, isPermissionDeniedError} from '../lib/firebase';
+import {
+  createProjectAdmin,
+  deleteProjectAdmin,
+  fetchAllProjectsAdmin,
+  reorderProjectsAdmin,
+  seedInitialDataAdmin,
+  updateProjectAdmin,
+  type FirestoreProject,
+  type ProjectDraftInput,
+} from '../lib/portfolioService';
+import {useLanguage} from '../context/LanguageContext';
+import {useSiteData} from '../context/SiteDataContext';
+import {ProjectEditorModal} from '../components/admin/ProjectEditorModal';
+import {SiteSettingsTab} from '../components/admin/SiteSettingsTab';
+
+type AuthGateStatus = 'loading' | 'signed-out' | 'unverified' | 'denied' | 'authorized';
+
+export const AdminPage: React.FC = () => {
+  const {lang, toggleLang} = useLanguage();
+  const {settings, reloadSettings} = useSiteData();
+
+  const [user, setUser] = useState<User | null>(null);
+  const [gateStatus, setGateStatus] = useState<AuthGateStatus>('loading');
+  const [activeTab, setActiveTab] = useState<'projects' | 'settings'>('projects');
+
+  // Login form state
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginMessage, setLoginMessage] = useState<{type: 'error' | 'info'; text: string} | null>(
+    null,
+  );
+
+  // Admin workspace state
+  const [projects, setProjects] = useState<FirestoreProject[]>([]);
+  const [loadingProjects, setLoadingProjects] = useState(false);
+  const [feedback, setFeedback] = useState<{type: 'success' | 'error'; text: string} | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<FirestoreProject | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<FirestoreProject | null>(null);
+  const [seeding, setSeeding] = useState(false);
+
+  // Keep /admin out of search engine indexes
+  useEffect(() => {
+    document.title = lang === 'ar' ? 'لوحة الإدارة | محمد رامي' : 'Admin Dashboard | Mohamed Rami';
+    let robotsMeta = document.querySelector('meta[name="robots"]');
+    if (!robotsMeta) {
+      robotsMeta = document.createElement('meta');
+      robotsMeta.setAttribute('name', 'robots');
+      document.head.appendChild(robotsMeta);
+    }
+    const previous = robotsMeta.getAttribute('content');
+    robotsMeta.setAttribute('content', 'noindex, nofollow');
+    return () => {
+      if (previous) robotsMeta?.setAttribute('content', previous);
+      else robotsMeta?.remove();
+    };
+  }, [lang]);
+
+  const verifyAdminAndLoad = useCallback(async (firebaseUser: User) => {
+    if (!firebaseUser.emailVerified) {
+      setGateStatus('unverified');
+      return;
+    }
+
+    setLoadingProjects(true);
+    try {
+      const list = await fetchAllProjectsAdmin();
+      setProjects(list);
+      setGateStatus('authorized');
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        setGateStatus('denied');
+      } else {
+        setGateStatus('authorized');
+        setFeedback({
+          type: 'error',
+          text:
+            lang === 'ar'
+              ? 'تعذر تحميل المشاريع من Firestore.'
+              : 'Could not load projects from Firestore.',
+        });
+      }
+    } finally {
+      setLoadingProjects(false);
+    }
+  }, [lang]);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      if (!firebaseUser) {
+        setProjects([]);
+        setGateStatus('signed-out');
+        return;
+      }
+      void verifyAdminAndLoad(firebaseUser);
+    });
+    return unsubscribe;
+  }, [verifyAdminAndLoad]);
+
+  const getAuthErrorCode = (err: unknown): string => {
+    if (err && typeof err === 'object' && 'code' in err && typeof err.code === 'string') {
+      return err.code;
+    }
+    return '';
+  };
+
+  const handleGoogleLogin = async () => {
+    setLoginBusy(true);
+    setLoginMessage(null);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({prompt: 'select_account'});
+      await signInWithPopup(auth, provider);
+    } catch (err) {
+      const code = getAuthErrorCode(err);
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      if (code === 'auth/popup-blocked') {
+        setLoginMessage({
+          type: 'error',
+          text:
+            lang === 'ar'
+              ? 'قام المتصفح بحظر نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة لهذا الموقع وحاول مرة أخرى.'
+              : 'The sign-in popup was blocked by your browser. Allow popups for this site and try again.',
+        });
+        return;
+      }
+      setLoginMessage({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'تعذر تسجيل الدخول عبر Google. حاول مرة أخرى.'
+            : 'Unable to sign in with Google. Please try again.',
+      });
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginBusy(true);
+    setLoginMessage(null);
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+      setPassword('');
+    } catch (err) {
+      const code = getAuthErrorCode(err);
+      if (code === 'auth/operation-not-allowed') {
+        setLoginMessage({
+          type: 'error',
+          text:
+            lang === 'ar'
+              ? 'تسجيل الدخول بالبريد وكلمة المرور غير مفعّل في Firebase حالياً. يمكنك الدخول فوراً عبر زر Google أعلاه، أو تفعيل مزوّد Email/Password من Firebase Console.'
+              : 'Email/Password sign-in is not enabled in Firebase yet. Use the Google sign-in button above, or enable Email/Password in Firebase Console.',
+        });
+      } else if (code === 'auth/too-many-requests') {
+        setLoginMessage({
+          type: 'error',
+          text:
+            lang === 'ar'
+              ? 'محاولات دخول كثيرة جداً. انتظر قليلاً ثم حاول مرة أخرى.'
+              : 'Too many failed attempts. Please wait a moment and try again.',
+        });
+      } else {
+        setLoginMessage({
+          type: 'error',
+          text:
+            lang === 'ar'
+              ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة.'
+              : 'Invalid email or password.',
+        });
+      }
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!email.trim()) {
+      setLoginMessage({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'أدخل بريدك الإلكتروني أولاً لإرسال رابط إعادة تعيين كلمة المرور.'
+            : 'Enter your email address first to receive a password reset link.',
+      });
+      return;
+    }
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      setLoginMessage({
+        type: 'info',
+        text:
+          lang === 'ar'
+            ? 'تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني.'
+            : 'A password reset link has been sent to your email address.',
+      });
+    } catch {
+      setLoginMessage({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'تعذر إرسال رابط إعادة التعيين. تحقق من البريد الإلكتروني.'
+            : 'Unable to send password reset email. Please verify the address.',
+      });
+    }
+  };
+
+  const handleSendVerification = async () => {
+    if (!user) return;
+    try {
+      await sendEmailVerification(user);
+      setFeedback({
+        type: 'success',
+        text:
+          lang === 'ar'
+            ? 'تم إرسال رابط التفعيل إلى بريدك الإلكتروني. بعد الضغط عليه، اضغط زر "تحقق الآن".'
+            : 'Verification link sent to your email. Click it, then press "Recheck Access".',
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'تعذر إرسال رابط التفعيل حالياً.'
+            : 'Could not send verification email right now.',
+      });
+    }
+  };
+
+  const handleRecheckVerification = async () => {
+    if (!user) return;
+    await user.reload();
+    if (auth.currentUser) {
+      setUser(auth.currentUser);
+      await verifyAdminAndLoad(auth.currentUser);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+    setFeedback(null);
+    setLoginMessage(null);
+  };
+
+  const refreshProjects = async () => {
+    const list = await fetchAllProjectsAdmin();
+    setProjects(list);
+  };
+
+  const handleSaveProject = async (
+    projectId: string,
+    data: ProjectDraftInput,
+    isNew: boolean,
+  ) => {
+    if (isNew) {
+      await createProjectAdmin(projectId, data);
+    } else if (editingProject?.createdAt) {
+      await updateProjectAdmin(projectId, data, editingProject.createdAt);
+    } else {
+      await createProjectAdmin(projectId, data);
+    }
+    await refreshProjects();
+    setFeedback({
+      type: 'success',
+      text: isNew
+        ? lang === 'ar'
+          ? 'تمت إضافة المشروع بنجاح.'
+          : 'Project created successfully.'
+        : lang === 'ar'
+          ? 'تم تحديث المشروع بنجاح.'
+          : 'Project updated successfully.',
+    });
+  };
+
+  const handleToggleVisibility = async (proj: FirestoreProject) => {
+    if (!proj.createdAt) return;
+    setFeedback(null);
+    try {
+      await updateProjectAdmin(
+        proj.id,
+        {
+          slug: proj.slug,
+          order: proj.order,
+          published: !proj.published,
+          category: proj.category,
+          year: proj.year,
+          name: proj.name,
+          shortDescription: proj.shortDescription,
+          role: proj.role,
+          overview: proj.overview,
+          problem: proj.problem,
+          solution: proj.solution,
+          features: proj.features,
+          technologies: proj.technologies,
+          liveUrl: proj.liveUrl,
+          coverImage: proj.coverImage,
+          coverAlt: proj.coverAlt,
+          isCoverPlaceholder: Boolean(proj.isCoverPlaceholder),
+          demoVideoUrl: proj.demoVideoUrl || '',
+          gallery: proj.gallery,
+        },
+        proj.createdAt,
+      );
+      await refreshProjects();
+      setFeedback({
+        type: 'success',
+        text: !proj.published
+          ? lang === 'ar'
+            ? 'تم نشر المشروع على الموقع.'
+            : 'Project is now published.'
+          : lang === 'ar'
+            ? 'تم تحويل المشروع إلى مسودة.'
+            : 'Project moved to draft.',
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'تعذر تغيير حالة الظهور.'
+            : 'Failed to update project visibility.',
+      });
+    }
+  };
+
+  const handleMove = async (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= projects.length) return;
+    const reordered = [...projects];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIdx, 0, moved);
+    setProjects(reordered);
+
+    try {
+      await reorderProjectsAdmin(reordered);
+      await refreshProjects();
+      setFeedback({
+        type: 'success',
+        text: lang === 'ar' ? 'تم حفظ ترتيب المشاريع.' : 'Project order updated.',
+      });
+    } catch {
+      await refreshProjects();
+      setFeedback({
+        type: 'error',
+        text: lang === 'ar' ? 'تعذر حفظ الترتيب.' : 'Failed to save new order.',
+      });
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteProjectAdmin(deleteTarget.id);
+      setDeleteTarget(null);
+      await refreshProjects();
+      setFeedback({
+        type: 'success',
+        text: lang === 'ar' ? 'تم حذف المشروع نهائياً.' : 'Project deleted permanently.',
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: lang === 'ar' ? 'تعذر حذف المشروع.' : 'Failed to delete project.',
+      });
+    }
+  };
+
+  const handleSeedInitialData = async () => {
+    setSeeding(true);
+    setFeedback(null);
+    try {
+      const result = await seedInitialDataAdmin();
+      await refreshProjects();
+      await reloadSettings();
+      setFeedback({
+        type: 'success',
+        text:
+          result.seededProject || result.seededSettings
+            ? lang === 'ar'
+              ? 'تمت تهيئة مشروع العتاولة وإعدادات الموقع الافتراضية في Firestore بنجاح.'
+              : 'Al Atawla project and default site settings were seeded to Firestore.'
+            : lang === 'ar'
+              ? 'البيانات موجودة بالفعل في Firestore.'
+              : 'Initial data already exists in Firestore.',
+      });
+    } catch (err) {
+      console.error(err);
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'تعذرت تهيئة البيانات. تأكد من صلاحيات الحساب.'
+            : 'Could not seed initial data. Please verify admin permissions.',
+      });
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  // Loading gate
+  if (gateStatus === 'loading') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0B1020]">
+        <Loader2 className="h-8 w-8 animate-spin text-[#6366F1]" aria-label="Loading" />
+      </div>
+    );
+  }
+
+  // Signed out — Login View
+  if (gateStatus === 'signed-out') {
+    return (
+      <div className="flex min-h-screen flex-col bg-[#0B1020] text-[#F1F5F9]">
+        <div className="flex items-center justify-between px-6 py-4">
+          <Link to="/" className="font-display text-lg font-bold brand-gradient-text">
+            {SITE_CONFIG.name[lang]}
+          </Link>
+          <button
+            type="button"
+            onClick={toggleLang}
+            className="h-9 rounded-lg border border-[#6366F1]/30 bg-[#121A33] px-3 text-xs font-semibold text-[#818CF8] hover:border-[#6366F1] cursor-pointer"
+          >
+            {UI_TEXT.nav.switchLang[lang]}
+          </button>
+        </div>
+
+        <div className="flex flex-1 items-center justify-center px-4 pb-16">
+          <form
+            onSubmit={handleLogin}
+            className="theme-card w-full max-w-md rounded-2xl p-8 space-y-5"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/10 text-[#818CF8]">
+                <Lock className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h1 className="font-display text-xl font-bold text-[#F1F5F9]">
+                  {lang === 'ar' ? 'لوحة الإدارة' : 'Admin Dashboard'}
+                </h1>
+                <p className="text-xs text-[#94A3B8]">
+                  {lang === 'ar' ? 'دخول المالك فقط' : 'Authorized owner sign-in'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGoogleLogin}
+              disabled={loginBusy}
+              className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-[#6366F1]/35 bg-[#1B2547] px-4 text-sm font-semibold text-[#F1F5F9] transition-colors hover:border-[#22D3EE]/60 hover:bg-[#1B2547]/80 disabled:opacity-60 cursor-pointer"
+            >
+              <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                />
+              </svg>
+              <span>
+                {lang === 'ar' ? 'تسجيل الدخول بحساب Google' : 'Continue with Google'}
+              </span>
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="h-px flex-1 bg-[#6366F1]/20" />
+              <span className="text-xs text-[#94A3B8]">
+                {lang === 'ar' ? 'أو بالبريد الإلكتروني' : 'or with email'}
+              </span>
+              <div className="h-px flex-1 bg-[#6366F1]/20" />
+            </div>
+
+            <div>
+              <label
+                htmlFor="admin-email"
+                className="mb-1.5 block text-sm font-medium text-[#E2E8F0]"
+              >
+                {lang === 'ar' ? 'البريد الإلكتروني' : 'Email'}
+              </label>
+              <input
+                id="admin-email"
+                type="email"
+                dir="ltr"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="h-11 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-4 text-sm text-[#F1F5F9] focus:border-[#6366F1] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="admin-password"
+                className="mb-1.5 block text-sm font-medium text-[#E2E8F0]"
+              >
+                {lang === 'ar' ? 'كلمة المرور' : 'Password'}
+              </label>
+              <input
+                id="admin-password"
+                type="password"
+                dir="ltr"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="h-11 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-4 text-sm text-[#F1F5F9] focus:border-[#6366F1] focus:outline-none"
+              />
+            </div>
+
+            {loginMessage && (
+              <div
+                role="alert"
+                className={`flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
+                  loginMessage.type === 'error'
+                    ? 'border-red-500/40 bg-red-950/30 text-red-300'
+                    : 'border-[#6366F1]/40 bg-[#1B2547] text-[#818CF8]'
+                }`}
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{loginMessage.text}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loginBusy}
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg brand-gradient-bg text-sm font-semibold text-[#F1F5F9] disabled:opacity-60 cursor-pointer"
+            >
+              {loginBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>{lang === 'ar' ? 'تسجيل الدخول' : 'Sign In'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleResetPassword}
+              className="w-full text-center text-xs text-[#6366F1] hover:text-[#818CF8] cursor-pointer"
+            >
+              {lang === 'ar' ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // Email verification required
+  if (gateStatus === 'unverified') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0B1020] px-4 text-[#F1F5F9]">
+        <div className="theme-card w-full max-w-md rounded-2xl p-8 text-center space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/10 text-[#818CF8]">
+            <MailCheck className="h-6 w-6" />
+          </div>
+          <h1 className="font-display text-xl font-bold">
+            {lang === 'ar' ? 'تأكيد البريد الإلكتروني مطلوب' : 'Email Verification Required'}
+          </h1>
+          <p className="text-sm text-[#94A3B8]">
+            {lang === 'ar'
+              ? 'لحماية لوحة الإدارة، يجب تأكيد بريدك الإلكتروني أولاً قبل الوصول.'
+              : 'For security, please verify your email address before accessing the admin dashboard.'}
+          </p>
+          {feedback && (
+            <p className="text-xs text-[#818CF8]">{feedback.text}</p>
+          )}
+          <div className="flex flex-col gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={handleSendVerification}
+              className="h-11 rounded-lg brand-gradient-bg text-sm font-semibold text-[#F1F5F9] cursor-pointer"
+            >
+              {lang === 'ar' ? 'إرسال رابط التفعيل' : 'Send Verification Email'}
+            </button>
+            <button
+              type="button"
+              onClick={handleRecheckVerification}
+              className="h-11 rounded-lg border border-[#6366F1]/35 bg-[#121A33] text-sm font-medium text-[#818CF8] cursor-pointer"
+            >
+              {lang === 'ar' ? 'تم التفعيل — تحقق الآن' : 'I Verified — Recheck'}
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="text-xs text-[#94A3B8] hover:text-[#F1F5F9] pt-2 cursor-pointer"
+            >
+              {lang === 'ar' ? 'تسجيل الخروج' : 'Sign Out'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Unauthorized account denied by Firestore Rules
+  if (gateStatus === 'denied') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0B1020] px-4 text-[#F1F5F9]">
+        <div className="theme-card w-full max-w-md rounded-2xl p-8 text-center space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-red-500/40 bg-red-950/30 text-red-400">
+            <ShieldAlert className="h-6 w-6" />
+          </div>
+          <h1 className="font-display text-xl font-bold text-[#F1F5F9]">
+            {lang === 'ar' ? 'وصول غير مصرح به' : 'Access Denied'}
+          </h1>
+          <p className="text-sm text-[#94A3B8]">
+            {lang === 'ar'
+              ? 'هذا الحساب غير مصرح له بإدارة الموقع. يقتصر الدخول على حساب المالك فقط.'
+              : 'This account is not authorized to access the admin dashboard. Only the site owner account is permitted.'}
+          </p>
+          <div className="flex flex-col gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="h-11 rounded-lg brand-gradient-bg text-sm font-semibold text-[#F1F5F9] cursor-pointer"
+            >
+              {lang === 'ar' ? 'تسجيل الخروج' : 'Sign Out'}
+            </button>
+            <Link to="/" className="text-xs text-[#6366F1] hover:text-[#818CF8] pt-2">
+              {UI_TEXT.nav.backHome[lang]}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Authorized Admin Dashboard
+  return (
+    <div className="min-h-screen bg-[#0B1020] text-[#F1F5F9]">
+      {/* Admin top bar */}
+      <header className="sticky top-0 z-30 border-b border-[#6366F1]/20 bg-[#0B1020]/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <span className="font-display text-lg font-bold brand-gradient-text whitespace-nowrap">
+              {SITE_CONFIG.name[lang]}
+            </span>
+            <span className="text-xs text-[#94A3B8] whitespace-nowrap">
+              {lang === 'ar' ? 'لوحة الإدارة' : 'Admin'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleLang}
+              className="h-9 rounded-lg border border-[#6366F1]/30 bg-[#121A33] px-3 text-xs font-semibold text-[#818CF8] hover:border-[#6366F1] cursor-pointer"
+            >
+              {UI_TEXT.nav.switchLang[lang]}
+            </button>
+            <Link
+              to="/"
+              target="_blank"
+              className="hidden h-9 items-center gap-1.5 rounded-lg border border-[#6366F1]/25 bg-[#121A33] px-3 text-xs font-medium text-[#E2E8F0] hover:border-[#6366F1] sm:inline-flex"
+            >
+              <span>{lang === 'ar' ? 'عرض الموقع' : 'View Site'}</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#6366F1]/25 bg-[#121A33] px-3 text-xs font-medium text-[#94A3B8] hover:border-red-500/50 hover:text-red-300 cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">
+                {lang === 'ar' ? 'خروج' : 'Sign Out'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+        {/* Workspace tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex gap-1 rounded-lg border border-[#6366F1]/18 bg-[#121A33] p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('projects')}
+              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'projects'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-[#94A3B8] hover:text-[#818CF8]'
+              }`}
+            >
+              {lang === 'ar' ? `المشاريع (${projects.length})` : `Projects (${projects.length})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'settings'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-[#94A3B8] hover:text-[#818CF8]'
+              }`}
+            >
+              {lang === 'ar' ? 'إعدادات الموقع' : 'Site Settings'}
+            </button>
+          </div>
+
+          {activeTab === 'projects' && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingProject(null);
+                setEditorOpen(true);
+              }}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg brand-gradient-bg px-5 text-xs font-semibold text-[#F1F5F9] cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>{lang === 'ar' ? 'إضافة مشروع' : 'Add Project'}</span>
+            </button>
+          )}
+        </div>
+
+        {feedback && (
+          <div
+            role={feedback.type === 'error' ? 'alert' : 'status'}
+            className={`mt-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
+              feedback.type === 'success'
+                ? 'border-[#25D366]/40 bg-[#25D366]/10 text-[#E2E8F0]'
+                : 'border-red-500/40 bg-red-950/30 text-red-300'
+            }`}
+          >
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#25D366]" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+        )}
+
+        <div className="mt-8">
+          {activeTab === 'projects' ? (
+            loadingProjects ? (
+              <div className="flex justify-center py-20">
+                <Loader2 className="h-7 w-7 animate-spin text-[#6366F1]" />
+              </div>
+            ) : projects.length === 0 ? (
+              <div className="theme-card rounded-2xl p-10 text-center space-y-4">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/10 text-[#818CF8]">
+                  <Database className="h-6 w-6" />
+                </div>
+                <h2 className="font-display text-xl font-bold text-[#F1F5F9]">
+                  {lang === 'ar'
+                    ? 'قاعدة البيانات فارغة حالياً'
+                    : 'Your Firestore Database Is Empty'}
+                </h2>
+                <p className="mx-auto max-w-md text-sm text-[#94A3B8]">
+                  {lang === 'ar'
+                    ? 'يمكنك تهيئة مشروع "العتاولة" وإعدادات الموقع الافتراضية بضغطة واحدة للبدء فوراً.'
+                    : 'Seed the initial Al Atawla project and default site settings in one click to get started.'}
+                </p>
+                <div className="flex flex-wrap justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    disabled={seeding}
+                    onClick={handleSeedInitialData}
+                    className="inline-flex h-11 items-center gap-2 rounded-lg brand-gradient-bg px-6 text-sm font-semibold text-[#F1F5F9] disabled:opacity-60 cursor-pointer"
+                  >
+                    {seeding && <Loader2 className="h-4 w-4 animate-spin" />}
+                    <span>
+                      {lang === 'ar'
+                        ? 'إضافة العتاولة والإعدادات الافتراضية'
+                        : 'Seed Al Atawla & Default Settings'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {projects.map((proj, index) => (
+                  <div
+                    key={proj.id}
+                    className="theme-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="h-16 w-24 shrink-0 overflow-hidden rounded-lg border border-[#6366F1]/20 bg-[#0B1020]">
+                        {proj.coverImage && (
+                          <img
+                            src={proj.coverImage}
+                            alt={proj.name[lang]}
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-cover"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span
+                            className={
+                              proj.published ? 'text-[#25D366] font-medium' : 'text-[#6366F1] font-medium'
+                            }
+                          >
+                            {proj.published
+                              ? lang === 'ar'
+                                ? 'منشور'
+                                : 'Published'
+                              : lang === 'ar'
+                                ? 'مسودة'
+                                : 'Draft'}
+                          </span>
+                          <span aria-hidden="true" className="text-[#6366F1]/40">
+                            ·
+                          </span>
+                          <span className="text-[#94A3B8]">
+                            {UI_TEXT.projects.filters[proj.category][lang]}
+                          </span>
+                          <span aria-hidden="true" className="text-[#6366F1]/40">
+                            ·
+                          </span>
+                          <span className="tabular-nums text-[#94A3B8]">{proj.year}</span>
+                        </div>
+                        <h3 className="mt-1 truncate text-base font-bold text-[#F1F5F9]">
+                          {proj.name[lang]}
+                        </h3>
+                        <p className="truncate text-xs text-[#94A3B8]" dir="ltr">
+                          /projects/{proj.slug}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={index === 0}
+                        onClick={() => handleMove(index, -1)}
+                        aria-label={lang === 'ar' ? 'نقل للأعلى' : 'Move up'}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#6366F1]/25 bg-[#0B1020] text-[#94A3B8] hover:border-[#6366F1] hover:text-[#818CF8] disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={index === projects.length - 1}
+                        onClick={() => handleMove(index, 1)}
+                        aria-label={lang === 'ar' ? 'نقل للأسفل' : 'Move down'}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#6366F1]/25 bg-[#0B1020] text-[#94A3B8] hover:border-[#6366F1] hover:text-[#818CF8] disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowDown className="h-4 w-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleVisibility(proj)}
+                        title={
+                          proj.published
+                            ? lang === 'ar'
+                              ? 'إخفاء كمسودة'
+                              : 'Set as draft'
+                            : lang === 'ar'
+                              ? 'نشر المشروع'
+                              : 'Publish project'
+                        }
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3 text-xs font-medium text-[#E2E8F0] hover:border-[#6366F1] cursor-pointer"
+                      >
+                        {proj.published ? (
+                          <EyeOff className="h-3.5 w-3.5 text-[#6366F1]" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5 text-[#25D366]" />
+                        )}
+                        <span className="hidden md:inline">
+                          {proj.published
+                            ? lang === 'ar'
+                              ? 'إخفاء'
+                              : 'Unpublish'
+                            : lang === 'ar'
+                              ? 'نشر'
+                              : 'Publish'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingProject(proj);
+                          setEditorOpen(true);
+                        }}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#6366F1]/30 bg-[#16203D] px-3 text-xs font-medium text-[#818CF8] hover:border-[#6366F1] cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>{lang === 'ar' ? 'تعديل' : 'Edit'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(proj)}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-500/30 bg-[#0B1020] text-red-400 hover:bg-red-950/30 cursor-pointer"
+                        aria-label={lang === 'ar' ? 'حذف' : 'Delete'}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : (
+            <SiteSettingsTab initialSettings={settings} onSaved={reloadSettings} />
+          )}
+        </div>
+      </main>
+
+      {/* Project Editor Modal */}
+      {editorOpen && (
+        <ProjectEditorModal
+          project={editingProject}
+          nextOrder={projects.length}
+          onClose={() => {
+            setEditorOpen(false);
+            setEditingProject(null);
+          }}
+          onSave={handleSaveProject}
+        />
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+        >
+          <div className="theme-card w-full max-w-sm rounded-2xl p-6 text-center space-y-4">
+            <h3 className="text-lg font-bold text-[#F1F5F9]">
+              {lang === 'ar' ? 'تأكيد الحذف' : 'Confirm Deletion'}
+            </h3>
+            <p className="text-sm text-[#94A3B8]">
+              {lang === 'ar'
+                ? `هل أنت متأكد من حذف مشروع "${deleteTarget.name.ar}" نهائياً؟`
+                : `Are you sure you want to permanently delete "${deleteTarget.name.en}"?`}
+            </p>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="h-10 rounded-lg border border-[#6366F1]/30 px-5 text-sm text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+              >
+                {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="h-10 rounded-lg bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-500 cursor-pointer"
+              >
+                {lang === 'ar' ? 'نعم، احذف' : 'Yes, Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default AdminPage;

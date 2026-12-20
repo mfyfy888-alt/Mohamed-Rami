@@ -1,0 +1,316 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          request.auth.token.email_verified == true &&
+          request.auth.token.email == 'mfyfy888@gmail.com'
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isLocalizedPair(obj, minLen, maxLen) {
+      return obj is map
+        && obj.keys().hasAll(['ar', 'en'])
+        && obj.keys().hasOnly(['ar', 'en'])
+        && obj.ar is string && obj.ar.size() >= minLen && obj.ar.size() <= maxLen
+        && obj.en is string && obj.en.size() >= minLen && obj.en.size() <= maxLen;
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidSafeUrl(url, maxLen) {
+      return url is string && url.size() <= maxLen && (
+        url.size() == 0 ||
+        url.matches('^https://.*') ||
+        url.matches('^http://.*') ||
+        url.matches('^/[^/].*')
+      );
+    }
+
+    function isAllowedTechList(list) {
+      return list is list
+        && list.size() <= 20
+        && list.hasOnly([
+          'react',
+          'typescript',
+          'tailwind',
+          'firebase',
+          'javascript',
+          'vite',
+          'html',
+          'css',
+          'pwa',
+          'i18n',
+          'whatsapp',
+          'ai',
+          'cloudflare'
+        ]);
+    }
+
+    function isValidFeatures(features) {
+      return features is map
+        && features.keys().hasAll(['ar', 'en'])
+        && features.keys().hasOnly(['ar', 'en'])
+        && features.ar is list && features.ar.size() <= 25
+        && (features.ar.size() == 0 || (features.ar[0] is string && features.ar[0].size() <= 240))
+        && features.en is list && features.en.size() <= 25
+        && (features.en.size() == 0 || (features.en[0] is string && features.en[0].size() <= 240));
+    }
+
+    function isValidGallery(gallery) {
+      return gallery is list
+        && gallery.size() <= 15
+        && (
+          gallery.size() == 0 ||
+          (
+            gallery[0] is map &&
+            gallery[0].keys().hasAll(['src', 'alt']) &&
+            gallery[0].keys().hasOnly(['src', 'alt', 'caption', 'isPlaceholder']) &&
+            isValidSafeUrl(gallery[0].src, 1000) &&
+            isLocalizedPair(gallery[0].alt, 0, 250)
+          )
+        );
+    }
+
+    function hasValidProjectKeys(data) {
+      return data.keys().hasAll([
+          'slug',
+          'order',
+          'published',
+          'category',
+          'year',
+          'name',
+          'shortDescription',
+          'role',
+          'overview',
+          'problem',
+          'solution',
+          'features',
+          'technologies',
+          'liveUrl',
+          'coverImage',
+          'coverAlt',
+          'isCoverPlaceholder',
+          'demoVideoUrl',
+          'gallery',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slug',
+          'order',
+          'published',
+          'category',
+          'year',
+          'name',
+          'shortDescription',
+          'role',
+          'overview',
+          'problem',
+          'solution',
+          'features',
+          'technologies',
+          'liveUrl',
+          'coverImage',
+          'coverAlt',
+          'isCoverPlaceholder',
+          'demoVideoUrl',
+          'gallery',
+          'createdAt',
+          'updatedAt'
+        ]);
+    }
+
+    function isValidProjectData(data) {
+      return data.slug is string
+        && data.slug.size() >= 2 && data.slug.size() <= 100
+        && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && data.published is bool
+        && data.category is string && data.category in ['restaurants', 'business', 'dashboards']
+        && data.year is string && data.year.size() == 4 && data.year.matches('^[0-9]{4}$')
+        && isLocalizedPair(data.name, 1, 120)
+        && isLocalizedPair(data.shortDescription, 1, 400)
+        && isLocalizedPair(data.role, 0, 160)
+        && isLocalizedPair(data.overview, 0, 2500)
+        && isLocalizedPair(data.problem, 0, 2000)
+        && isLocalizedPair(data.solution, 0, 2000)
+        && isValidFeatures(data.features)
+        && isAllowedTechList(data.technologies)
+        && isValidSafeUrl(data.liveUrl, 500)
+        && isValidSafeUrl(data.coverImage, 1000)
+        && isLocalizedPair(data.coverAlt, 0, 250)
+        && data.isCoverPlaceholder is bool
+        && isValidSafeUrl(data.demoVideoUrl, 500)
+        && isValidGallery(data.gallery)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteSettingsData(data) {
+      return data.keys().hasAll(['contact', 'services', 'packages', 'faq', 'updatedAt'])
+        && data.keys().hasOnly(['contact', 'services', 'packages', 'faq', 'updatedAt'])
+        && data.contact is map
+        && data.contact.keys().hasAll(['whatsappNumberIntl', 'phoneDisplay', 'facebookUrl', 'defaultWhatsappMessage'])
+        && data.contact.keys().hasOnly(['whatsappNumberIntl', 'phoneDisplay', 'facebookUrl', 'defaultWhatsappMessage'])
+        && data.contact.whatsappNumberIntl is string
+        && data.contact.whatsappNumberIntl.size() >= 8
+        && data.contact.whatsappNumberIntl.size() <= 20
+        && data.contact.whatsappNumberIntl.matches('^[0-9]+$')
+        && isOptionalString(data.contact.phoneDisplay, 25)
+        && isValidSafeUrl(data.contact.facebookUrl, 300)
+        && isLocalizedPair(data.contact.defaultWhatsappMessage, 1, 300)
+        && data.services is list && data.services.size() <= 12
+        && (data.services.size() == 0 || (
+          data.services[0] is map &&
+          data.services[0].keys().hasAll(['id', 'icon', 'title', 'description']) &&
+          data.services[0].keys().hasOnly(['id', 'icon', 'title', 'description']) &&
+          isLocalizedPair(data.services[0].title, 1, 120) &&
+          isLocalizedPair(data.services[0].description, 1, 400)
+        ))
+        && data.packages is list && data.packages.size() <= 6
+        && (data.packages.size() == 0 || (
+          data.packages[0] is map &&
+          data.packages[0].keys().hasAll(['id', 'name', 'summary', 'showPrice', 'features']) &&
+          data.packages[0].keys().hasOnly(['id', 'name', 'summary', 'recommended', 'price', 'showPrice', 'features']) &&
+          data.packages[0].showPrice is bool &&
+          isLocalizedPair(data.packages[0].name, 1, 100) &&
+          isLocalizedPair(data.packages[0].summary, 1, 300)
+        ))
+        && data.faq is list && data.faq.size() <= 25
+        && (data.faq.size() == 0 || (
+          data.faq[0] is map &&
+          data.faq[0].keys().hasAll(['id', 'question', 'answer']) &&
+          data.faq[0].keys().hasOnly(['id', 'question', 'answer']) &&
+          isLocalizedPair(data.faq[0].question, 1, 240) &&
+          isLocalizedPair(data.faq[0].answer, 1, 1200)
+        ))
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // /projects/{projectId}
+    // Public visitors may read/list ONLY published projects.
+    // Verified admin may read drafts, create, update, reorder, and delete.
+    // -------------------------------------------------------------------------
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && (existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(projectId)
+        && hasValidProjectKeys(incoming())
+        && isValidProjectData(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(projectId)
+        && hasValidProjectKeys(incoming())
+        && isValidProjectData(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'slug',
+            'order',
+            'published',
+            'category',
+            'year',
+            'name',
+            'shortDescription',
+            'role',
+            'overview',
+            'problem',
+            'solution',
+            'features',
+            'technologies',
+            'liveUrl',
+            'coverImage',
+            'coverAlt',
+            'isCoverPlaceholder',
+            'demoVideoUrl',
+            'gallery',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isSignedIn() && isValidId(projectId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /settings/{settingsId}
+    // Public visitors may GET only the singleton 'site' document.
+    // Only verified admin may create or update it.
+    // -------------------------------------------------------------------------
+    match /settings/{settingsId} {
+      allow get: if isValidId(settingsId) && settingsId == 'site';
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(settingsId)
+        && settingsId == 'site'
+        && isValidSiteSettingsData(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(settingsId)
+        && settingsId == 'site'
+        && isValidSiteSettingsData(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'contact',
+          'services',
+          'packages',
+          'faq',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /admins/{uid}
+    // Optional server-managed allowlist lookup. No client writes allowed.
+    // -------------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+  }
+}
