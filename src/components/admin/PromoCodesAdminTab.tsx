@@ -1,0 +1,252 @@
+import React, {useCallback, useEffect, useState} from 'react';
+import {Loader2, Plus, Tag, Trash2} from 'lucide-react';
+import {useLanguage} from '../../context/LanguageContext';
+import {
+  deletePromoCodeAdmin,
+  fetchPromoCodesAdmin,
+  normalizePromoCode,
+  savePromoCodeAdmin,
+  type PromoCodeDoc,
+} from '../../lib/promoCodesService';
+
+export const PromoCodesAdminTab: React.FC = () => {
+  const {lang} = useLanguage();
+  const [codes, setCodes] = useState<PromoCodeDoc[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [newCode, setNewCode] = useState('');
+  const [discountPercent, setDiscountPercent] = useState(15);
+  const [expiresAt, setExpiresAt] = useState('');
+  const [maxUses, setMaxUses] = useState(0);
+  const [label, setLabel] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const list = await fetchPromoCodesAdmin();
+      setCodes(list);
+    } catch {
+      setCodes([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const code = normalizePromoCode(newCode);
+    if (code.length < 3) {
+      setError(
+        lang === 'ar'
+          ? 'الكود يجب أن يكون 3 أحرف/أرقام إنجليزية على الأقل.'
+          : 'Promo code must be at least 3 uppercase alphanumeric characters.',
+      );
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await savePromoCodeAdmin(
+        {
+          code,
+          discountPercent,
+          active: true,
+          expiresAt,
+          maxUses,
+          usedCount: 0,
+          label,
+        },
+        true,
+      );
+      setNewCode('');
+      setLabel('');
+      setExpiresAt('');
+      setMaxUses(0);
+      await load();
+    } catch {
+      setError(lang === 'ar' ? 'تعذر حفظ الكود.' : 'Failed to save promo code.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleActive = async (item: PromoCodeDoc) => {
+    await savePromoCodeAdmin({...item, active: !item.active}, false, item.createdAt);
+    setCodes((prev) => prev.map((c) => (c.code === item.code ? {...c, active: !c.active} : c)));
+  };
+
+  const handleDelete = async (code: string) => {
+    await deletePromoCodeAdmin(code);
+    setCodes((prev) => prev.filter((c) => c.code !== code));
+    setConfirmDelete(null);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-2">
+        <Tag className="h-5 w-5 text-[#22D3EE]" />
+        <h2 className="font-display text-xl font-bold text-[#F1F5F9]">
+          {lang === 'ar' ? `أكواد الخصم والكوبونات (${codes.length})` : `Promo Codes (${codes.length})`}
+        </h2>
+      </div>
+
+      {/* Add new promo code form */}
+      <form onSubmit={handleCreate} className="theme-card rounded-2xl p-5 space-y-4">
+        <h3 className="text-sm font-bold text-[#F1F5F9]">
+          {lang === 'ar' ? 'إنشاء كود خصم جديد' : 'Create New Promo Code'}
+        </h3>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div>
+            <label className="mb-1 block text-xs text-[#94A3B8]">
+              {lang === 'ar' ? 'الكود (إنجليزي)' : 'Code'}
+            </label>
+            <input
+              type="text"
+              dir="ltr"
+              required
+              maxLength={32}
+              value={newCode}
+              onChange={(e) => setNewCode(e.target.value.toUpperCase())}
+              placeholder="RAMI20"
+              className="h-10 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3 font-mono text-xs uppercase text-[#F1F5F9]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-[#94A3B8]">
+              {lang === 'ar' ? 'نسبة الخصم %' : 'Discount %'}
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={90}
+              required
+              value={discountPercent}
+              onChange={(e) => setDiscountPercent(Number(e.target.value))}
+              className="h-10 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3 text-xs text-[#F1F5F9]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-[#94A3B8]">
+              {lang === 'ar' ? 'تاريخ الانتهاء (اختياري)' : 'Expiry Date'}
+            </label>
+            <input
+              type="date"
+              dir="ltr"
+              value={expiresAt}
+              onChange={(e) => setExpiresAt(e.target.value)}
+              className="h-10 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3 text-xs text-[#F1F5F9]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-[#94A3B8]">
+              {lang === 'ar' ? 'أقصى استخدام (0 = مفتوح)' : 'Max Uses (0=∞)'}
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={maxUses}
+              onChange={(e) => setMaxUses(Number(e.target.value))}
+              className="h-10 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3 text-xs text-[#F1F5F9]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-[#94A3B8]">
+              {lang === 'ar' ? 'وصف قصير' : 'Note'}
+            </label>
+            <input
+              type="text"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder={lang === 'ar' ? 'عرض الافتتاح' : 'Launch offer'}
+              className="h-10 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3 text-xs text-[#F1F5F9]"
+            />
+          </div>
+        </div>
+        {error && <p className="text-xs text-red-300">{error}</p>}
+        <button
+          type="submit"
+          disabled={busy}
+          className="inline-flex h-10 items-center gap-2 rounded-lg brand-gradient-bg px-5 text-xs font-semibold text-[#F1F5F9] cursor-pointer disabled:opacity-60"
+        >
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+          <span>{lang === 'ar' ? 'حفظ الكود' : 'Add Code'}</span>
+        </button>
+      </form>
+
+      {loading ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="h-7 w-7 animate-spin text-[#6366F1]" />
+        </div>
+      ) : codes.length === 0 ? (
+        <div className="theme-card rounded-2xl p-10 text-center text-sm text-[#94A3B8]">
+          {lang === 'ar' ? 'لا توجد أكواد خصم بعد.' : 'No promo codes yet.'}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {codes.map((item) => (
+            <div
+              key={item.code}
+              className="theme-card flex items-center justify-between gap-4 rounded-2xl p-4"
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span dir="ltr" className="font-mono text-base font-bold text-[#22D3EE]">
+                    {item.code}
+                  </span>
+                  <span className="rounded-md border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 text-[11px] font-bold text-emerald-300">
+                    -{item.discountPercent}%
+                  </span>
+                </div>
+                <p className="text-xs text-[#94A3B8]">
+                  {lang === 'ar' ? 'الاستخدام:' : 'Used:'} {item.usedCount} /{' '}
+                  {item.maxUses === 0 ? '∞' : item.maxUses}
+                  {item.expiresAt ? ` · ${lang === 'ar' ? 'ينتهي' : 'Exp:'} ${item.expiresAt}` : ''}
+                  {item.label ? ` · ${item.label}` : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleToggleActive(item)}
+                  className={`h-8 rounded-lg border px-3 text-[11px] font-semibold cursor-pointer ${
+                    item.active
+                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                      : 'border-[#6366F1]/25 bg-[#0B1020] text-[#94A3B8]'
+                  }`}
+                >
+                  {item.active ? (lang === 'ar' ? 'مفعّل' : 'Active') : lang === 'ar' ? 'متوقف' : 'Off'}
+                </button>
+                {confirmDelete === item.code ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(item.code)}
+                    className="h-8 rounded-lg bg-red-600 px-2.5 text-[11px] font-semibold text-white cursor-pointer"
+                  >
+                    {lang === 'ar' ? 'تأكيد' : 'Yes'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(item.code)}
+                    aria-label="Delete"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/30 bg-[#0B1020] text-red-400 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

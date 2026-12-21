@@ -29,13 +29,28 @@ const ISSUE_KEYS: SupportIssueType[] = [
   'other',
 ];
 
-export const SupportWidget: React.FC = () => {
+interface SupportWidgetProps {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
+}
+
+export const SupportWidget: React.FC<SupportWidgetProps> = ({
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
+}) => {
   const {lang} = useLanguage();
   const {buildDynamicWhatsAppUrl} = useSiteData();
   const {user} = useClientAuth();
   const {pathname} = useLocation();
 
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = (next: boolean) => {
+    if (onOpenChange) onOpenChange(next);
+    else setInternalOpen(next);
+  };
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [issueType, setIssueType] = useState<SupportIssueType>('booking_payment');
@@ -54,11 +69,14 @@ export const SupportWidget: React.FC = () => {
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        if (onOpenChange) onOpenChange(false);
+        else setInternalOpen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open]);
+  }, [open, onOpenChange]);
 
   if (pathname.startsWith('/admin')) {
     return null;
@@ -143,22 +161,24 @@ export const SupportWidget: React.FC = () => {
   return (
     <>
       {/* Floating Support Button directly above WhatsApp */}
-      <motion.button
-        type="button"
-        onClick={() => setOpen(true)}
-        whileHover={{scale: 1.05}}
-        whileTap={{scale: 0.95}}
-        aria-label={lang === 'ar' ? 'تواصل مع الدعم الفني' : 'Contact Support'}
-        title={lang === 'ar' ? 'تواصل مع الدعم الفني' : 'Contact Support'}
-        className="fixed bottom-20 end-5 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#22D3EE]/40 bg-gradient-to-r from-[#17224B] via-[#121A33] to-[#1B2547] text-[#F1F5F9] shadow-lg shadow-black/50 backdrop-blur-md transition-colors hover:border-[#22D3EE]/80 focus-visible:outline-[#818CF8] cursor-pointer sm:bottom-21 sm:h-13 sm:w-auto sm:gap-2 sm:px-5"
-      >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#6366F1] to-[#22D3EE] text-[#0B1020]">
-          <Headphones className="h-4 w-4" aria-hidden="true" />
-        </span>
-        <span className="hidden text-sm font-semibold whitespace-nowrap sm:inline">
-          {lang === 'ar' ? 'الدعم الفني' : 'Support'}
-        </span>
-      </motion.button>
+      {!hideTrigger && (
+        <motion.button
+          type="button"
+          onClick={() => setOpen(true)}
+          whileHover={{scale: 1.05}}
+          whileTap={{scale: 0.95}}
+          aria-label={lang === 'ar' ? 'تواصل مع الدعم الفني' : 'Contact Support'}
+          title={lang === 'ar' ? 'تواصل مع الدعم الفني' : 'Contact Support'}
+          className="fixed bottom-20 end-5 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#22D3EE]/40 bg-gradient-to-r from-[#17224B] via-[#121A33] to-[#1B2547] text-[#F1F5F9] shadow-lg shadow-black/50 backdrop-blur-md transition-colors hover:border-[#22D3EE]/80 focus-visible:outline-[#818CF8] cursor-pointer sm:bottom-21 sm:h-13 sm:w-auto sm:gap-2 sm:px-5"
+        >
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#6366F1] to-[#22D3EE] text-[#0B1020]">
+            <Headphones className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="hidden text-sm font-semibold whitespace-nowrap sm:inline">
+            {lang === 'ar' ? 'الدعم الفني' : 'Support'}
+          </span>
+        </motion.button>
+      )}
 
       {/* Support Drawer / Modal */}
       <AnimatePresence>

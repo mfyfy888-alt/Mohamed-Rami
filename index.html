@@ -53,7 +53,7 @@
       rel="stylesheet"
     />
 
-    <!-- Schema.org Structured Data (Person + CreativeWork ItemList) -->
+    <!-- Schema.org Structured Data (Person + ProfessionalService + WebSite + CreativeWork) -->
     <script type="application/ld+json" id="schema-jsonld">
       {
         "@context": "https://schema.org",
@@ -76,8 +76,53 @@
               "Tailwind CSS",
               "Firebase",
               "Bilingual Websites",
-              "Restaurant Digital Menus"
+              "Restaurant Digital Menus",
+              "E-commerce Stores",
+              "Admin Dashboards"
             ]
+          },
+          {
+            "@type": "ProfessionalService",
+            "name": "محمد رامي لتطوير المواقع | Mohamed Rami Web Development",
+            "url": "https://mohamed-rami.pages.dev/",
+            "telephone": "+201153925722",
+            "areaServed": "EG",
+            "availableLanguage": ["Arabic", "English"],
+            "priceRange": "$$",
+            "description": "تصميم وتطوير مواقع ويب احترافية ثنائية اللغة، منيو مطاعم رقمي مع طلب عبر واتساب، متاجر إلكترونية، ولوحات تحكم مخصصة.",
+            "hasOfferCatalog": {
+              "@type": "OfferCatalog",
+              "name": "خدمات تطوير المواقع",
+              "itemListElement": [
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "منيو إلكتروني لمطعم أو كافيه"
+                  }
+                },
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "موقع تعريفي لشركة أو علامة تجارية"
+                  }
+                },
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "متجر إلكتروني ولوحة تحكم مخصصة"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "@type": "WebSite",
+            "name": "محمد رامي | Mohamed Rami",
+            "url": "https://mohamed-rami.pages.dev/",
+            "inLanguage": ["ar", "en"]
           },
           {
             "@type": "ItemList",

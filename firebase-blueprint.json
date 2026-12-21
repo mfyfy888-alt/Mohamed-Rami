@@ -208,7 +208,10 @@
         "receiptImage": { "type": "string", "minLength": 50, "maxLength": 220000, "description": "Required compressed transfer receipt screenshot (data:image/webp|jpeg;base64 or HTTPS URL)." },
         "clientUid": { "type": "string", "minLength": 1, "maxLength": 128, "description": "UID of the authenticated client submitting the payment request." },
         "clientEmail": { "type": "string", "format": "email", "maxLength": 180, "description": "Verified or signed-in email/Gmail of the client." },
+        "promoCode": { "type": "string", "maxLength": 40, "description": "Optional applied promo code." },
+        "discountAmount": { "type": "string", "maxLength": 80, "description": "Optional formatted discount amount saved." },
         "status": { "type": "string", "enum": ["pending", "verified", "rejected", "completed"] },
+        "projectStage": { "type": "string", "enum": ["received", "design", "development", "delivered"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -237,6 +240,7 @@
         "amount": { "type": "string", "maxLength": 80 },
         "method": { "type": "string", "enum": ["vodafone_cash", "instapay"] },
         "status": { "type": "string", "enum": ["pending", "verified", "rejected", "completed"] },
+        "projectStage": { "type": "string", "enum": ["received", "design", "development", "delivered"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -311,6 +315,106 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["name", "phone", "issueType", "message", "status", "createdAt", "updatedAt"]
+    },
+    "Testimonial": {
+      "title": "Testimonial",
+      "description": "Published client review displayed in the Testimonials section and managed from /admin.",
+      "type": "object",
+      "properties": {
+        "clientName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "business": { "type": "string", "maxLength": 120 },
+        "quote": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "rating": { "type": "number" },
+        "order": { "type": "number" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clientName", "business", "quote", "rating", "order", "published", "createdAt", "updatedAt"]
+    },
+    "CustomRequest": {
+      "title": "CustomRequest",
+      "description": "Visitor-submitted custom project inquiry from the estimator or custom project form.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "projectType": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "budgetEstimate": { "type": "string", "maxLength": 100 },
+        "addons": { "type": "array" },
+        "details": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["new", "contacted", "in_progress", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "projectType", "budgetEstimate", "addons", "details", "status", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Consultation or call booking slot requested by a visitor or signed-in client.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "timeSlot": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "topic": { "type": "string", "enum": ["new_website", "restaurant_menu", "dashboard", "ecommerce", "redesign", "consultation"] },
+        "notes": { "type": "string", "maxLength": 800 },
+        "clientUid": { "type": "string", "maxLength": 128 },
+        "clientEmail": { "type": "string", "format": "email", "maxLength": 180 },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "date", "timeSlot", "topic", "notes", "status", "createdAt", "updatedAt"]
+    },
+    "PromoCode": {
+      "title": "PromoCode",
+      "description": "Discount coupon validated on checkout and managed from /admin.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "discountPercent": { "type": "number" },
+        "active": { "type": "boolean" },
+        "expiresAt": { "type": "string", "maxLength": 32 },
+        "maxUses": { "type": "number" },
+        "usedCount": { "type": "number" },
+        "label": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "discountPercent", "active", "expiresAt", "maxUses", "usedCount", "label", "createdAt", "updatedAt"]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "Bilingual technical tip or article displayed at /blog and managed from /admin.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 120, "pattern": "^[a-z0-9\\-]+$" },
+        "title": { "type": "object" },
+        "excerpt": { "type": "object" },
+        "content": { "type": "object" },
+        "category": { "type": "string", "enum": ["tips", "web_dev", "seo", "restaurants", "business"] },
+        "coverImage": { "type": "string", "maxLength": 1000 },
+        "readTimeMin": { "type": "number" },
+        "published": { "type": "boolean" },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "title", "excerpt", "content", "category", "coverImage", "readTimeMin", "published", "order", "createdAt", "updatedAt"]
+    },
+    "AnalyticsStat": {
+      "title": "AnalyticsStat",
+      "description": "Compact aggregated event counter doc incremented on key discrete user actions.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["project_view", "package_click", "whatsapp_click", "calculator_quote", "booking_submit"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "count": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "label", "count", "updatedAt"]
     }
   },
   "firestore": {
@@ -334,9 +438,33 @@
       "schema": { "$ref": "#/entities/SupportTicket" },
       "description": "Public technical support tickets containing PII. Visitors may create validated new tickets; only verified admin may read, list, update status, or delete."
     },
+    "/testimonials/{testimonialId}": {
+      "schema": { "$ref": "#/entities/Testimonial" },
+      "description": "Client reviews. Public visitors may read only published == true; only verified admin may create, update, or delete."
+    },
+    "/customRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/CustomRequest" },
+      "description": "Custom project requests containing PII. Visitors may create validated new requests; only verified admin may read, list, update status, or delete."
+    },
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Signed-in client profiles. Users may read/write only their own profile; only verified admin may list or delete all client profiles."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Consultation call bookings. Clients read their own via clientUid; admin manages all."
+    },
+    "/promoCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/PromoCode" },
+      "description": "Discount coupons. Public may GET a single entered code; admin lists and manages all."
+    },
+    "/blogPosts/{postId}": {
+      "schema": { "$ref": "#/entities/BlogPost" },
+      "description": "Bilingual technical blog posts. Public reads published posts; admin manages all."
+    },
+    "/analyticsStats/{statId}": {
+      "schema": { "$ref": "#/entities/AnalyticsStat" },
+      "description": "Compact event counters incremented on discrete actions. Admin lists all."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminMarker" },

@@ -1,9 +1,11 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --bg-canvas: #0b1020;
   --bg-surface: #121a33;
   --bg-elevated: #1b2547;
+  --bg-card-glass: rgba(18, 26, 51, 0.78);
   --accent-primary: #6366f1;
   --accent-light: #818cf8;
   --accent-dark: #4f46e5;
@@ -17,6 +19,24 @@
   --glow-cyan: rgba(34, 211, 238, 0.18);
   --whatsapp: #25d366;
   --whatsapp-dark: #1da851;
+}
+
+html.light {
+  --bg-canvas: #f6f8fc;
+  --bg-surface: #ffffff;
+  --bg-elevated: #edf1fa;
+  --bg-card-glass: rgba(255, 255, 255, 0.92);
+  --accent-primary: #4f46e5;
+  --accent-light: #4338ca;
+  --accent-dark: #3730a3;
+  --accent-secondary: #0891b2;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --border-subtle: rgba(79, 70, 229, 0.16);
+  --border-hover: rgba(79, 70, 229, 0.44);
+  --glow-indigo: rgba(79, 70, 229, 0.18);
+  --glow-cyan: rgba(8, 145, 178, 0.14);
 }
 
 @theme {
@@ -82,7 +102,7 @@
 }
 
 .theme-card {
-  background-color: rgba(18, 26, 51, 0.78);
+  background-color: var(--bg-card-glass);
   border: 1px solid var(--border-subtle);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -105,6 +125,284 @@
     rgba(34, 211, 238, 0.35) 62%,
     transparent 100%
   );
+}
+
+/* Harmonized Light-mode surface/ink pairings (zero !important) */
+html.light {
+  color-scheme: light;
+}
+
+html.light .bg-\[\#0B1020\],
+html.light .bg-\[\#0B1020\]\/95,
+html.light .bg-\[\#0B1020\]\/94,
+html.light .bg-\[\#0B1020\]\/80,
+html.light .bg-\[\#0B1020\]\/75,
+html.light .bg-\[\#0B1020\]\/70,
+html.light .bg-\[\#0B1020\]\/65,
+html.light .bg-\[\#0B1020\]\/60,
+html.light .bg-\[\#0B1020\]\/55,
+html.light .bg-\[\#0B1020\]\/50,
+html.light .bg-\[\#0B1020\]\/45,
+html.light .bg-\[\#0B1020\]\/35,
+html.light .bg-\[\#0E152B\],
+html.light .bg-\[\#0E152B\]\/90,
+html.light .bg-\[\#0E1529\],
+html.light .bg-\[\#0E1832\],
+html.light .bg-\[\#0F162C\],
+html.light .bg-\[\#0D1025\],
+html.light .bg-\[\#070B18\] {
+  background-color: var(--bg-canvas);
+}
+
+html.light .bg-\[\#0C1327\]\/96,
+html.light .bg-\[\#121A33\]\/96,
+html.light .bg-\[\#121A33\]\/95,
+html.light .bg-\[\#121A33\]\/92,
+html.light .bg-\[\#121A33\]\/90,
+html.light .bg-\[\#121A33\]\/75,
+html.light .bg-\[\#121A33\]\/70,
+html.light .bg-\[\#121A33\]\/65,
+html.light .bg-\[\#121A33\],
+html.light .bg-\[\#151E3B\],
+html.light .bg-\[\#151E3B\]\/65,
+html.light .bg-\[\#151F3E\],
+html.light .bg-\[\#16203D\] {
+  background-color: var(--bg-surface);
+}
+
+html.light .bg-\[\#1B2547\],
+html.light .bg-\[\#1B2547\]\/80,
+html.light .bg-\[\#1B2547\]\/75,
+html.light .bg-\[\#1B2547\]\/70,
+html.light .bg-\[\#1B2547\]\/60,
+html.light .bg-\[\#1B2547\]\/40,
+html.light .bg-\[\#1E293B\] {
+  background-color: var(--bg-elevated);
+}
+
+html.light .bg-\[\#12262E\] {
+  background-color: #ecfdf5;
+}
+
+html.light .bg-\[\#16130B\] {
+  background-color: #fffbeb;
+}
+
+html.light .bg-\[\#050814\]\/90,
+html.light .bg-\[\#050814\]\/88,
+html.light .bg-\[\#050814\]\/85,
+html.light .bg-\[\#050814\]\/82,
+html.light .bg-\[\#050814\]\/80,
+html.light .bg-\[\#050814\]\/55,
+html.light .bg-\[\#050814\]\/45 {
+  background-color: rgba(15, 23, 42, 0.52);
+}
+
+/* Soft rose error/delete boxes instead of dark maroon */
+html.light .bg-red-950\/15,
+html.light .bg-red-950\/30,
+html.light .bg-red-950\/35,
+html.light .bg-red-950\/40,
+html.light .bg-red-950\/50,
+html.light .bg-red-950\/60 {
+  background-color: rgba(254, 226, 226, 0.82);
+}
+
+/* Dark hover surfaces -> soft light indigo tint */
+html.light .hover\:bg-\[\#1B2547\]:hover,
+html.light .hover\:bg-\[\#1B2547\]\/80:hover,
+html.light .hover\:bg-\[\#1B2547\]\/60:hover,
+html.light .hover\:bg-\[\#1B2547\]\/40:hover,
+html.light .hover\:bg-\[\#121A33\]\/70:hover {
+  background-color: #e2e8f8;
+}
+
+/* Dark gradient stops -> airy light surface gradients */
+html.light .from-\[\#0B1020\] {
+  --tw-gradient-from: #f6f8fc;
+}
+html.light .from-\[\#0E1529\],
+html.light .from-\[\#0E152B\],
+html.light .from-\[\#0F1733\] {
+  --tw-gradient-from: #eef2ff;
+}
+html.light .from-\[\#172144\],
+html.light .from-\[\#17214A\],
+html.light .from-\[\#17224B\],
+html.light .from-\[\#17234B\],
+html.light .from-\[\#1A2454\],
+html.light .from-\[\#1B2547\] {
+  --tw-gradient-from: #ffffff;
+}
+
+html.light .via-\[\#121A33\] {
+  --tw-gradient-via: #ffffff;
+}
+html.light .via-\[\#17214A\],
+html.light .via-\[\#152047\],
+html.light .via-\[\#0F2429\] {
+  --tw-gradient-via: #f1f5ff;
+}
+
+html.light .to-\[\#0B1020\] {
+  --tw-gradient-to: #f6f8fc;
+}
+html.light .to-\[\#0E1529\],
+html.light .to-\[\#0E152B\],
+html.light .to-\[\#0D1A35\],
+html.light .to-\[\#101C3A\],
+html.light .to-\[\#102642\],
+html.light .to-\[\#121A33\],
+html.light .to-\[\#141D3B\],
+html.light .to-\[\#18254D\],
+html.light .to-\[\#1B2547\] {
+  --tw-gradient-to: #e8edfb;
+}
+
+/* Primary, secondary & muted readable ink on light backgrounds */
+html.light .text-\[\#F1F5F9\],
+html.light .text-\[\#E2E8F0\],
+html.light .text-\[\#CBD5E1\] {
+  color: var(--text-primary);
+}
+
+html.light .text-\[\#94A3B8\],
+html.light .text-\[\#64748B\] {
+  color: #475569;
+}
+
+html.light .placeholder\:text-\[\#64748B\]::placeholder {
+  color: #64748b;
+}
+
+html.light .text-\[\#818CF8\],
+html.light .text-\[\#A5B4FC\],
+html.light .text-\[\#C7D2FE\] {
+  color: #4338ca;
+}
+
+html.light .text-\[\#A78BFA\] {
+  color: #6d28d9;
+}
+
+html.light .text-\[\#22D3EE\] {
+  color: #0e7490;
+}
+
+html.light .text-\[\#25D366\],
+html.light .text-\[\#3ee37b\],
+html.light .text-\[\#86EFAC\] {
+  color: #15803d;
+}
+
+html.light .text-emerald-200,
+html.light .text-emerald-300,
+html.light .text-emerald-400 {
+  color: #047857;
+}
+
+html.light .text-amber-300,
+html.light .text-amber-400 {
+  color: #b45309;
+}
+
+html.light .text-rose-200,
+html.light .text-rose-300 {
+  color: #be123c;
+}
+
+html.light .text-red-100,
+html.light .text-red-200,
+html.light .text-red-300,
+html.light .text-red-400 {
+  color: #b91c1c;
+}
+
+/* Hover text colors — prevent white-on-white disappearance */
+html.light .hover\:text-\[\#F1F5F9\]:hover,
+html.light .hover\:text-\[\#E2E8F0\]:hover,
+html.light .hover\:text-\[\#CBD5E1\]:hover {
+  color: var(--text-primary);
+}
+
+html.light .hover\:text-\[\#22D3EE\]:hover {
+  color: #0e7490;
+}
+
+html.light .hover\:text-\[\#818CF8\]:hover {
+  color: #4338ca;
+}
+
+html.light .hover\:text-red-300:hover {
+  color: #991b1b;
+}
+
+html.light .hover\:text-amber-300:hover {
+  color: #92400e;
+}
+
+html.light .hover\:text-rose-200:hover {
+  color: #9f1239;
+}
+
+html.light .hover\:text-\[\#3ee37b\]:hover {
+  color: #15803d;
+}
+
+/* Preserve crisp white ink on solid dark, colored, and brand gradient surfaces */
+html.light .brand-gradient-bg,
+html.light .brand-gradient-bg .text-\[\#F1F5F9\],
+html.light .brand-gradient-bg.text-\[\#F1F5F9\],
+html.light .brand-gradient-bg .text-\[\#22D3EE\],
+html.light .bg-gradient-to-l.text-white,
+html.light .bg-gradient-to-r.text-white,
+html.light .bg-gradient-to-br.text-white,
+html.light .bg-\[\#4F46E5\].text-white,
+html.light .bg-red-600.text-white,
+html.light .bg-\[\#25D366\].hover\:text-white:hover {
+  color: #ffffff;
+}
+
+/* Keep intentionally dark PDF profile banner dark in Light Mode */
+html.light .pdf-dark-banner {
+  background-color: #0b1020;
+  color: #ffffff;
+}
+
+html.light .pdf-dark-banner .text-\[\#22D3EE\] {
+  color: #22d3ee;
+}
+
+html.light .border-\[\#6366F1\]\/10,
+html.light .border-\[\#6366F1\]\/12,
+html.light .border-\[\#6366F1\]\/14,
+html.light .border-\[\#6366F1\]\/15,
+html.light .border-\[\#6366F1\]\/18,
+html.light .border-\[\#6366F1\]\/20,
+html.light .border-\[\#6366F1\]\/22,
+html.light .border-\[\#6366F1\]\/25,
+html.light .border-\[\#6366F1\]\/30 {
+  border-color: rgba(79, 70, 229, 0.22);
+}
+
+html.light .shadow-black\/25,
+html.light .shadow-black\/40,
+html.light .shadow-black\/50,
+html.light .shadow-black\/60 {
+  --tw-shadow-color: rgba(15, 23, 42, 0.1);
+}
+
+html.light .ambient-cursor-layer {
+  opacity: 0.14;
+}
+
+html.light .aurora-blob-a,
+html.light .aurora-blob-b {
+  opacity: 0.22;
+}
+
+html.light .theme-card {
+  box-shadow: 0 10px 30px -18px rgba(15, 23, 42, 0.12);
 }
 
 /* Lightweight GPU-only Aurora Mesh Animation */
@@ -148,13 +446,156 @@
   will-change: transform, opacity;
 }
 
+/* Subtle shimmering highlight across Hero display title */
+@keyframes heroSheen {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.hero-sheen-text {
+  background: linear-gradient(
+    115deg,
+    #f1f5f9 0%,
+    #f1f5f9 32%,
+    #a5b4fc 50%,
+    #67e8f9 62%,
+    #f1f5f9 78%,
+    #f1f5f9 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: heroSheen 9s ease-in-out infinite;
+}
+
+html.light .hero-sheen-text {
+  background: linear-gradient(
+    115deg,
+    #0f172a 0%,
+    #0f172a 32%,
+    #4338ca 52%,
+    #0891b2 64%,
+    #0f172a 80%,
+    #0f172a 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Seamless Infinite Marquee Ribbon */
+@keyframes marqueeScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.marquee-track {
+  animation: marqueeScroll 34s linear infinite;
+  will-change: transform;
+}
+
+.marquee-container:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+/* Slow orbital accent ring */
+@keyframes slowOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.orbital-ring {
+  animation: slowOrbit 24s linear infinite;
+  will-change: transform;
+}
+
+/* Mouse-tracking Spotlight Card Surface & Border Sheen */
+.spotlight-card {
+  position: relative;
+  border-radius: 1rem;
+  --mx: 50%;
+  --my: 50%;
+}
+
+.spotlight-card::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    360px circle at var(--mx) var(--my),
+    rgba(34, 211, 238, 0.12),
+    rgba(99, 102, 241, 0.08) 40%,
+    transparent 72%
+  );
+  opacity: 0;
+  transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 2;
+}
+
+.spotlight-card:hover::before {
+  opacity: 1;
+}
+
+.spotlight-card::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    280px circle at var(--mx) var(--my),
+    rgba(34, 211, 238, 0.65),
+    rgba(99, 102, 241, 0.4) 40%,
+    transparent 70%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 3;
+}
+
+.spotlight-card:hover::after {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
   .aurora-blob-a,
-  .aurora-blob-b {
+  .aurora-blob-b,
+  .hero-sheen-text,
+  .marquee-track,
+  .orbital-ring {
     animation: none !important;
+  }
+  .hero-sheen-text {
+    color: var(--text-primary);
+    background: none;
   }
   *,
   *::before,
@@ -165,7 +606,7 @@
   }
 }
 
-/* Custom Midnight Indigo scrollbar */
+/* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -182,4 +623,27 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(34, 211, 238, 0.58);
+}
+
+/* Clean Print / Save-as-PDF Styles */
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
 }

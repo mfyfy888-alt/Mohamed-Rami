@@ -1,11 +1,8 @@
 import React, {createContext, useCallback, useContext, useEffect, useState} from 'react';
-import {Timestamp, doc, onSnapshot} from 'firebase/firestore';
-import {db} from '../lib/firebase';
 import type {FaqItem, PackageItem, ServiceItem} from '../data/portfolioData';
 import {
   DEFAULT_SITE_SETTINGS,
   fetchSiteSettings,
-  type ContactSettings,
   type SiteSettingsDoc,
 } from '../lib/portfolioService';
 import {
@@ -32,11 +29,21 @@ export const SiteDataProvider: React.FC<{children: React.ReactNode}> = ({childre
   );
   const [settingsLoaded, setSettingsLoaded] = useState(false);
 
-  const reloadSettings = useCallback(async () => {
+  const loadSettings = useCallback(async (force: boolean) => {
     try {
-      const remote = await fetchSiteSettings();
+      const remote = await fetchSiteSettings({force});
       if (remote) {
-        setSettings(remote);
+        setSettings({
+          contact: remote.contact || DEFAULT_SITE_SETTINGS.contact,
+          services: Array.isArray(remote.services)
+            ? (remote.services as ServiceItem[])
+            : DEFAULT_SITE_SETTINGS.services,
+          packages: Array.isArray(remote.packages)
+            ? (remote.packages as PackageItem[])
+            : DEFAULT_SITE_SETTINGS.packages,
+          faq: Array.isArray(remote.faq) ? (remote.faq as FaqItem[]) : DEFAULT_SITE_SETTINGS.faq,
+          updatedAt: remote.updatedAt ?? null,
+        });
       }
     } catch {
       // Gracefully keep default configuration if Firestore settings doc is not initialized yet
@@ -45,9 +52,13 @@ export const SiteDataProvider: React.FC<{children: React.ReactNode}> = ({childre
     }
   }, []);
 
-  const reloadPaymentSettings = useCallback(async () => {
+  const reloadSettings = useCallback(async () => {
+    await loadSettings(true);
+  }, [loadSettings]);
+
+  const loadPaymentSettings = useCallback(async (force: boolean) => {
     try {
-      const remote = await fetchPaymentSettings();
+      const remote = await fetchPaymentSettings({force});
       if (remote) {
         setPaymentSettings(remote);
       }
@@ -56,33 +67,16 @@ export const SiteDataProvider: React.FC<{children: React.ReactNode}> = ({childre
     }
   }, []);
 
+  const reloadPaymentSettings = useCallback(async () => {
+    await loadPaymentSettings(true);
+  }, [loadPaymentSettings]);
+
   useEffect(() => {
-    void reloadPaymentSettings();
-    const unsub = onSnapshot(
-      doc(db, 'settings', 'site'),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as Record<string, unknown>;
-          setSettings({
-            contact: (data.contact as ContactSettings) || DEFAULT_SITE_SETTINGS.contact,
-            services: Array.isArray(data.services)
-              ? (data.services as ServiceItem[])
-              : DEFAULT_SITE_SETTINGS.services,
-            packages: Array.isArray(data.packages)
-              ? (data.packages as PackageItem[])
-              : DEFAULT_SITE_SETTINGS.packages,
-            faq: Array.isArray(data.faq) ? (data.faq as FaqItem[]) : DEFAULT_SITE_SETTINGS.faq,
-            updatedAt: (data.updatedAt as Timestamp) ?? null,
-          });
-        }
-        setSettingsLoaded(true);
-      },
-      () => {
-        void reloadSettings();
-      },
-    );
-    return () => unsub();
-  }, [reloadSettings, reloadPaymentSettings]);
+    // Use cached one-time reads instead of a global live onSnapshot stream
+    // so 500+ concurrent visitors open zero persistent Firestore listeners.
+    void loadSettings(false);
+    void loadPaymentSettings(false);
+  }, [loadSettings, loadPaymentSettings]);
 
   const buildDynamicWhatsAppUrl = useCallback(
     (message: string) => {

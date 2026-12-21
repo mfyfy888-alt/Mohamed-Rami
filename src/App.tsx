@@ -2,24 +2,32 @@ import React, {Suspense, lazy, useEffect} from 'react';
 import {BrowserRouter, Route, Routes, useLocation} from 'react-router-dom';
 import {AnimatePresence, MotionConfig, motion, useReducedMotion} from 'framer-motion';
 import {LanguageProvider} from './context/LanguageContext';
+import {ThemeProvider} from './context/ThemeContext';
 import {SiteDataProvider} from './context/SiteDataContext';
 import {ClientAuthProvider} from './context/ClientAuthContext';
 import {ErrorBoundary} from './components/ErrorBoundary';
 import {Navbar} from './components/Navbar';
 import {Footer} from './components/Footer';
-import {FloatingWhatsApp} from './components/FloatingWhatsApp';
+import {FloatingActionHub} from './components/FloatingActionHub';
 import {AuthModal} from './components/AuthModal';
+import {CommandPalette} from './components/CommandPalette';
+import {BookingModal} from './components/BookingModal';
+import {SectionNavDots} from './components/SectionNavDots';
 import {OfflineIndicator} from './components/PWAControls';
 import {LottieOrbitBadge} from './components/motion/LottieVisual';
 import {LogoIntroSplash} from './components/LogoIntroSplash';
 import {WelcomeBanner} from './components/WelcomeBanner';
 import {SignOutToast} from './components/SignOutToast';
-import {SupportWidget} from './components/SupportWidget';
-import {WorkAIChatWidget} from './components/WorkAIChatWidget';
+import {ScrollProgressRail} from './components/motion/ScrollProgressRail';
+import {AmbientCursorSpotlight} from './components/motion/AmbientCursorSpotlight';
 
 const HomePage = lazy(() => import('./pages/HomePage'));
 const ProjectDetailsPage = lazy(() => import('./pages/ProjectDetailsPage'));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
+const ClientPortalPage = lazy(() => import('./pages/ClientPortalPage'));
+const BlogListPage = lazy(() => import('./pages/BlogListPage'));
+const BlogPostPage = lazy(() => import('./pages/BlogPostPage'));
+const PortfolioPdfPage = lazy(() => import('./pages/PortfolioPdfPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 
@@ -45,6 +53,8 @@ const AppShell: React.FC = () => {
   return (
     <>
       <ScrollToTop />
+      {!isAdminRoute && <ScrollProgressRail />}
+      {!isAdminRoute && <AmbientCursorSpotlight />}
       {!isAdminRoute && <LogoIntroSplash />}
       <div className="flex min-h-screen flex-col bg-[#0B1020] text-[#F1F5F9]">
         {!isAdminRoute && <WelcomeBanner />}
@@ -62,6 +72,10 @@ const AppShell: React.FC = () => {
                 <Routes location={location}>
                   <Route path="/" element={<HomePage />} />
                   <Route path="/projects/:slug" element={<ProjectDetailsPage />} />
+                  <Route path="/portal" element={<ClientPortalPage />} />
+                  <Route path="/blog" element={<BlogListPage />} />
+                  <Route path="/blog/:slug" element={<BlogPostPage />} />
+                  <Route path="/resume" element={<PortfolioPdfPage />} />
                   <Route path="/privacy" element={<PrivacyPage />} />
                   <Route path="/admin/*" element={<AdminPage />} />
                   <Route path="*" element={<NotFoundPage />} />
@@ -71,9 +85,10 @@ const AppShell: React.FC = () => {
           </Suspense>
         </main>
         {!isAdminRoute && <Footer />}
-        {!isAdminRoute && <SupportWidget />}
-        {!isAdminRoute && <WorkAIChatWidget />}
-        {!isAdminRoute && <FloatingWhatsApp />}
+        {!isAdminRoute && <SectionNavDots />}
+        {!isAdminRoute && <FloatingActionHub />}
+        {!isAdminRoute && <CommandPalette />}
+        {!isAdminRoute && <BookingModal />}
         {!isAdminRoute && <AuthModal />}
         <SignOutToast />
         <OfflineIndicator />
@@ -86,15 +101,17 @@ export default function App() {
   return (
     <ErrorBoundary>
       <MotionConfig reducedMotion="user">
-        <LanguageProvider>
-          <ClientAuthProvider>
-            <SiteDataProvider>
-              <BrowserRouter>
-                <AppShell />
-              </BrowserRouter>
-            </SiteDataProvider>
-          </ClientAuthProvider>
-        </LanguageProvider>
+        <ThemeProvider>
+          <LanguageProvider>
+            <ClientAuthProvider>
+              <SiteDataProvider>
+                <BrowserRouter>
+                  <AppShell />
+                </BrowserRouter>
+              </SiteDataProvider>
+            </ClientAuthProvider>
+          </LanguageProvider>
+        </ThemeProvider>
       </MotionConfig>
     </ErrorBoundary>
   );

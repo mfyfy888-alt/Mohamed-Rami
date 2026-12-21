@@ -1,9 +1,10 @@
 import React, {Suspense, lazy, useEffect, useState} from 'react';
 import {motion, useReducedMotion} from 'framer-motion';
-import {ArrowDown, ArrowLeft, ArrowRight} from 'lucide-react';
+import {ArrowDown, ArrowLeft, ArrowRight, ChevronDown} from 'lucide-react';
 import {SITE_CONFIG, UI_TEXT} from '../../data/portfolioData';
 import {useLanguage} from '../../context/LanguageContext';
 import {AuroraBackground} from '../motion/AuroraBackground';
+import {ParticleFieldCanvas} from '../motion/ParticleFieldCanvas';
 import {RotatingTitle} from '../motion/RotatingTitle';
 import {MagneticButton} from '../motion/MagneticButton';
 
@@ -16,21 +17,25 @@ function HeroFallbackOrb() {
       className="relative flex h-full w-full items-center justify-center"
     >
       <div
-        className="h-48 w-48 rounded-full sm:h-72 sm:w-72 lg:h-80 lg:w-80"
+        className="orbital-ring absolute h-52 w-52 rounded-full border border-dashed border-[#22D3EE]/35 sm:h-76 sm:w-76 lg:h-[22rem] lg:w-[22rem]"
+      />
+      <div
+        className="h-44 w-44 rounded-full sm:h-68 sm:w-68 lg:h-76 lg:w-76"
         style={{
           background:
-            'radial-gradient(circle at 35% 35%, rgba(34, 211, 238, 0.35), rgba(99, 102, 241, 0.25) 48%, rgba(18, 26, 51, 0.05) 75%)',
-          border: '1px solid rgba(129, 140, 248, 0.25)',
-          boxShadow: '0 0 80px rgba(99, 102, 241, 0.28)',
+            'radial-gradient(circle at 32% 30%, rgba(34, 211, 238, 0.42), rgba(99, 102, 241, 0.28) 46%, rgba(18, 26, 51, 0.08) 76%)',
+          border: '1px solid rgba(129, 140, 248, 0.35)',
+          boxShadow:
+            '0 0 90px rgba(99, 102, 241, 0.34), inset 0 0 42px rgba(34, 211, 238, 0.18)',
         }}
       />
       <div
-        className="absolute h-40 w-40 rounded-full border border-[#22D3EE]/30 sm:h-56 sm:w-56 lg:h-64 lg:w-64"
-        style={{transform: 'rotate(28deg) scaleY(0.42)'}}
+        className="absolute h-40 w-40 rounded-full border border-[#22D3EE]/35 sm:h-60 sm:w-60 lg:h-68 lg:w-68"
+        style={{transform: 'rotate(28deg) scaleY(0.38)'}}
       />
       <div
-        className="absolute h-40 w-40 rounded-full border border-[#818CF8]/30 sm:h-56 sm:w-56 lg:h-64 lg:w-64"
-        style={{transform: 'rotate(-32deg) scaleY(0.42)'}}
+        className="absolute h-40 w-40 rounded-full border border-[#818CF8]/35 sm:h-60 sm:w-60 lg:h-68 lg:w-68"
+        style={{transform: 'rotate(-32deg) scaleY(0.38)'}}
       />
     </div>
   );
@@ -63,6 +68,7 @@ export const HeroSection: React.FC = () => {
       className="relative flex min-h-[calc(100svh-4rem)] items-center overflow-hidden bg-[#0B1020] py-10 sm:py-16 lg:py-24"
     >
       <AuroraBackground />
+      <ParticleFieldCanvas />
 
       <div className="relative z-10 mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 items-center gap-8 sm:gap-12 lg:grid-cols-12">
@@ -80,7 +86,7 @@ export const HeroSection: React.FC = () => {
               initial={prefersReducedMotion ? false : {opacity: 0, y: 16}}
               animate={{opacity: 1, y: 0}}
               transition={{duration: 0.55, delay: 0.06, ease: [0.16, 1, 0.3, 1]}}
-              className="font-display mt-4 text-balance text-4xl font-bold leading-[1.15] tracking-tight text-[#F1F5F9] sm:text-5xl lg:text-6xl"
+              className="font-display hero-sheen-text mt-4 text-balance text-4xl font-bold leading-[1.15] tracking-tight sm:text-5xl lg:text-6xl"
             >
               {SITE_CONFIG.name[lang]}
             </motion.h1>
@@ -150,6 +156,25 @@ export const HeroSection: React.FC = () => {
           </motion.div>
         </div>
       </div>
+
+      {/* Minimalist interactive scroll cue */}
+      <motion.button
+        type="button"
+        onClick={() => scrollTo('projects')}
+        initial={prefersReducedMotion ? false : {opacity: 0, y: 8}}
+        animate={{opacity: 1, y: 0}}
+        transition={{delay: 0.65, duration: 0.5}}
+        aria-label={lang === 'ar' ? 'انتقل إلى المشاريع' : 'Scroll to projects'}
+        className="absolute bottom-5 left-1/2 z-10 hidden -translate-x-1/2 flex-col items-center gap-1 text-[11px] font-medium text-[#94A3B8] transition-colors hover:text-[#22D3EE] cursor-pointer sm:flex"
+      >
+        <span>{lang === 'ar' ? 'استكشف الأعمال' : 'Explore'}</span>
+        <motion.span
+          animate={prefersReducedMotion ? undefined : {y: [0, 5, 0]}}
+          transition={{duration: 2.2, repeat: Infinity, ease: 'easeInOut'}}
+        >
+          <ChevronDown className="h-4 w-4 text-[#22D3EE]" aria-hidden="true" />
+        </motion.span>
+      </motion.button>
     </section>
   );
 };

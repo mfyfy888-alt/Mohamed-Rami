@@ -1,10 +1,12 @@
 import React, {useState} from 'react';
 import {Link} from 'react-router-dom';
-import {AlertCircle, CheckCircle2, Lock, Phone} from 'lucide-react';
+import {AlertCircle, Calendar, CheckCircle2, Lock, Phone} from 'lucide-react';
 import {SITE_CONFIG, UI_TEXT} from '../../data/portfolioData';
 import {useLanguage} from '../../context/LanguageContext';
 import {useSiteData} from '../../context/SiteDataContext';
 import {useClientAuth} from '../../context/ClientAuthContext';
+import {trackAnalyticsEvent} from '../../lib/analyticsService';
+import {triggerBookingModal} from '../CommandPalette';
 import {FacebookIcon, WhatsAppIcon} from '../SocialIcons';
 import {Reveal} from '../Reveal';
 
@@ -127,6 +129,7 @@ export const ContactSection: React.FC = () => {
                   href={directWhatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => trackAnalyticsEvent('whatsapp_click', 'contact_section', 'تواصل واتساب (القسم الرئيسي)')}
                   className="inline-flex h-13 items-center justify-between rounded-xl bg-[#25D366] px-5 text-sm font-semibold text-[#0B1020] transition-colors hover:bg-[#1DA851]"
                 >
                   <span className="inline-flex items-center gap-3">
@@ -137,6 +140,24 @@ export const ContactSection: React.FC = () => {
                     {settings.contact.phoneDisplay}
                   </span>
                 </a>
+
+                <button
+                  type="button"
+                  onClick={triggerBookingModal}
+                  className="inline-flex h-13 items-center justify-between rounded-xl border border-[#22D3EE]/45 bg-[#121A33] px-5 text-sm font-semibold text-[#F1F5F9] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE] cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-3">
+                    <Calendar className="h-4 w-4 shrink-0 text-[#22D3EE]" aria-hidden="true" />
+                    <span>
+                      {lang === 'ar'
+                        ? 'احجز مكالمة استشارية مجانية (15 دقيقة)'
+                        : 'Book a Free 15-Min Call'}
+                    </span>
+                  </span>
+                  <span className="text-xs font-medium text-[#22D3EE]">
+                    {lang === 'ar' ? 'اختر الموعد' : 'Schedule'}
+                  </span>
+                </button>
 
                 <a
                   href={settings.contact.facebookUrl}

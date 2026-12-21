@@ -24,11 +24,13 @@ import {
   deletePaymentRequestAdmin,
   fetchPaymentRequestsAdmin,
   savePaymentSettingsAdmin,
+  updatePaymentProjectStageAdmin,
   updatePaymentRequestStatusAdmin,
   type PaymentMethod,
   type PaymentRequestDoc,
   type PaymentRequestStatus,
   type PaymentSettingsDoc,
+  type ProjectStage,
 } from '../../lib/paymentService';
 import {WhatsAppIcon} from '../SocialIcons';
 import {
@@ -75,6 +77,13 @@ const STATUS_META: Record<PaymentRequestStatus, {ar: string; en: string; classes
     classes: 'border-[#6366F1]/40 bg-[#6366F1]/12 text-[#A5B4FC]',
   },
 };
+
+const PROJECT_STAGE_OPTIONS: Array<{value: ProjectStage; ar: string; en: string}> = [
+  {value: 'received', ar: 'تم الاستلام', en: 'Received'},
+  {value: 'design', ar: 'جاري التصميم', en: 'Design'},
+  {value: 'development', ar: 'جاري البرمجة', en: 'Development'},
+  {value: 'delivered', ar: 'تم التسليم', en: 'Delivered'},
+];
 
 export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
   initialSettings,
@@ -322,6 +331,35 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
       setFeedback({
         type: 'error',
         text: lang === 'ar' ? 'تعذر تحديث حالة الطلب.' : 'Failed to update status.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleStageChange = async (req: PaymentRequestDoc, stage: ProjectStage) => {
+    setBusyId(req.id);
+    setFeedback(null);
+    try {
+      await updatePaymentProjectStageAdmin(req, stage);
+      setRequests((prev) =>
+        prev.map((r) => (r.id === req.id ? {...r, projectStage: stage} : r)),
+      );
+      const label = PROJECT_STAGE_OPTIONS.find((s) => s.value === stage)?.[lang] || stage;
+      setFeedback({
+        type: 'success',
+        text:
+          lang === 'ar'
+            ? `تم تحديث مرحلة المشروع إلى "${label}" وتظهر الآن للعميل.`
+            : `Project stage updated to "${label}" live for the client.`,
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'تعذر تحديث مرحلة المشروع.'
+            : 'Failed to update project stage.',
       });
     } finally {
       setBusyId(null);
@@ -756,6 +794,33 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                     </div>
                   )}
                 </div>
+
+                {(req.status === 'verified' || req.status === 'completed') && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#22D3EE]/25 bg-[#0E1832] px-3.5 py-2.5">
+                    <span className="text-xs font-medium text-[#CBD5E1]">
+                      {lang === 'ar'
+                        ? 'مرحلة تنفيذ المشروع (تظهر مباشرة للعميل):'
+                        : 'Live project stage (visible to client):'}
+                    </span>
+                    <select
+                      disabled={isBusy}
+                      value={
+                        req.projectStage ||
+                        (req.status === 'completed' ? 'delivered' : 'received')
+                      }
+                      onChange={(e) =>
+                        void handleStageChange(req, e.target.value as ProjectStage)
+                      }
+                      className="h-8 rounded-lg border border-[#22D3EE]/40 bg-[#0B1020] px-2.5 text-xs font-semibold text-[#22D3EE] focus:border-[#22D3EE] focus:outline-none disabled:opacity-50"
+                    >
+                      {PROJECT_STAGE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value} className="bg-[#0B1020] text-[#F1F5F9]">
+                          {opt[lang]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {req.receiptImage ? (
                   <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#6366F1]/20 bg-[#0B1020] p-3">

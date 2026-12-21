@@ -22,12 +22,27 @@ function createInitialMessage(lang: 'ar' | 'en'): WorkChatMessage {
   };
 }
 
-export const WorkAIChatWidget: React.FC = () => {
+interface WorkAIChatWidgetProps {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
+}
+
+export const WorkAIChatWidget: React.FC<WorkAIChatWidgetProps> = ({
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
+}) => {
   const {lang, isRTL} = useLanguage();
   const {settings, paymentSettings} = useSiteData();
   const {pathname} = useLocation();
 
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = (next: boolean) => {
+    if (onOpenChange) onOpenChange(next);
+    else setInternalOpen(next);
+  };
   const [messages, setMessages] = useState<WorkChatMessage[]>(() => [
     createInitialMessage(lang),
   ]);
@@ -52,11 +67,14 @@ export const WorkAIChatWidget: React.FC = () => {
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        if (onOpenChange) onOpenChange(false);
+        else setInternalOpen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open]);
+  }, [open, onOpenChange]);
 
   if (pathname.startsWith('/admin')) {
     return null;
@@ -117,33 +135,35 @@ export const WorkAIChatWidget: React.FC = () => {
 
   return (
     <>
-      {/* Floating Chat Trigger (opposite WhatsApp button) */}
-      <AnimatePresence>
-        {!open && (
-          <motion.button
-            type="button"
-            initial={{opacity: 0, scale: 0.8, y: 16}}
-            animate={{opacity: 1, scale: 1, y: 0}}
-            exit={{opacity: 0, scale: 0.8, y: 12}}
-            whileHover={{scale: 1.05}}
-            whileTap={{scale: 0.95}}
-            onClick={() => setOpen(true)}
-            aria-label={lang === 'ar' ? 'فتح المساعد الذكي' : 'Open smart assistant'}
-            className="fixed bottom-5 start-5 z-40 inline-flex h-12 items-center gap-2 rounded-full border border-[#22D3EE]/45 bg-gradient-to-r from-[#4F46E5] via-[#6366F1] to-[#0891B2] px-4 text-[#F1F5F9] shadow-[0_8px_30px_rgba(99,102,241,0.45)] transition-shadow hover:shadow-[0_10px_34px_rgba(34,211,238,0.4)] cursor-pointer sm:h-13 sm:px-5"
-          >
-            <span className="relative flex h-6 w-6 items-center justify-center">
-              <MessageSquareText className="h-5 w-5" aria-hidden="true" />
-              <span className="absolute -top-0.5 -end-0.5 flex h-2.5 w-2.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#22D3EE] opacity-75" />
-                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#22D3EE]" />
+      {/* Floating Chat Trigger (standalone fallback only) */}
+      {!hideTrigger && (
+        <AnimatePresence>
+          {!open && (
+            <motion.button
+              type="button"
+              initial={{opacity: 0, scale: 0.8, y: 16}}
+              animate={{opacity: 1, scale: 1, y: 0}}
+              exit={{opacity: 0, scale: 0.8, y: 12}}
+              whileHover={{scale: 1.05}}
+              whileTap={{scale: 0.95}}
+              onClick={() => setOpen(true)}
+              aria-label={lang === 'ar' ? 'فتح المساعد الذكي' : 'Open smart assistant'}
+              className="fixed bottom-5 start-5 z-40 inline-flex h-12 items-center gap-2 rounded-full border border-[#22D3EE]/45 bg-gradient-to-r from-[#4F46E5] via-[#6366F1] to-[#0891B2] px-4 text-[#F1F5F9] shadow-[0_8px_30px_rgba(99,102,241,0.45)] transition-shadow hover:shadow-[0_10px_34px_rgba(34,211,238,0.4)] cursor-pointer sm:h-13 sm:px-5"
+            >
+              <span className="relative flex h-6 w-6 items-center justify-center">
+                <MessageSquareText className="h-5 w-5" aria-hidden="true" />
+                <span className="absolute -top-0.5 -end-0.5 flex h-2.5 w-2.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#22D3EE] opacity-75" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#22D3EE]" />
+                </span>
               </span>
-            </span>
-            <span className="hidden text-sm font-semibold whitespace-nowrap sm:inline">
-              {lang === 'ar' ? 'المساعد الذكي' : 'AI Assistant'}
-            </span>
-          </motion.button>
-        )}
-      </AnimatePresence>
+              <span className="hidden text-sm font-semibold whitespace-nowrap sm:inline">
+                {lang === 'ar' ? 'المساعد الذكي' : 'AI Assistant'}
+              </span>
+            </motion.button>
+          )}
+        </AnimatePresence>
+      )}
 
       {/* Interactive Chat Drawer */}
       <AnimatePresence>
@@ -156,7 +176,7 @@ export const WorkAIChatWidget: React.FC = () => {
             animate={{opacity: 1, y: 0, scale: 1}}
             exit={{opacity: 0, y: 20, scale: 0.95}}
             transition={{type: 'spring', stiffness: 380, damping: 28}}
-            className={`fixed bottom-4 start-4 z-50 flex h-[min(560px,calc(100svh-5.5rem))] w-[min(390px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#6366F1]/40 bg-[#0E152B] shadow-[0_20px_60px_rgba(0,0,0,0.7),0_0_24px_rgba(99,102,241,0.22)] ${
+            className={`fixed bottom-20 end-4 z-50 flex h-[min(560px,calc(100svh-6.5rem))] w-[min(390px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#6366F1]/40 bg-[#0E152B] shadow-[0_20px_60px_rgba(0,0,0,0.7),0_0_24px_rgba(99,102,241,0.22)] ${
               isRTL ? 'text-right' : 'text-left'
             }`}
           >

@@ -28,17 +28,28 @@ import {
   subscribePaymentStatus,
   type PaymentMethod,
   type PaymentStatusDoc,
+  type ProjectStage,
 } from '../../lib/paymentService';
 import {computeDiscountPercent, formatPackagePrice} from '../../lib/priceFormatter';
 import {WhatsAppIcon} from '../SocialIcons';
 import {PaymentModal} from '../PaymentModal';
 import {PaymentGuideModal} from '../PaymentGuideModal';
+import {CustomProjectModal} from '../CustomProjectModal';
+import {PackageComparisonTable} from './PackageComparisonTable';
+import {trackAnalyticsEvent} from '../../lib/analyticsService';
 import {Reveal} from '../Reveal';
 
 const METHOD_LABELS: Record<PaymentMethod, {ar: string; en: string}> = {
   vodafone_cash: {ar: 'فودافون كاش', en: 'Vodafone Cash'},
   instapay: {ar: 'إنستاباي', en: 'InstaPay'},
 };
+
+const PROJECT_STAGES: Array<{key: ProjectStage; ar: string; en: string}> = [
+  {key: 'received', ar: 'تم الاستلام', en: 'Received'},
+  {key: 'design', ar: 'جاري التصميم', en: 'Design'},
+  {key: 'development', ar: 'جاري البرمجة', en: 'Development'},
+  {key: 'delivered', ar: 'تم التسليم', en: 'Delivered'},
+];
 
 interface BookingConfirmation {
   requestId: string;
@@ -53,6 +64,7 @@ export const PackagesSection: React.FC = () => {
   const [searchParams] = useSearchParams();
   const [selectedPkg, setSelectedPkg] = useState<PackageItem | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [customModalOpen, setCustomModalOpen] = useState(false);
   const [bookingConfirmation, setBookingConfirmation] = useState<BookingConfirmation | null>(null);
   const [copiedConfirmId, setCopiedConfirmId] = useState(false);
 
@@ -339,10 +351,18 @@ export const PackagesSection: React.FC = () => {
               const isVerified = order.status === 'verified';
               const isRejected = order.status === 'rejected';
               const isCompleted = order.status === 'completed';
+              const currentStage: ProjectStage =
+                order.projectStage || (isCompleted ? 'delivered' : 'received');
+              const activeStageIdx = Math.max(
+                0,
+                PROJECT_STAGES.findIndex((s) => s.key === currentStage),
+              );
+              const showProgressBar = isVerified || isCompleted;
+
               return (
                 <div
                   key={order.id}
-                  className={`flex flex-col gap-3 rounded-xl border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 ${
+                  className={`rounded-xl border px-4 py-4 sm:px-5 ${
                     isVerified
                       ? 'border-emerald-500/50 bg-emerald-500/10'
                       : isCompleted
@@ -352,58 +372,107 @@ export const PackagesSection: React.FC = () => {
                           : 'border-amber-500/35 bg-amber-500/10'
                   }`}
                 >
-                  <div className="flex items-start gap-3">
-                    {isVerified ? (
-                      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
-                    ) : isCompleted ? (
-                      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#818CF8]" />
-                    ) : isRejected ? (
-                      <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
-                    ) : (
-                      <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
-                    )}
-                    <div>
-                      <p className="text-sm font-bold text-[#F1F5F9]">
-                        {isVerified
-                          ? lang === 'ar'
-                            ? `تم تأكيد الدفع وتفعيل باقة "${order.packageName.ar}"`
-                            : `Payment verified — "${order.packageName.en}" is active`
-                          : isCompleted
-                            ? lang === 'ar'
-                              ? `تم تنفيذ مشروعك وإلغاء تفعيل باقة "${order.packageName.ar}"`
-                              : `Project completed — "${order.packageName.en}" plan deactivated`
-                            : isRejected
-                              ? lang === 'ar'
-                                ? `لم يتم تأكيد تحويل باقة "${order.packageName.ar}"`
-                                : `Transfer not verified for "${order.packageName.en}"`
-                              : lang === 'ar'
-                                ? `طلب باقة "${order.packageName.ar}" قيد المراجعة`
-                                : `Your order for "${order.packageName.en}" is pending review`}
-                      </p>
-                      <p className="mt-0.5 text-xs text-[#CBD5E1]">
-                        {METHOD_LABELS[order.method][lang]}
-                        {order.amount ? ` · ${order.amount}` : ''}
-                        {' · '}
-                        <span dir="ltr" className="font-mono text-[#22D3EE]">
-                          {order.id}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-                  {isVerified && (
-                    <a
-                      href={buildDynamicWhatsAppUrl(
-                        lang === 'ar'
-                          ? `مرحباً، باقتي "${order.packageName.ar}" تم تفعيلها (رقم الطلب: ${order.id}). جاهز للبدء في تنفيذ المشروع!`
-                          : `Hello, my "${order.packageName.en}" package is active (Order ID: ${order.id}). Ready to kick off the project!`,
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-3">
+                      {isVerified ? (
+                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+                      ) : isCompleted ? (
+                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#818CF8]" />
+                      ) : isRejected ? (
+                        <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+                      ) : (
+                        <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
                       )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-4 text-xs font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors whitespace-nowrap sm:h-9 sm:rounded-lg"
-                    >
-                      <WhatsAppIcon className="h-3.5 w-3.5" />
-                      <span>{lang === 'ar' ? 'ابدأ المشروع عبر واتساب' : 'Start via WhatsApp'}</span>
-                    </a>
+                      <div>
+                        <p className="text-sm font-bold text-[#F1F5F9]">
+                          {isVerified
+                            ? lang === 'ar'
+                              ? `تم تأكيد الدفع وتفعيل باقة "${order.packageName.ar}"`
+                              : `Payment verified — "${order.packageName.en}" is active`
+                            : isCompleted
+                              ? lang === 'ar'
+                                ? `تم تنفيذ مشروعك وإلغاء تفعيل باقة "${order.packageName.ar}"`
+                                : `Project completed — "${order.packageName.en}" plan deactivated`
+                              : isRejected
+                                ? lang === 'ar'
+                                  ? `لم يتم تأكيد تحويل باقة "${order.packageName.ar}"`
+                                  : `Transfer not verified for "${order.packageName.en}"`
+                                : lang === 'ar'
+                                  ? `طلب باقة "${order.packageName.ar}" قيد المراجعة`
+                                  : `Your order for "${order.packageName.en}" is pending review`}
+                        </p>
+                        <p className="mt-0.5 text-xs text-[#CBD5E1]">
+                          {METHOD_LABELS[order.method][lang]}
+                          {order.amount ? ` · ${order.amount}` : ''}
+                          {' · '}
+                          <span dir="ltr" className="font-mono text-[#22D3EE]">
+                            {order.id}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+                    {isVerified && (
+                      <a
+                        href={buildDynamicWhatsAppUrl(
+                          lang === 'ar'
+                            ? `مرحباً، باقتي "${order.packageName.ar}" تم تفعيلها (رقم الطلب: ${order.id}). جاهز للبدء في تنفيذ المشروع!`
+                            : `Hello, my "${order.packageName.en}" package is active (Order ID: ${order.id}). Ready to kick off the project!`,
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-4 text-xs font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors whitespace-nowrap sm:h-9 sm:rounded-lg"
+                      >
+                        <WhatsAppIcon className="h-3.5 w-3.5" />
+                        <span>{lang === 'ar' ? 'ابدأ المشروع عبر واتساب' : 'Start via WhatsApp'}</span>
+                      </a>
+                    )}
+                  </div>
+
+                  {/* Live 4-step Project Execution Stepper */}
+                  {showProgressBar && (
+                    <div className="mt-4 border-t border-white/10 pt-4">
+                      <div className="mb-2.5 flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-[#E2E8F0]">
+                          {lang === 'ar' ? 'مراحل تنفيذ مشروعك:' : 'Live Project Progress:'}
+                        </span>
+                        <span className="font-semibold text-[#22D3EE]">
+                          {PROJECT_STAGES[activeStageIdx]?.[lang]}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-2">
+                        {PROJECT_STAGES.map((stage, idx) => {
+                          const done = idx <= activeStageIdx;
+                          const isCurrent = idx === activeStageIdx;
+                          return (
+                            <div key={stage.key} className="space-y-1.5">
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#0B1020]/70">
+                                <motion.div
+                                  initial={{width: 0}}
+                                  animate={{width: done ? '100%' : '0%'}}
+                                  transition={{duration: 0.45, delay: idx * 0.08}}
+                                  className={`h-full rounded-full ${
+                                    isCurrent
+                                      ? 'bg-gradient-to-r from-[#6366F1] to-[#22D3EE]'
+                                      : 'bg-emerald-400'
+                                  }`}
+                                />
+                              </div>
+                              <p
+                                className={`text-center text-[10px] sm:text-[11px] font-medium ${
+                                  isCurrent
+                                    ? 'text-[#22D3EE]'
+                                    : done
+                                      ? 'text-emerald-300'
+                                      : 'text-[#64748B]'
+                                }`}
+                              >
+                                {stage[lang]}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
                 </div>
               );
@@ -549,6 +618,7 @@ export const PackagesSection: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => {
+                          trackAnalyticsEvent('package_click', pkg.id, pkg.name.ar || pkg.name.en);
                           if (
                             requireAuth(
                               `سجّل الدخول بحساب Gmail أولاً لحجز باقة "${pkg.name.ar}".`,
@@ -561,7 +631,7 @@ export const PackagesSection: React.FC = () => {
                         className={`group relative inline-flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-xl px-5 text-sm font-bold tracking-tight transition-all duration-300 active:scale-[0.98] whitespace-nowrap cursor-pointer ${
                           pkg.recommended
                             ? 'bg-gradient-to-l from-[#22D3EE] via-[#6366F1] to-[#4F46E5] text-white shadow-[0_12px_30px_-10px_rgba(99,102,241,0.75)] hover:shadow-[0_16px_38px_-10px_rgba(34,211,238,0.65)] hover:brightness-110'
-                            : 'border border-[#6366F1]/55 bg-gradient-to-br from-[#1B2547] to-[#141D3B] text-[#F1F5F9] shadow-[0_10px_24px_-14px_rgba(99,102,241,0.5)] hover:border-[#22D3EE] hover:from-[#21305C] hover:to-[#18254D] hover:text-white hover:shadow-[0_14px_30px_-12px_rgba(34,211,238,0.45)]'
+                            : 'border border-[#6366F1]/55 bg-gradient-to-br from-[#1B2547] to-[#141D3B] text-[#F1F5F9] shadow-[0_10px_24px_-14px_rgba(99,102,241,0.35)] hover:border-[#22D3EE] hover:text-[#22D3EE] hover:shadow-[0_14px_30px_-12px_rgba(34,211,238,0.32)]'
                         }`}
                       >
                         {/* Subtle diagonal light sweep on hover */}
@@ -595,7 +665,34 @@ export const PackagesSection: React.FC = () => {
           })}
         </div>
 
-        <div className="mt-6 space-y-1.5 text-center text-xs text-[#94A3B8]">
+        <PackageComparisonTable
+          packages={settings.packages}
+          onSelectPackage={(pkg) => {
+            trackAnalyticsEvent('package_click', pkg.id, pkg.name.ar || pkg.name.en);
+            if (
+              requireAuth(
+                `سجّل الدخول بحساب Gmail أولاً لحجز باقة "${pkg.name.ar}".`,
+                `Sign in with Gmail first to book the "${pkg.name.en}" package.`,
+              )
+            ) {
+              setSelectedPkg(pkg);
+            }
+          }}
+        />
+
+        <div className="mt-8 flex flex-col items-center gap-3 text-center text-xs text-[#94A3B8]">
+          <button
+            type="button"
+            onClick={() => setCustomModalOpen(true)}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#22D3EE]/35 bg-[#121A33] px-5 text-xs font-semibold text-[#22D3EE] transition-colors hover:border-[#22D3EE] hover:bg-[#1B2547] cursor-pointer"
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              {lang === 'ar'
+                ? 'تحتاج مشروع مخصص بمواصفات خاصة؟ اطلبه الآن'
+                : 'Need a custom project with tailored specs? Request it now'}
+            </span>
+          </button>
           {enabledMethodNames.length > 0 && (
             <p>
               {lang === 'ar'
@@ -635,6 +732,9 @@ export const PackagesSection: React.FC = () => {
       )}
 
       {user && guideOpen && <PaymentGuideModal onClose={() => setGuideOpen(false)} />}
+      {customModalOpen && (
+        <CustomProjectModal onClose={() => setCustomModalOpen(false)} />
+      )}
     </section>
   );
 };

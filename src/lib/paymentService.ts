@@ -10,13 +10,18 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import {SITE_CONFIG, type LocalizedText} from '../data/portfolioData';
 import {OperationType, db, handleFirestoreError} from './firebase';
+import {cachedFetch, invalidateCache} from './readCache';
+
+const PAYMENT_SETTINGS_CACHE_KEY = 'settings_payment';
 
 export type PaymentMethod = 'vodafone_cash' | 'instapay';
 export type PaymentRequestStatus = 'pending' | 'verified' | 'rejected' | 'completed';
+export type ProjectStage = 'received' | 'design' | 'development' | 'delivered';
 
 export interface PaymentSettingsDoc {
   vodafoneEnabled: boolean;
@@ -41,12 +46,15 @@ export interface PaymentRequestInput {
   receiptImage: string;
   clientUid?: string;
   clientEmail?: string;
+  promoCode?: string;
+  discountAmount?: string;
 }
 
 export interface PaymentRequestDoc extends Omit<PaymentRequestInput, 'receiptImage'> {
   id: string;
   receiptImage?: string;
   status: PaymentRequestStatus;
+  projectStage?: ProjectStage;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -58,6 +66,7 @@ export interface PaymentStatusDoc {
   amount: string;
   method: PaymentMethod;
   status: PaymentRequestStatus;
+  projectStage?: ProjectStage;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -109,25 +118,33 @@ function sanitizePhoneDigits(raw: string, maxLen: number): string {
   return raw.replace(/[^0-9+]/g, '').slice(0, maxLen);
 }
 
-export async function fetchPaymentSettings(): Promise<PaymentSettingsDoc | null> {
+export async function fetchPaymentSettings(options?: {
+  force?: boolean;
+}): Promise<PaymentSettingsDoc | null> {
   const path = 'settings/payment';
-  try {
-    const snap = await getDoc(doc(db, 'settings', 'payment'));
-    if (!snap.exists()) return null;
-    const data = snap.data() as Record<string, unknown>;
-    return {
-      vodafoneEnabled: Boolean(data.vodafoneEnabled),
-      vodafoneNumber: String(data.vodafoneNumber || ''),
-      vodafoneHolder: String(data.vodafoneHolder || ''),
-      instapayEnabled: Boolean(data.instapayEnabled),
-      instapayHandle: String(data.instapayHandle || ''),
-      instapayLink: String(data.instapayLink || ''),
-      instapayHolder: String(data.instapayHolder || ''),
-      updatedAt: (data.updatedAt as Timestamp) ?? null,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
+  return cachedFetch(
+    PAYMENT_SETTINGS_CACHE_KEY,
+    async () => {
+      try {
+        const snap = await getDoc(doc(db, 'settings', 'payment'));
+        if (!snap.exists()) return null;
+        const data = snap.data() as Record<string, unknown>;
+        return {
+          vodafoneEnabled: Boolean(data.vodafoneEnabled),
+          vodafoneNumber: String(data.vodafoneNumber || ''),
+          vodafoneHolder: String(data.vodafoneHolder || ''),
+          instapayEnabled: Boolean(data.instapayEnabled),
+          instapayHandle: String(data.instapayHandle || ''),
+          instapayLink: String(data.instapayLink || ''),
+          instapayHolder: String(data.instapayHolder || ''),
+          updatedAt: (data.updatedAt as Timestamp) ?? null,
+        };
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, path);
+      }
+    },
+    {force: options?.force},
+  );
 }
 
 export async function savePaymentSettingsAdmin(
@@ -145,6 +162,7 @@ export async function savePaymentSettingsAdmin(
       instapayHolder: settings.instapayHolder.trim().slice(0, 100),
       updatedAt: serverTimestamp(),
     });
+    invalidateCache(PAYMENT_SETTINGS_CACHE_KEY);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -197,6 +215,12 @@ export async function submitPaymentRequest(input: PaymentRequestInput): Promise<
     if (input.clientEmail && input.clientEmail.trim()) {
       payload.clientEmail = input.clientEmail.trim().slice(0, 180);
     }
+    if (input.promoCode && input.promoCode.trim()) {
+      payload.promoCode = input.promoCode.trim().toUpperCase().slice(0, 40);
+    }
+    if (input.discountAmount && input.discountAmount.trim()) {
+      payload.discountAmount = input.discountAmount.trim().slice(0, 80);
+    }
 
     batch.set(doc(db, 'paymentRequests', requestId), payload);
 
@@ -226,6 +250,7 @@ function mapStatusDoc(id: string, data: Record<string, unknown>): PaymentStatusD
     amount: String(data.amount || ''),
     method: (data.method as PaymentMethod) || 'vodafone_cash',
     status: (data.status as PaymentRequestStatus) || 'pending',
+    projectStage: (data.projectStage as ProjectStage) || undefined,
     createdAt: (data.createdAt as Timestamp) ?? null,
     updatedAt: (data.updatedAt as Timestamp) ?? null,
   };
@@ -289,10 +314,56 @@ export async function fetchPaymentRequestsAdmin(): Promise<PaymentRequestDoc[]> 
         receiptImage: data.receiptImage ? String(data.receiptImage) : undefined,
         clientUid: data.clientUid ? String(data.clientUid) : undefined,
         clientEmail: data.clientEmail ? String(data.clientEmail) : undefined,
+        promoCode: data.promoCode ? String(data.promoCode) : undefined,
+        discountAmount: data.discountAmount ? String(data.discountAmount) : undefined,
         status: (data.status as PaymentRequestStatus) || 'pending',
+        projectStage: (data.projectStage as ProjectStage) || undefined,
         createdAt: (data.createdAt as Timestamp) ?? null,
         updatedAt: (data.updatedAt as Timestamp) ?? null,
       };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchClientPaymentRequests(uid: string): Promise<PaymentRequestDoc[]> {
+  const path = 'paymentRequests';
+  if (!uid.trim()) return [];
+  try {
+    const q = query(
+      collection(db, path),
+      where('clientUid', '==', uid),
+      limit(50),
+    );
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      return {
+        id: d.id,
+        packageId: String(data.packageId || ''),
+        packageName: (data.packageName as LocalizedText) || {ar: '', en: ''},
+        amount: String(data.amount || ''),
+        method: (data.method as PaymentMethod) || 'vodafone_cash',
+        clientName: String(data.clientName || ''),
+        clientPhone: String(data.clientPhone || ''),
+        senderOrRef: String(data.senderOrRef || ''),
+        notes: String(data.notes || ''),
+        receiptImage: data.receiptImage ? String(data.receiptImage) : undefined,
+        clientUid: data.clientUid ? String(data.clientUid) : undefined,
+        clientEmail: data.clientEmail ? String(data.clientEmail) : undefined,
+        promoCode: data.promoCode ? String(data.promoCode) : undefined,
+        discountAmount: data.discountAmount ? String(data.discountAmount) : undefined,
+        status: (data.status as PaymentRequestStatus) || 'pending',
+        projectStage: (data.projectStage as ProjectStage) || undefined,
+        createdAt: (data.createdAt as Timestamp) ?? null,
+        updatedAt: (data.updatedAt as Timestamp) ?? null,
+      };
+    });
+    return items.sort((a, b) => {
+      const ta = a.createdAt?.toMillis?.() ?? 0;
+      const tb = b.createdAt?.toMillis?.() ?? 0;
+      return tb - ta;
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
@@ -332,6 +403,50 @@ export async function updatePaymentRequestStatusAdmin(
         amount: request.amount || '',
         method: request.method,
         status,
+        createdAt: request.createdAt ?? now,
+        updatedAt: now,
+      });
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updatePaymentProjectStageAdmin(
+  request: PaymentRequestDoc,
+  projectStage: ProjectStage,
+): Promise<void> {
+  const path = `paymentRequests/${request.id}`;
+  try {
+    const statusRef = doc(db, 'paymentStatuses', request.id);
+    const statusSnap = await getDoc(statusRef);
+
+    const batch = writeBatch(db);
+    const now = serverTimestamp();
+
+    batch.update(doc(db, 'paymentRequests', request.id), {
+      projectStage,
+      updatedAt: now,
+    });
+
+    if (statusSnap.exists()) {
+      batch.update(statusRef, {
+        projectStage,
+        updatedAt: now,
+      });
+    } else {
+      batch.set(statusRef, {
+        packageId: request.packageId || 'custom',
+        packageName: {
+          ar: request.packageName.ar || 'Package',
+          en: request.packageName.en || 'Package',
+        },
+        amount: request.amount || '',
+        method: request.method,
+        status: request.status,
+        projectStage,
         createdAt: request.createdAt ?? now,
         updatedAt: now,
       });

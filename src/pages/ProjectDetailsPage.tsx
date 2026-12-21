@@ -1,12 +1,21 @@
 import React, {useEffect, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
-import {ArrowLeft, ArrowRight, Check, ExternalLink, X} from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ExternalLink,
+  Monitor,
+  Smartphone,
+  X,
+} from 'lucide-react';
 import {
   SITE_CONFIG,
   UI_TEXT,
   type ProjectGalleryItem,
 } from '../data/portfolioData';
 import {fetchPublishedProjectBySlug, type FirestoreProject} from '../lib/portfolioService';
+import {trackAnalyticsEvent} from '../lib/analyticsService';
 import {useLanguage} from '../context/LanguageContext';
 import {useSiteData} from '../context/SiteDataContext';
 import {useSEO} from '../hooks/useSEO';
@@ -21,6 +30,7 @@ export const ProjectDetailsPage: React.FC = () => {
   const {buildDynamicWhatsAppUrl} = useSiteData();
   const [project, setProject] = useState<FirestoreProject | null>(null);
   const [loading, setLoading] = useState(true);
+  const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
   const [lightboxItem, setLightboxItem] = useState<ProjectGalleryItem | null>(null);
   const BackArrow = isRTL ? ArrowRight : ArrowLeft;
 
@@ -34,7 +44,12 @@ export const ProjectDetailsPage: React.FC = () => {
     setLoading(true);
     fetchPublishedProjectBySlug(slug)
       .then((found) => {
-        if (active) setProject(found);
+        if (active) {
+          setProject(found);
+          if (found) {
+            trackAnalyticsEvent('project_view', found.slug, found.name.ar || found.name.en, true);
+          }
+        }
       })
       .catch(() => {
         if (active) setProject(null);
@@ -48,6 +63,26 @@ export const ProjectDetailsPage: React.FC = () => {
     };
   }, [slug]);
 
+  const projectJsonLd = project
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'CreativeWork',
+        name: project.name[lang],
+        description: project.shortDescription[lang],
+        url: project.liveUrl || `${SITE_CONFIG.siteUrl}/projects/${project.slug}`,
+        image: project.coverImage || `${SITE_CONFIG.siteUrl}${SITE_CONFIG.seo.ogImage}`,
+        datePublished: String(project.year),
+        inLanguage: lang === 'ar' ? 'ar-EG' : 'en-US',
+        keywords: project.technologies.join(', '),
+        creator: {
+          '@type': 'Person',
+          name: 'Mohamed Rami',
+          alternateName: 'محمد رامي',
+          url: SITE_CONFIG.siteUrl,
+        },
+      }
+    : undefined;
+
   useSEO({
     title: project
       ? `${project.name[lang]} | ${SITE_CONFIG.name[lang]}`
@@ -58,6 +93,8 @@ export const ProjectDetailsPage: React.FC = () => {
     lang,
     path: project ? `/projects/${project.slug}` : '/projects',
     ogImage: project?.coverImage,
+    ogType: 'article',
+    jsonLd: projectJsonLd,
   });
 
   useEffect(() => {
@@ -165,18 +202,92 @@ export const ProjectDetailsPage: React.FC = () => {
           </div>
         </header>
 
-        {/* Hero image */}
+        {/* Hero Preview — Interactive Device Mockup Toggle */}
         <Reveal className="mt-10">
-          <div className="overflow-hidden rounded-2xl border border-[#6366F1]/25 bg-[#121A33]">
-            <SmartImage
-              src={project.coverImage}
-              alt={project.coverAlt[lang] || project.name[lang]}
-              fallbackTitle={project.name[lang]}
-              priority
-              wrapperClassName="aspect-[16/9] w-full"
-              className="h-full w-full object-cover"
-            />
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs font-medium text-[#94A3B8]">
+              {lang === 'ar'
+                ? 'معاينة شكل المشروع على الأجهزة:'
+                : 'Interactive device preview:'}
+            </p>
+            <div className="inline-flex rounded-xl border border-[#6366F1]/25 bg-[#121A33] p-1">
+              <button
+                type="button"
+                onClick={() => setPreviewMode('desktop')}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  previewMode === 'desktop'
+                    ? 'brand-gradient-bg text-[#F1F5F9]'
+                    : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                }`}
+              >
+                <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{lang === 'ar' ? 'كمبيوتر' : 'Desktop'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewMode('mobile')}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  previewMode === 'mobile'
+                    ? 'brand-gradient-bg text-[#F1F5F9]'
+                    : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{lang === 'ar' ? 'موبايل' : 'Mobile'}</span>
+              </button>
+            </div>
           </div>
+
+          {previewMode === 'desktop' ? (
+            <div className="overflow-hidden rounded-2xl border border-[#6366F1]/30 bg-[#121A33] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.65)]">
+              <div className="flex items-center gap-3 border-b border-[#6366F1]/20 bg-[#0E152B] px-4 py-2.5">
+                <div className="flex items-center gap-1.5" aria-hidden="true">
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
+                </div>
+                <div
+                  dir="ltr"
+                  className="mx-auto flex max-w-md flex-1 items-center justify-center truncate rounded-md border border-[#6366F1]/20 bg-[#0B1020] px-3 py-1 font-mono text-[11px] text-[#94A3B8]"
+                >
+                  {project.liveUrl || `https://mohamed-rami.pages.dev/projects/${project.slug}`}
+                </div>
+                <span className="hidden w-12 sm:block" aria-hidden="true" />
+              </div>
+              <SmartImage
+                src={project.coverImage}
+                alt={project.coverAlt[lang] || project.name[lang]}
+                fallbackTitle={project.name[lang]}
+                priority
+                wrapperClassName="aspect-[16/9] w-full"
+                className="h-full w-full object-cover"
+              />
+            </div>
+          ) : (
+            <div className="flex justify-center rounded-2xl border border-[#6366F1]/20 bg-gradient-to-b from-[#0E152B] to-[#121A33] px-4 py-8 sm:py-10">
+              <div className="relative w-full max-w-[300px] overflow-hidden rounded-[2.25rem] border-[6px] border-[#1E293B] bg-[#0B1020] shadow-[0_24px_60px_-15px_rgba(34,211,238,0.22)] ring-1 ring-[#6366F1]/40">
+                <div
+                  aria-hidden="true"
+                  className="mx-auto my-2 flex h-4 w-24 items-center justify-center rounded-full bg-[#1E293B]"
+                >
+                  <span className="h-1.5 w-8 rounded-full bg-[#0B1020]" />
+                </div>
+                <SmartImage
+                  src={project.coverImage}
+                  alt={project.coverAlt[lang] || project.name[lang]}
+                  fallbackTitle={project.name[lang]}
+                  priority
+                  wrapperClassName="aspect-[9/19] w-full"
+                  className="h-full w-full object-cover"
+                />
+                <div
+                  aria-hidden="true"
+                  className="mx-auto my-2 h-1 w-24 rounded-full bg-[#334155]"
+                />
+              </div>
+            </div>
+          )}
+
           {project.isCoverPlaceholder && (
             <p className="mt-2.5 text-xs text-[#94A3B8]">
               {UI_TEXT.projects.placeholderNotice[lang]}

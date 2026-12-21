@@ -29,6 +29,10 @@ import {
   type TechKey,
 } from '../data/portfolioData';
 import {OperationType, db, handleFirestoreError} from './firebase';
+import {cachedFetch, getCachedValue, invalidateCache} from './readCache';
+
+const PROJECTS_CACHE_KEY = 'projects_published';
+const SITE_SETTINGS_CACHE_KEY = 'settings_site';
 
 export interface FirestoreProject extends ProjectItem {
   order: number;
@@ -211,26 +215,40 @@ function mapDocToProject(id: string, data: Record<string, unknown>): FirestorePr
 // PUBLIC READS (only published projects & singleton site settings)
 // -----------------------------------------------------------------------------
 
-export async function fetchPublishedProjects(): Promise<FirestoreProject[]> {
+export async function fetchPublishedProjects(options?: {
+  force?: boolean;
+}): Promise<FirestoreProject[]> {
   const path = 'projects';
-  try {
-    const q = query(
-      collection(db, path),
-      where('published', '==', true),
-      limit(50),
-    );
-    const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => mapDocToProject(d.id, d.data() as Record<string, unknown>))
-      .sort((a, b) => a.order - b.order);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
+  return cachedFetch(
+    PROJECTS_CACHE_KEY,
+    async () => {
+      try {
+        const q = query(
+          collection(db, path),
+          where('published', '==', true),
+          limit(50),
+        );
+        const snap = await getDocs(q);
+        return snap.docs
+          .map((d) => mapDocToProject(d.id, d.data() as Record<string, unknown>))
+          .sort((a, b) => a.order - b.order);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    },
+    {force: options?.force},
+  );
 }
 
 export async function fetchPublishedProjectBySlug(
   slug: string,
 ): Promise<FirestoreProject | null> {
+  const cachedList = getCachedValue<FirestoreProject[]>(PROJECTS_CACHE_KEY);
+  if (cachedList) {
+    const match = cachedList.find((p) => p.slug === slug);
+    if (match) return match;
+  }
+
   const path = 'projects';
   try {
     const q = query(
@@ -248,26 +266,34 @@ export async function fetchPublishedProjectBySlug(
   }
 }
 
-export async function fetchSiteSettings(): Promise<SiteSettingsDoc | null> {
+export async function fetchSiteSettings(options?: {
+  force?: boolean;
+}): Promise<SiteSettingsDoc | null> {
   const path = 'settings/site';
-  try {
-    const snap = await getDoc(doc(db, 'settings', 'site'));
-    if (!snap.exists()) return null;
-    const data = snap.data() as Record<string, unknown>;
-    return {
-      contact: (data.contact as ContactSettings) || DEFAULT_SITE_SETTINGS.contact,
-      services: Array.isArray(data.services)
-        ? (data.services as ServiceItem[])
-        : DEFAULT_SITE_SETTINGS.services,
-      packages: Array.isArray(data.packages)
-        ? (data.packages as PackageItem[])
-        : DEFAULT_SITE_SETTINGS.packages,
-      faq: Array.isArray(data.faq) ? (data.faq as FaqItem[]) : DEFAULT_SITE_SETTINGS.faq,
-      updatedAt: (data.updatedAt as Timestamp) ?? null,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
+  return cachedFetch(
+    SITE_SETTINGS_CACHE_KEY,
+    async () => {
+      try {
+        const snap = await getDoc(doc(db, 'settings', 'site'));
+        if (!snap.exists()) return null;
+        const data = snap.data() as Record<string, unknown>;
+        return {
+          contact: (data.contact as ContactSettings) || DEFAULT_SITE_SETTINGS.contact,
+          services: Array.isArray(data.services)
+            ? (data.services as ServiceItem[])
+            : DEFAULT_SITE_SETTINGS.services,
+          packages: Array.isArray(data.packages)
+            ? (data.packages as PackageItem[])
+            : DEFAULT_SITE_SETTINGS.packages,
+          faq: Array.isArray(data.faq) ? (data.faq as FaqItem[]) : DEFAULT_SITE_SETTINGS.faq,
+          updatedAt: (data.updatedAt as Timestamp) ?? null,
+        };
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, path);
+      }
+    },
+    {force: options?.force},
+  );
 }
 
 // -----------------------------------------------------------------------------
@@ -299,6 +325,7 @@ export async function createProjectAdmin(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    invalidateCache(PROJECTS_CACHE_KEY);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -318,6 +345,7 @@ export async function updateProjectAdmin(
       createdAt: existingCreatedAt,
       updatedAt: serverTimestamp(),
     });
+    invalidateCache(PROJECTS_CACHE_KEY);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -327,6 +355,7 @@ export async function deleteProjectAdmin(projectId: string): Promise<void> {
   const path = `projects/${projectId}`;
   try {
     await deleteDoc(doc(db, 'projects', projectId));
+    invalidateCache(PROJECTS_CACHE_KEY);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -368,6 +397,7 @@ export async function reorderProjectsAdmin(
       });
     });
     await batch.commit();
+    invalidateCache(PROJECTS_CACHE_KEY);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -451,6 +481,7 @@ export async function saveSiteSettingsAdmin(
       faq: cleanFaq,
       updatedAt: serverTimestamp(),
     });
+    invalidateCache(SITE_SETTINGS_CACHE_KEY);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }

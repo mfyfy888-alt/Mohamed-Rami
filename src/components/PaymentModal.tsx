@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Smartphone,
+  Tag,
   Trash2,
   Upload,
   Wallet,
@@ -21,8 +22,17 @@ import {
   submitPaymentRequest,
   type PaymentMethod,
 } from '../lib/paymentService';
+import {
+  incrementPromoCodeUse,
+  validatePromoCode,
+  type PromoCodeDoc,
+} from '../lib/promoCodesService';
 import {compressReceiptScreenshot} from '../lib/receiptCompression';
-import {computeDiscountPercent, formatPackagePrice} from '../lib/priceFormatter';
+import {
+  applyPercentDiscount,
+  computeDiscountPercent,
+  formatPackagePrice,
+} from '../lib/priceFormatter';
 import {WhatsAppIcon} from './SocialIcons';
 
 interface PaymentModalProps {
@@ -73,6 +83,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
     clientPhone: string;
   } | null>(null);
 
+  // Promo code state
+  const [promoInput, setPromoInput] = useState('');
+  const [promoBusy, setPromoBusy] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<PromoCodeDoc | null>(null);
+
   const originalPrice = pkg.showPrice ? formatPackagePrice(pkg.price, lang) : '';
   const discountedPrice =
     pkg.showPrice && pkg.discountEnabled ? formatPackagePrice(pkg.discountPrice, lang) : '';
@@ -80,7 +96,52 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
   const discountPct = hasDiscount
     ? computeDiscountPercent(originalPrice, discountedPrice)
     : null;
-  const displayAmount = hasDiscount ? discountedPrice : originalPrice || discountedPrice;
+  const baseDisplayAmount = hasDiscount ? discountedPrice : originalPrice || discountedPrice;
+  const promoDiscountedAmount =
+    appliedPromo && baseDisplayAmount
+      ? formatPackagePrice(
+          applyPercentDiscount(
+            {ar: baseDisplayAmount, en: baseDisplayAmount},
+            appliedPromo.discountPercent,
+          ),
+          lang,
+        )
+      : '';
+  const displayAmount = promoDiscountedAmount || baseDisplayAmount;
+
+  const handleApplyPromo = async () => {
+    setPromoError(null);
+    if (!promoInput.trim()) return;
+    setPromoBusy(true);
+    try {
+      const result = await validatePromoCode(promoInput);
+      if (!result.valid || !result.promo) {
+        setAppliedPromo(null);
+        if (result.reason === 'expired') {
+          setPromoError(lang === 'ar' ? 'انتهت صلاحية هذا الكود.' : 'This promo code has expired.');
+        } else if (result.reason === 'limit_reached') {
+          setPromoError(
+            lang === 'ar'
+              ? 'تم استنفاد عدد مرات استخدام هذا الكود.'
+              : 'This promo code has reached its usage limit.',
+          );
+        } else if (result.reason === 'inactive') {
+          setPromoError(lang === 'ar' ? 'هذا الكود غير مفعّل حالياً.' : 'This code is currently inactive.');
+        } else {
+          setPromoError(lang === 'ar' ? 'كود الخصم غير صحيح.' : 'Invalid promo code.');
+        }
+        return;
+      }
+      setAppliedPromo(result.promo);
+      setPromoInput(result.promo.code);
+    } catch {
+      setPromoError(
+        lang === 'ar' ? 'تعذر التحقق من الكود الآن.' : 'Could not verify code right now.',
+      );
+    } finally {
+      setPromoBusy(false);
+    }
+  };
 
   const handleCopy = async (text: string, key: string) => {
     try {
@@ -203,7 +264,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
         receiptImage: receiptDataUrl,
         clientUid: user.uid,
         clientEmail: user.email || undefined,
+        promoCode: appliedPromo?.code,
+        discountAmount: appliedPromo ? `-${appliedPromo.discountPercent}% (${displayAmount})` : undefined,
       });
+      if (appliedPromo) {
+        void incrementPromoCodeUse(appliedPromo.code);
+      }
       setSubmittedRef({
         id,
         method: selectedMethod,
@@ -250,7 +316,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[92svh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[#6366F1]/35 bg-[#121A33] shadow-2xl shadow-black/60 sm:rounded-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[#6366F1]/35 bg-[#121A33] shadow-2xl shadow-black/60 sm:rounded-2xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-[#6366F1]/18 px-5 py-4 sm:px-6">
           <div>
@@ -297,7 +363,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+        <div className="flex-1 overflow-y-auto px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-5 space-y-5">
           {submittedRef ? (
             <div className="py-4 text-center space-y-4">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
@@ -736,6 +802,64 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
                       <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                       <span>{receiptError}</span>
                     </p>
+                  )}
+                </div>
+
+                {/* Promo Code Input */}
+                <div className="rounded-xl border border-[#6366F1]/22 bg-[#0B1020]/65 p-3.5 space-y-2">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-[#CBD5E1]">
+                    <Tag className="h-3.5 w-3.5 text-[#22D3EE]" aria-hidden="true" />
+                    <span>{lang === 'ar' ? 'هل لديك كود خصم؟' : 'Have a promo code?'}</span>
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      dir="ltr"
+                      maxLength={32}
+                      value={promoInput}
+                      disabled={Boolean(appliedPromo)}
+                      onChange={(e) => {
+                        setPromoInput(e.target.value.toUpperCase());
+                        setPromoError(null);
+                      }}
+                      placeholder="RAMI20"
+                      className="h-10 flex-1 rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3 font-mono text-xs uppercase text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#22D3EE] focus:outline-none disabled:opacity-60"
+                    />
+                    {appliedPromo ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedPromo(null);
+                          setPromoInput('');
+                        }}
+                        className="h-10 rounded-lg border border-red-500/35 bg-red-950/30 px-4 text-xs font-semibold text-red-300 cursor-pointer"
+                      >
+                        {lang === 'ar' ? 'إزالة' : 'Remove'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={promoBusy || !promoInput.trim()}
+                        onClick={() => void handleApplyPromo()}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#22D3EE]/45 bg-[#1B2547] px-4 text-xs font-semibold text-[#22D3EE] hover:bg-[#22D3EE] hover:text-[#0B1020] disabled:opacity-50 cursor-pointer"
+                      >
+                        {promoBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        <span>{lang === 'ar' ? 'تطبيق' : 'Apply'}</span>
+                      </button>
+                    )}
+                  </div>
+                  {appliedPromo && (
+                    <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-400">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        {lang === 'ar'
+                          ? `تم تطبيق كود ${appliedPromo.code} — خصم ${appliedPromo.discountPercent}%! الإجمالي الآن: ${displayAmount}`
+                          : `Code ${appliedPromo.code} applied — ${appliedPromo.discountPercent}% OFF! Total: ${displayAmount}`}
+                      </span>
+                    </p>
+                  )}
+                  {promoError && (
+                    <p className="text-xs text-red-300">{promoError}</p>
                   )}
                 </div>
 

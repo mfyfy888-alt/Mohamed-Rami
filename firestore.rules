@@ -317,7 +317,10 @@ service cloud.firestore {
           'receiptImage',
           'clientUid',
           'clientEmail',
+          'promoCode',
+          'discountAmount',
           'status',
+          'projectStage',
           'createdAt',
           'updatedAt'
         ])
@@ -332,6 +335,9 @@ service cloud.firestore {
         && (!('receiptImage' in data) || isValidReceiptImage(data.receiptImage))
         && (!('clientUid' in data) || (data.clientUid is string && data.clientUid.size() >= 1 && data.clientUid.size() <= 128))
         && (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 180))
+        && (!('promoCode' in data) || (data.promoCode is string && data.promoCode.size() <= 40))
+        && (!('discountAmount' in data) || (data.discountAmount is string && data.discountAmount.size() <= 80))
+        && (!('projectStage' in data) || (data.projectStage is string && data.projectStage in ['received', 'design', 'development', 'delivered']))
         && data.status is string && data.status in ['pending', 'verified', 'rejected', 'completed']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -384,6 +390,7 @@ service cloud.firestore {
           'amount',
           'method',
           'status',
+          'projectStage',
           'createdAt',
           'updatedAt'
         ])
@@ -391,6 +398,7 @@ service cloud.firestore {
         && isLocalizedPair(data.packageName, 1, 120)
         && isOptionalString(data.amount, 80)
         && data.method is string && data.method in ['vodafone_cash', 'instapay']
+        && (!('projectStage' in data) || (data.projectStage is string && data.projectStage in ['received', 'design', 'development', 'delivered']))
         && data.status is string && data.status in ['pending', 'verified', 'rejected', 'completed']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -421,6 +429,192 @@ service cloud.firestore {
         && data.message is string && data.message.size() >= 5 && data.message.size() <= 1200
         && data.status is string && data.status in ['new', 'in_progress', 'resolved']
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestimonialData(data) {
+      return data.keys().hasAll([
+          'clientName',
+          'business',
+          'quote',
+          'rating',
+          'order',
+          'published',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'clientName',
+          'business',
+          'quote',
+          'rating',
+          'order',
+          'published',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 100
+        && isOptionalString(data.business, 120)
+        && data.quote is string && data.quote.size() >= 5 && data.quote.size() <= 600
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.order is number && data.order >= 0 && data.order <= 1000
+        && data.published is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomRequestData(data) {
+      return data.keys().hasAll([
+          'name',
+          'phone',
+          'projectType',
+          'budgetEstimate',
+          'addons',
+          'details',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'phone',
+          'projectType',
+          'budgetEstimate',
+          'addons',
+          'details',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 30
+        && data.projectType is string && data.projectType.size() >= 2 && data.projectType.size() <= 100
+        && isOptionalString(data.budgetEstimate, 100)
+        && data.addons is list && data.addons.size() <= 12
+        && data.details is string && data.details.size() >= 5 && data.details.size() <= 1500
+        && data.status is string && data.status in ['new', 'contacted', 'in_progress', 'closed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookingData(data) {
+      return data.keys().hasAll([
+          'name',
+          'phone',
+          'date',
+          'timeSlot',
+          'topic',
+          'notes',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'phone',
+          'date',
+          'timeSlot',
+          'topic',
+          'notes',
+          'clientUid',
+          'clientEmail',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 30
+        && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.timeSlot is string && data.timeSlot.size() >= 3 && data.timeSlot.size() <= 20
+        && data.topic is string && data.topic in ['new_website', 'restaurant_menu', 'dashboard', 'ecommerce', 'redesign', 'consultation']
+        && isOptionalString(data.notes, 800)
+        && (!('clientUid' in data) || (data.clientUid is string && data.clientUid.size() >= 1 && data.clientUid.size() <= 128))
+        && (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 180))
+        && data.status is string && data.status in ['pending', 'confirmed', 'completed', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPromoCodeData(data) {
+      return data.keys().hasAll([
+          'code',
+          'discountPercent',
+          'active',
+          'expiresAt',
+          'maxUses',
+          'usedCount',
+          'label',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code',
+          'discountPercent',
+          'active',
+          'expiresAt',
+          'maxUses',
+          'usedCount',
+          'label',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.code is string && data.code.size() >= 3 && data.code.size() <= 32 && data.code.matches('^[A-Z0-9_\\-]+$')
+        && data.discountPercent is number && data.discountPercent >= 1 && data.discountPercent <= 90
+        && data.active is bool
+        && isOptionalString(data.expiresAt, 32)
+        && data.maxUses is number && data.maxUses >= 0 && data.maxUses <= 100000
+        && data.usedCount is number && data.usedCount >= 0 && data.usedCount <= 1000000
+        && isOptionalString(data.label, 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlogPostData(data) {
+      return data.keys().hasAll([
+          'slug',
+          'title',
+          'excerpt',
+          'content',
+          'category',
+          'coverImage',
+          'readTimeMin',
+          'published',
+          'order',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slug',
+          'title',
+          'excerpt',
+          'content',
+          'category',
+          'coverImage',
+          'readTimeMin',
+          'published',
+          'order',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 120 && data.slug.matches('^[a-z0-9\\-]+$')
+        && isLocalizedPair(data.title, 1, 160)
+        && isLocalizedPair(data.excerpt, 1, 400)
+        && isLocalizedPair(data.content, 1, 12000)
+        && data.category is string && data.category in ['tips', 'web_dev', 'seo', 'restaurants', 'business']
+        && isValidSafeUrl(data.coverImage, 1000)
+        && data.readTimeMin is number && data.readTimeMin >= 1 && data.readTimeMin <= 60
+        && data.published is bool
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnalyticsStatData(data) {
+      return data.keys().hasAll(['type', 'label', 'count', 'updatedAt'])
+        && data.keys().hasOnly(['type', 'label', 'count', 'updatedAt'])
+        && data.type is string && data.type in ['project_view', 'package_click', 'whatsapp_click', 'calculator_quote', 'booking_submit']
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.count is number && data.count >= 1 && data.count <= 10000000
         && data.updatedAt is timestamp;
     }
 
@@ -563,8 +757,8 @@ service cloud.firestore {
     // Only verified admin may read, list, update status, or delete.
     // -------------------------------------------------------------------------
     match /paymentRequests/{requestId} {
-      allow get: if isValidId(requestId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(requestId) && (isAdmin() || (isSignedIn() && existing().clientUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().clientUid == request.auth.uid);
 
       allow create: if isSignedIn()
         && isValidId(requestId)
@@ -584,7 +778,7 @@ service cloud.firestore {
         && isValidPaymentRequestData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'projectStage', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
     }
@@ -616,7 +810,7 @@ service cloud.firestore {
         && isValidPaymentStatusData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'projectStage', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
     }
@@ -681,6 +875,189 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(ticketId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /testimonials/{testimonialId}
+    // Public visitors may read published client reviews; only admin writes.
+    // -------------------------------------------------------------------------
+    match /testimonials/{testimonialId} {
+      allow get: if isValidId(testimonialId) && (existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(testimonialId)
+        && isAdmin()
+        && isValidTestimonialData(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(testimonialId)
+        && isAdmin()
+        && isValidTestimonialData(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'clientName',
+          'business',
+          'quote',
+          'rating',
+          'order',
+          'published',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(testimonialId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /customRequests/{requestId}
+    // Public visitors may submit validated new custom project requests.
+    // Only verified admin may read, list, update status, or delete (PII protection).
+    // -------------------------------------------------------------------------
+    match /customRequests/{requestId} {
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(requestId)
+        && isValidCustomRequestData(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(requestId)
+        && isAdmin()
+        && isValidCustomRequestData(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /bookings/{bookingId}
+    // Visitors may book consultation slots; signed-in clients see their own;
+    // verified admin sees and manages all bookings.
+    // -------------------------------------------------------------------------
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (isAdmin() || (isSignedIn() && existing().clientUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().clientUid == request.auth.uid);
+
+      allow create: if isValidId(bookingId)
+        && isValidBookingData(incoming())
+        && incoming().status == 'pending'
+        && (!('clientUid' in incoming()) || (isSignedIn() && incoming().clientUid == request.auth.uid))
+        && (!('clientEmail' in incoming()) || (isSignedIn() && incoming().clientEmail == request.auth.token.email))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(bookingId)
+        && isAdmin()
+        && isValidBookingData(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(bookingId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /promoCodes/{codeId}
+    // Public may GET a single entered code (non-PII) to validate it;
+    // only verified admin may list, create, edit, or delete codes.
+    // Signed-in users may atomically increment usedCount by exactly 1 on active codes.
+    // -------------------------------------------------------------------------
+    match /promoCodes/{codeId} {
+      allow get: if isValidId(codeId);
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(codeId)
+        && isAdmin()
+        && isValidPromoCodeData(incoming())
+        && incoming().code == codeId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(codeId)
+        && isValidPromoCodeData(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isSignedIn()
+            && existing().active == true
+            && incoming().usedCount == existing().usedCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(codeId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /blogPosts/{postId}
+    // Public visitors read published articles; only verified admin manages all.
+    // -------------------------------------------------------------------------
+    match /blogPosts/{postId} {
+      allow get: if isValidId(postId) && (existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(postId)
+        && isAdmin()
+        && isValidBlogPostData(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(postId)
+        && isAdmin()
+        && isValidBlogPostData(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug',
+          'title',
+          'excerpt',
+          'content',
+          'category',
+          'coverImage',
+          'readTimeMin',
+          'published',
+          'order',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(postId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /analyticsStats/{statId}
+    // Bounded anonymous event counters (increment by 1 only). Admin lists all.
+    // -------------------------------------------------------------------------
+    match /analyticsStats/{statId} {
+      allow get: if isValidId(statId);
+      allow list: if isAdmin();
+
+      allow create: if isValidId(statId)
+        && isValidAnalyticsStatData(incoming())
+        && incoming().count == 1
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(statId)
+        && isValidAnalyticsStatData(incoming())
+        && incoming().type == existing().type
+        && incoming().count == existing().count + 1
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'label', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(statId) && isAdmin();
     }
 
     // -------------------------------------------------------------------------

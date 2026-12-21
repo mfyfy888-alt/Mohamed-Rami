@@ -50,6 +50,12 @@ import {PaymentAdminTab} from '../components/admin/PaymentAdminTab';
 import {WhatsAppAdminTab} from '../components/admin/WhatsAppAdminTab';
 import {UsersAdminTab} from '../components/admin/UsersAdminTab';
 import {SupportAdminTab} from '../components/admin/SupportAdminTab';
+import {TestimonialsAdminTab} from '../components/admin/TestimonialsAdminTab';
+import {CustomRequestsAdminTab} from '../components/admin/CustomRequestsAdminTab';
+import {BookingsAdminTab} from '../components/admin/BookingsAdminTab';
+import {PromoCodesAdminTab} from '../components/admin/PromoCodesAdminTab';
+import {BlogAdminTab} from '../components/admin/BlogAdminTab';
+import {AnalyticsAdminTab} from '../components/admin/AnalyticsAdminTab';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 type AuthGateStatus = 'loading' | 'signed-out' | 'unverified' | 'denied' | 'authorized';
@@ -60,7 +66,7 @@ export const AdminPage: React.FC = () => {
 
   const [user, setUser] = useState<User | null>(null);
   const [gateStatus, setGateStatus] = useState<AuthGateStatus>('loading');
-  const [activeTab, setActiveTab] = useState<'projects' | 'payments' | 'whatsapp' | 'support' | 'users' | 'packages' | 'settings'>('projects');
+  const [activeTab, setActiveTab] = useState<'projects' | 'payments' | 'bookings' | 'promoCodes' | 'blog' | 'analytics' | 'whatsapp' | 'support' | 'customRequests' | 'testimonials' | 'users' | 'packages' | 'settings'>('projects');
 
   // Login form state
   const [email, setEmail] = useState('');
@@ -855,11 +861,11 @@ export const AdminPage: React.FC = () => {
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
         {/* Workspace tabs */}
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap gap-1 rounded-lg border border-[#6366F1]/18 bg-[#121A33] p-1">
+          <div className="flex w-full max-w-full flex-nowrap gap-1 overflow-x-auto rounded-lg border border-[#6366F1]/18 bg-[#121A33] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:w-auto sm:flex-wrap">
             <button
               type="button"
               onClick={() => setActiveTab('projects')}
-              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
                 activeTab === 'projects'
                   ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
                   : 'text-[#94A3B8] hover:text-[#818CF8]'
@@ -870,7 +876,7 @@ export const AdminPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('payments')}
-              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
                 activeTab === 'payments'
                   ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
                   : 'text-[#94A3B8] hover:text-[#818CF8]'
@@ -881,7 +887,7 @@ export const AdminPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('whatsapp')}
-              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
                 activeTab === 'whatsapp'
                   ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
                   : 'text-[#94A3B8] hover:text-[#818CF8]'
@@ -892,7 +898,7 @@ export const AdminPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('support')}
-              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
                 activeTab === 'support'
                   ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
                   : 'text-[#94A3B8] hover:text-[#22D3EE]'
@@ -902,8 +908,30 @@ export const AdminPage: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => setActiveTab('customRequests')}
+              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                activeTab === 'customRequests'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-[#94A3B8] hover:text-[#22D3EE]'
+              }`}
+            >
+              {lang === 'ar' ? 'طلبات مخصصة' : 'Custom Requests'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('testimonials')}
+              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                activeTab === 'testimonials'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-[#94A3B8] hover:text-amber-300'
+              }`}
+            >
+              {lang === 'ar' ? 'آراء العملاء' : 'Testimonials'}
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab('users')}
-              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
                 activeTab === 'users'
                   ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
                   : 'text-[#94A3B8] hover:text-[#818CF8]'
@@ -914,7 +942,7 @@ export const AdminPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('packages')}
-              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
                 activeTab === 'packages'
                   ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
                   : 'text-[#22D3EE] hover:text-[#F1F5F9]'
@@ -924,8 +952,52 @@ export const AdminPage: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => setActiveTab('bookings')}
+              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                activeTab === 'bookings'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-[#22D3EE] hover:text-[#F1F5F9]'
+              }`}
+            >
+              {lang === 'ar' ? 'حجوزات المواعيد' : 'Bookings'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('promoCodes')}
+              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                activeTab === 'promoCodes'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-emerald-300 hover:text-[#F1F5F9]'
+              }`}
+            >
+              {lang === 'ar' ? 'أكواد الخصم' : 'Promo Codes'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('blog')}
+              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                activeTab === 'blog'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-[#818CF8] hover:text-[#F1F5F9]'
+              }`}
+            >
+              {lang === 'ar' ? 'المقالات' : 'Blog'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('analytics')}
+              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                activeTab === 'analytics'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-[#22D3EE] hover:text-[#F1F5F9]'
+              }`}
+            >
+              {lang === 'ar' ? 'التحليلات' : 'Analytics'}
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab('settings')}
-              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
                 activeTab === 'settings'
                   ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
                   : 'text-[#94A3B8] hover:text-[#818CF8]'
@@ -1142,8 +1214,20 @@ export const AdminPage: React.FC = () => {
             <WhatsAppAdminTab />
           ) : activeTab === 'support' ? (
             <SupportAdminTab />
+          ) : activeTab === 'customRequests' ? (
+            <CustomRequestsAdminTab />
+          ) : activeTab === 'testimonials' ? (
+            <TestimonialsAdminTab />
           ) : activeTab === 'users' ? (
             <UsersAdminTab />
+          ) : activeTab === 'bookings' ? (
+            <BookingsAdminTab />
+          ) : activeTab === 'promoCodes' ? (
+            <PromoCodesAdminTab />
+          ) : activeTab === 'blog' ? (
+            <BlogAdminTab />
+          ) : activeTab === 'analytics' ? (
+            <AnalyticsAdminTab />
           ) : activeTab === 'packages' ? (
             <SiteSettingsTab
               key="tab-packages"

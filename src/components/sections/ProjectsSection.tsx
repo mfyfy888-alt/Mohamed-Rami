@@ -1,20 +1,24 @@
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
-import {ArrowLeft, ArrowRight, ExternalLink} from 'lucide-react';
+import {ArrowLeft, ArrowRight, Box, ExternalLink, LayoutGrid} from 'lucide-react';
 import {UI_TEXT, type ProjectCategory} from '../../data/portfolioData';
 import {fetchPublishedProjects, type FirestoreProject} from '../../lib/portfolioService';
+import {trackAnalyticsEvent} from '../../lib/analyticsService';
 import {useLanguage} from '../../context/LanguageContext';
 import {TechItemBadge} from '../TechIcon';
 import {Reveal} from '../Reveal';
 import {TiltCard} from '../motion/TiltCard';
+import {SpotlightCard} from '../motion/SpotlightCard';
 import {DevicePreviewFrame} from '../motion/DevicePreviewFrame';
 import {LottieOrbitBadge} from '../motion/LottieVisual';
+import {ProjectsCoverflow} from './ProjectsCoverflow';
 
 const CATEGORIES: ProjectCategory[] = ['all', 'restaurants', 'business', 'dashboards'];
 
 export const ProjectsSection: React.FC = () => {
   const {lang, isRTL} = useLanguage();
   const [activeCategory, setActiveCategory] = useState<ProjectCategory>('all');
+  const [viewMode, setViewMode] = useState<'grid' | '3d'>('grid');
   const [projects, setProjects] = useState<FirestoreProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -60,31 +64,63 @@ export const ProjectsSection: React.FC = () => {
               </p>
             </div>
 
-            {/* Interactive filter controls: single-line scrollable strip on mobile */}
-            <div
-              role="tablist"
-              aria-label={lang === 'ar' ? 'تصفية المشاريع' : 'Filter projects'}
-              className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-[#6366F1]/25 bg-[#121A33]/90 p-1 backdrop-blur-sm sm:flex-wrap sm:overflow-visible sm:rounded-lg"
-            >
-              {CATEGORIES.map((category) => {
-                const isActive = activeCategory === category;
-                return (
-                  <button
-                    key={category}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => setActiveCategory(category)}
-                    className={`h-9 rounded-md px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      isActive
-                        ? 'brand-gradient-bg text-[#F1F5F9] font-semibold shadow-sm shadow-[#6366F1]/30'
-                        : 'text-[#94A3B8] hover:text-[#22D3EE]'
-                    }`}
-                  >
-                    {UI_TEXT.projects.filters[category][lang]}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Interactive filter controls: single-line scrollable strip on mobile */}
+              <div
+                role="tablist"
+                aria-label={lang === 'ar' ? 'تصفية المشاريع' : 'Filter projects'}
+                className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-[#6366F1]/25 bg-[#121A33]/90 p-1 backdrop-blur-sm sm:flex-wrap sm:overflow-visible sm:rounded-lg"
+              >
+                {CATEGORIES.map((category) => {
+                  const isActive = activeCategory === category;
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveCategory(category)}
+                      className={`h-9 rounded-md px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isActive
+                          ? 'brand-gradient-bg text-[#F1F5F9] font-semibold shadow-sm shadow-[#6366F1]/30'
+                          : 'text-[#94A3B8] hover:text-[#22D3EE]'
+                      }`}
+                    >
+                      {UI_TEXT.projects.filters[category][lang]}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Grid vs 3D Coverflow View Toggle */}
+              <div className="inline-flex items-center gap-1 rounded-xl border border-[#6366F1]/25 bg-[#121A33]/90 p-1 sm:rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  aria-pressed={viewMode === 'grid'}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer ${
+                    viewMode === 'grid'
+                      ? 'bg-[#1B2547] text-[#22D3EE]'
+                      : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">{lang === 'ar' ? 'شبكة' : 'Grid'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('3d')}
+                  aria-pressed={viewMode === '3d'}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer ${
+                    viewMode === '3d'
+                      ? 'bg-[#1B2547] text-[#22D3EE]'
+                      : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                  }`}
+                >
+                  <Box className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>3D</span>
+                </button>
+              </div>
             </div>
           </div>
         </Reveal>
@@ -122,6 +158,8 @@ export const ProjectsSection: React.FC = () => {
               </p>
             </div>
           </Reveal>
+        ) : viewMode === '3d' ? (
+          <ProjectsCoverflow projects={filtered} />
         ) : (
           <div
             className={`grid gap-8 ${
@@ -131,13 +169,14 @@ export const ProjectsSection: React.FC = () => {
             {filtered.map((project, index) => (
               <Reveal key={project.id} delay={index * 0.09}>
                 <TiltCard>
-                  <article
-                    className={`theme-card group h-full overflow-hidden rounded-2xl ${
-                      filtered.length === 1
-                        ? 'grid grid-cols-1 items-stretch lg:grid-cols-12'
-                        : 'flex flex-col'
-                    }`}
-                  >
+                  <SpotlightCard className="h-full">
+                    <article
+                      className={`theme-card group h-full overflow-hidden rounded-2xl ${
+                        filtered.length === 1
+                          ? 'grid grid-cols-1 items-stretch lg:grid-cols-12'
+                          : 'flex flex-col'
+                      }`}
+                    >
                     {/* Laptop & Phone Device Preview Frame with optional looping video */}
                     <div
                       className={`relative overflow-hidden ${
@@ -210,6 +249,14 @@ export const ProjectsSection: React.FC = () => {
 
                         <Link
                           to={`/projects/${project.slug}`}
+                          onClick={() =>
+                            trackAnalyticsEvent(
+                              'project_view',
+                              project.slug,
+                              project.name.ar || project.name.en,
+                              true,
+                            )
+                          }
                           className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#6366F1]/40 bg-[#1B2547]/70 px-5 text-xs font-semibold text-[#F1F5F9] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE] whitespace-nowrap sm:w-auto sm:rounded-lg"
                         >
                           <span>{UI_TEXT.projects.viewDetails[lang]}</span>
@@ -217,7 +264,8 @@ export const ProjectsSection: React.FC = () => {
                         </Link>
                       </div>
                     </div>
-                  </article>
+                    </article>
+                  </SpotlightCard>
                 </TiltCard>
               </Reveal>
             ))}
