@@ -11,6 +11,11 @@ import {FloatingWhatsApp} from './components/FloatingWhatsApp';
 import {AuthModal} from './components/AuthModal';
 import {OfflineIndicator} from './components/PWAControls';
 import {LottieOrbitBadge} from './components/motion/LottieVisual';
+import {LogoIntroSplash} from './components/LogoIntroSplash';
+import {WelcomeBanner} from './components/WelcomeBanner';
+import {SignOutToast} from './components/SignOutToast';
+import {SupportWidget} from './components/SupportWidget';
+import {WorkAIChatWidget} from './components/WorkAIChatWidget';
 
 const HomePage = lazy(() => import('./pages/HomePage'));
 const ProjectDetailsPage = lazy(() => import('./pages/ProjectDetailsPage'));
@@ -40,7 +45,9 @@ const AppShell: React.FC = () => {
   return (
     <>
       <ScrollToTop />
+      {!isAdminRoute && <LogoIntroSplash />}
       <div className="flex min-h-screen flex-col bg-[#0B1020] text-[#F1F5F9]">
+        {!isAdminRoute && <WelcomeBanner />}
         {!isAdminRoute && <Navbar />}
         <main className="flex-1">
           <Suspense fallback={<PageLoader />}>
@@ -56,7 +63,7 @@ const AppShell: React.FC = () => {
                   <Route path="/" element={<HomePage />} />
                   <Route path="/projects/:slug" element={<ProjectDetailsPage />} />
                   <Route path="/privacy" element={<PrivacyPage />} />
-                  <Route path="/admin" element={<AdminPage />} />
+                  <Route path="/admin/*" element={<AdminPage />} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </motion.div>
@@ -64,8 +71,11 @@ const AppShell: React.FC = () => {
           </Suspense>
         </main>
         {!isAdminRoute && <Footer />}
+        {!isAdminRoute && <SupportWidget />}
+        {!isAdminRoute && <WorkAIChatWidget />}
         {!isAdminRoute && <FloatingWhatsApp />}
         {!isAdminRoute && <AuthModal />}
+        <SignOutToast />
         <OfflineIndicator />
       </div>
     </>

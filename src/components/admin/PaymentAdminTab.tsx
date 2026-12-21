@@ -4,7 +4,6 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  CreditCard,
   Image as ImageIcon,
   Loader2,
   Mail,
@@ -52,7 +51,6 @@ interface PaymentAdminTabProps {
 const METHOD_META: Record<PaymentMethod, {ar: string; en: string; color: string}> = {
   vodafone_cash: {ar: 'فودافون كاش', en: 'Vodafone Cash', color: 'text-red-400'},
   instapay: {ar: 'إنستاباي', en: 'InstaPay', color: 'text-[#A78BFA]'},
-  paypal: {ar: 'باي بال', en: 'PayPal', color: 'text-[#38BDF8]'},
 };
 
 const STATUS_META: Record<PaymentRequestStatus, {ar: string; en: string; classes: string}> = {
@@ -87,9 +85,6 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
 
   // Config state
   const [config, setConfig] = useState<Omit<PaymentSettingsDoc, 'updatedAt'>>({
-    paypalEnabled: initialSettings.paypalEnabled,
-    paypalUrl: initialSettings.paypalUrl,
-    paypalNote: initialSettings.paypalNote,
     vodafoneEnabled: initialSettings.vodafoneEnabled,
     vodafoneNumber: initialSettings.vodafoneNumber,
     vodafoneHolder: initialSettings.vodafoneHolder,
@@ -272,28 +267,35 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
         waSettings.autoSendOnStatusChange &&
         (status === 'verified' || status === 'completed' || status === 'rejected')
       ) {
-        const rendered = renderWhatsAppTemplate(
-          getTemplateByKey(waSettings, status)[lang],
-          updatedReq,
-          lang,
-        );
-        const sendRes = await sendWhatsAppBackgroundMessage(updatedReq.clientPhone, rendered, {
-          name: updatedReq.clientName,
-          source: 'auto',
-        });
-        if (sendRes.ok) {
-          setWaConnected(true);
-          waNote =
-            lang === 'ar'
-              ? ' — وتم إرسال رسالة واتساب تلقائياً في الخلفية ✓'
-              : ' — WhatsApp message sent automatically in the background!';
+        if (waConnected) {
+          const rendered = renderWhatsAppTemplate(
+            getTemplateByKey(waSettings, status)[lang],
+            updatedReq,
+            lang,
+          );
+          const sendRes = await sendWhatsAppBackgroundMessage(updatedReq.clientPhone, rendered, {
+            name: updatedReq.clientName,
+            source: 'auto',
+          });
+          if (sendRes.ok) {
+            waNote =
+              lang === 'ar'
+                ? ' — وتم إرسال رسالة واتساب تلقائياً في الخلفية ✓'
+                : ' — WhatsApp message sent automatically in the background!';
+          } else {
+            setWaConnected(false);
+            shouldOpenComposer = true;
+            waNote =
+              lang === 'ar'
+                ? ' — اضغط «إرسال عبر واتساب» لإبلاغ العميل فوراً.'
+                : ' — Click Open WhatsApp to notify the client right away.';
+          }
         } else {
-          setWaConnected(false);
           shouldOpenComposer = true;
           waNote =
             lang === 'ar'
-              ? ' — واتساب غير متصل بالباركود حالياً، تم فتح الرسالة الجاهزة للإرسال.'
-              : ' — WhatsApp is not connected; opened the ready template.';
+              ? ' — اضغط «إرسال عبر واتساب» لإبلاغ العميل فوراً.'
+              : ' — Click Open WhatsApp to notify the client right away.';
         }
       }
 
@@ -536,81 +538,6 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                 placeholder="https://ipn.eg/S/..."
                 className={fieldClass}
               />
-            </div>
-          </div>
-
-          {/* PayPal */}
-          <div className="theme-card rounded-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2.5">
-                <CreditCard className="h-5 w-5 text-[#38BDF8]" />
-                <h3 className="text-base font-bold text-[#F1F5F9]">
-                  {lang === 'ar' ? 'باي بال (PayPal)' : 'PayPal'}
-                </h3>
-              </div>
-              <label className="inline-flex items-center gap-2 text-xs text-[#E2E8F0] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={config.paypalEnabled}
-                  onChange={(e) => setConfig({...config, paypalEnabled: e.target.checked})}
-                  className="h-4 w-4 accent-[#6366F1]"
-                />
-                <span>{lang === 'ar' ? 'مفعّل' : 'Enabled'}</span>
-              </label>
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-                {lang === 'ar'
-                  ? 'رابط الدفع PayPal.Me أو PayPal Checkout'
-                  : 'PayPal.Me or Payment Link URL'}
-              </label>
-              <input
-                type="url"
-                dir="ltr"
-                maxLength={300}
-                value={config.paypalUrl}
-                onChange={(e) => setConfig({...config, paypalUrl: e.target.value})}
-                placeholder="https://paypal.me/yourusername"
-                className={fieldClass}
-              />
-            </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-                  {lang === 'ar' ? 'ملاحظة للعميل (عربي)' : 'Note for Clients (Arabic)'}
-                </label>
-                <textarea
-                  rows={2}
-                  dir="rtl"
-                  maxLength={240}
-                  value={config.paypalNote.ar}
-                  onChange={(e) =>
-                    setConfig({
-                      ...config,
-                      paypalNote: {...config.paypalNote, ar: e.target.value},
-                    })
-                  }
-                  className={fieldClass}
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-                  {lang === 'ar' ? 'ملاحظة للعميل (إنجليزي)' : 'Note for Clients (English)'}
-                </label>
-                <textarea
-                  rows={2}
-                  dir="ltr"
-                  maxLength={240}
-                  value={config.paypalNote.en}
-                  onChange={(e) =>
-                    setConfig({
-                      ...config,
-                      paypalNote: {...config.paypalNote, en: e.target.value},
-                    })
-                  }
-                  className={fieldClass}
-                />
-              </div>
             </div>
           </div>
 

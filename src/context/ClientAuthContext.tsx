@@ -19,6 +19,8 @@ interface ClientAuthContextValue {
   openAuthModal: (reason?: string) => void;
   closeAuthModal: () => void;
   signOutClient: () => Promise<void>;
+  signOutNoticeId: number | null;
+  clearSignOutNotice: () => void;
 }
 
 const ClientAuthContext = createContext<ClientAuthContextValue | null>(null);
@@ -28,6 +30,7 @@ export const ClientAuthProvider: React.FC<{children: React.ReactNode}> = ({child
   const [loading, setLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalReason, setAuthModalReason] = useState<string | null>(null);
+  const [signOutNoticeId, setSignOutNoticeId] = useState<number | null>(null);
   const lastSyncedUidRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -59,8 +62,13 @@ export const ClientAuthProvider: React.FC<{children: React.ReactNode}> = ({child
     setAuthModalReason(null);
   }, []);
 
+  const clearSignOutNotice = useCallback(() => {
+    setSignOutNoticeId(null);
+  }, []);
+
   const signOutClient = useCallback(async () => {
     await signOut(auth);
+    setSignOutNoticeId(Date.now());
   }, []);
 
   const value = useMemo<ClientAuthContextValue>(
@@ -72,6 +80,8 @@ export const ClientAuthProvider: React.FC<{children: React.ReactNode}> = ({child
       openAuthModal,
       closeAuthModal,
       signOutClient,
+      signOutNoticeId,
+      clearSignOutNotice,
     }),
     [
       user,
@@ -81,6 +91,8 @@ export const ClientAuthProvider: React.FC<{children: React.ReactNode}> = ({child
       openAuthModal,
       closeAuthModal,
       signOutClient,
+      signOutNoticeId,
+      clearSignOutNotice,
     ],
   );
 

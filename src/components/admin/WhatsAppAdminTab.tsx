@@ -134,7 +134,18 @@ export const WhatsAppAdminTab: React.FC = () => {
   const {lang} = useLanguage();
   const [showBulkSection, setShowBulkSection] = useState(false);
   const [showLogsSection, setShowLogsSection] = useState(false);
+  const [showAdvancedQr, setShowAdvancedQr] = useState(false);
   const [feedback, setFeedback] = useState<{type: 'success' | 'error'; text: string} | null>(null);
+
+  // Quick 1-click wa.me sender (always works 24/7 on Cloudflare Pages without a server)
+  const [quickPhone, setQuickPhone] = useState('');
+  const [quickTemplateKey, setQuickTemplateKey] = useState<WhatsAppTemplateKey | 'custom'>('followUp');
+  const [quickMessage, setQuickMessage] = useState(DEFAULT_WHATSAPP_SETTINGS.followUpTemplate[lang]);
+  const [quickSelectedReq, setQuickSelectedReq] = useState<PaymentRequestDoc | null>(null);
+  const [quickClients, setQuickClients] = useState<PaymentRequestDoc[]>([]);
+  const [loadingQuickClients, setLoadingQuickClients] = useState(false);
+  const [showClientPicker, setShowClientPicker] = useState(false);
+  const [copiedQuickMessage, setCopiedQuickMessage] = useState(false);
 
   // Gateway state
   const [gateway, setGateway] = useState<WhatsAppGatewaySnapshot>({
@@ -274,22 +285,95 @@ export const WhatsAppAdminTab: React.FC = () => {
     void refreshLogs();
   }, [refreshGateway, refreshBulk, refreshLogs]);
 
-  // Adaptive polling for live QR, reconnect counter, and bulk progress bar
+  // Adaptive polling for live QR, reconnect counter, and bulk progress bar (skips polling when unavailable)
   useEffect(() => {
+    if (gateway.status === 'unavailable' && !showAdvancedQr) return;
     const fast =
       gateway.status === 'connecting' ||
       gateway.status === 'qr' ||
       bulk.state === 'running';
     const intervalMs = fast ? 2000 : 10_000;
     const timer = window.setInterval(() => {
-      void refreshGateway();
-      void refreshBulk();
-      if (bulk.state === 'running' || showLogsSection) {
-        void refreshLogs();
+      if (gateway.status !== 'unavailable') {
+        void refreshGateway();
+        void refreshBulk();
+        if (bulk.state === 'running' || showLogsSection) {
+          void refreshLogs();
+        }
       }
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [gateway.status, bulk.state, showLogsSection, refreshGateway, refreshBulk, refreshLogs]);
+  }, [gateway.status, bulk.state, showLogsSection, showAdvancedQr, refreshGateway, refreshBulk, refreshLogs]);
+
+  const handleLoadQuickClients = async () => {
+    const nextOpen = !showClientPicker;
+    setShowClientPicker(nextOpen);
+    if (!nextOpen || quickClients.length > 0) return;
+    setLoadingQuickClients(true);
+    try {
+      const list = await fetchPaymentRequestsAdmin();
+      setQuickClients(list);
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: lang === 'ar' ? 'تعذر تحميل العملاء حالياً.' : 'Could not load clients.',
+      });
+    } finally {
+      setLoadingQuickClients(false);
+    }
+  };
+
+  const applyQuickTemplate = (
+    key: WhatsAppTemplateKey | 'custom',
+    reqOverride?: PaymentRequestDoc | null,
+  ) => {
+    setQuickTemplateKey(key);
+    const req = reqOverride !== undefined ? reqOverride : quickSelectedReq;
+    if (key === 'custom') {
+      if (!quickMessage.trim()) setQuickMessage('');
+      return;
+    }
+    const rawTpl =
+      key === 'verified'
+        ? templates.verifiedTemplate[lang]
+        : key === 'completed'
+          ? templates.completedTemplate[lang]
+          : key === 'rejected'
+            ? templates.rejectedTemplate[lang]
+            : templates.followUpTemplate[lang];
+    if (req) {
+      setQuickMessage(renderWhatsAppTemplate(rawTpl, req, lang));
+    } else {
+      setQuickMessage(
+        rawTpl
+          .replaceAll('{clientName}', lang === 'ar' ? 'أهلاً بحضرتك' : 'there')
+          .replaceAll('{trackingUrl}', typeof window !== 'undefined' ? `${window.location.origin}/#packages` : '')
+          .trim(),
+      );
+    }
+  };
+
+  const handleSelectQuickClient = (req: PaymentRequestDoc) => {
+    setQuickSelectedReq(req);
+    setQuickPhone(req.clientPhone || '');
+    const key: WhatsAppTemplateKey =
+      req.status === 'verified' || req.status === 'completed' || req.status === 'rejected'
+        ? req.status
+        : 'followUp';
+    applyQuickTemplate(key, req);
+    setShowClientPicker(false);
+  };
+
+  const handleCopyQuickMessage = async () => {
+    if (!quickMessage.trim()) return;
+    try {
+      await navigator.clipboard.writeText(quickMessage);
+      setCopiedQuickMessage(true);
+      window.setTimeout(() => setCopiedQuickMessage(false), 1800);
+    } catch {
+      // Ignore
+    }
+  };
 
   // Load saved templates from Firestore
   useEffect(() => {
@@ -310,6 +394,15 @@ export const WhatsAppAdminTab: React.FC = () => {
         });
         setSystemPhoneInput((prev) => prev || savedPhone);
         setBulkMessage(docData.followUpTemplate[lang]);
+        setQuickMessage(
+          docData.followUpTemplate[lang]
+            .replaceAll('{clientName}', lang === 'ar' ? 'أهلاً بحضرتك' : 'there')
+            .replaceAll(
+              '{trackingUrl}',
+              typeof window !== 'undefined' ? `${window.location.origin}/#packages` : '',
+            )
+            .trim(),
+        );
       } catch {
         // Keep defaults
       } finally {
@@ -762,7 +855,226 @@ export const WhatsAppAdminTab: React.FC = () => {
         </div>
       )}
 
-      {/* 1. CONNECTION & QR CARD (matches mohamed-rami.pages.dev/admin) */}
+      {/* 0. HERO: 1-CLICK WHATSAPP SENDER (Works 24/7 everywhere — no server needed) */}
+      <div className="theme-card rounded-2xl p-6 space-y-5 border border-[#25D366]/30">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#25D366]/40 bg-[#25D366]/15 text-[#25D366]">
+              <WhatsAppIcon className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-[#F1F5F9]">
+                {lang === 'ar'
+                  ? 'إرسال واتساب سريع بضغطة زر'
+                  : '1-Click WhatsApp Sender'}
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">
+                {lang === 'ar'
+                  ? 'اختر العميل أو اكتب رقمه، عدّل الرسالة واضغط «إرسال عبر واتساب» — شغال 24/7 فوراً بدون باركود أو سيرفر.'
+                  : 'Pick a client or enter a phone number, customize your message, and open WhatsApp instantly — works 24/7 with no server.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleLoadQuickClients()}
+            className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#22D3EE]/35 bg-[#0B1020] px-3.5 text-xs font-semibold text-[#22D3EE] hover:bg-[#1B2547] cursor-pointer"
+          >
+            <Users className="h-4 w-4" />
+            <span>
+              {showClientPicker
+                ? lang === 'ar'
+                  ? 'إخفاء قائمة العملاء'
+                  : 'Hide Clients'
+                : lang === 'ar'
+                  ? 'اختيار عميل من الطلبات'
+                  : 'Pick from Orders'}
+            </span>
+          </button>
+        </div>
+
+        {showClientPicker && (
+          <div className="rounded-xl border border-[#6366F1]/25 bg-[#0B1020] p-3 max-h-60 overflow-y-auto space-y-2">
+            {loadingQuickClients ? (
+              <div className="flex justify-center py-6">
+                <Loader2 className="h-5 w-5 animate-spin text-[#22D3EE]" />
+              </div>
+            ) : quickClients.length === 0 ? (
+              <p className="py-4 text-center text-xs text-[#94A3B8]">
+                {lang === 'ar' ? 'لا توجد طلبات عملاء حتى الآن.' : 'No client orders yet.'}
+              </p>
+            ) : (
+              quickClients.map((req) => (
+                <button
+                  key={req.id}
+                  type="button"
+                  onClick={() => handleSelectQuickClient(req)}
+                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#6366F1]/15 bg-[#121A33] px-3.5 py-2.5 text-start hover:border-[#25D366]/50 transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-[#F1F5F9]">
+                      {req.clientName}
+                      <span className="ms-2 font-normal text-[#94A3B8]">
+                        {req.packageName?.[lang] || req.packageName?.ar || ''}
+                      </span>
+                    </p>
+                    <p dir="ltr" className="text-[11px] font-mono text-[#22D3EE]">
+                      {req.clientPhone}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-md border border-[#6366F1]/25 bg-[#0B1020] px-2 py-0.5 text-[10px] font-semibold text-[#CBD5E1]">
+                    {req.status === 'verified'
+                      ? lang === 'ar'
+                        ? 'مفعّل'
+                        : 'Verified'
+                      : req.status === 'completed'
+                        ? lang === 'ar'
+                          ? 'مكتمل'
+                          : 'Completed'
+                        : req.status === 'rejected'
+                          ? lang === 'ar'
+                            ? 'مرفوض'
+                            : 'Rejected'
+                          : lang === 'ar'
+                            ? 'قيد المراجعة'
+                            : 'Pending'}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="lg:col-span-5 space-y-3">
+            <div>
+              <label htmlFor="wa-quick-phone" className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]">
+                {lang === 'ar' ? 'رقم واتساب العميل' : 'Client WhatsApp Number'}
+              </label>
+              <input
+                id="wa-quick-phone"
+                type="tel"
+                dir="ltr"
+                value={quickPhone}
+                onChange={(e) => setQuickPhone(e.target.value)}
+                placeholder="01012345678"
+                className={`${fieldClass} font-mono`}
+              />
+            </div>
+
+            {quickSelectedReq && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                <span className="truncate">
+                  {lang === 'ar' ? 'العميل: ' : 'Client: '}
+                  <strong>{quickSelectedReq.clientName}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQuickSelectedReq(null)}
+                  className="text-[11px] text-emerald-300 underline cursor-pointer shrink-0"
+                >
+                  {lang === 'ar' ? 'إلغاء' : 'Clear'}
+                </button>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <span className="block text-xs font-semibold text-[#CBD5E1]">
+                {lang === 'ar' ? 'اختر قالب رسالة جاهز:' : 'Choose a template:'}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    {k: 'verified', ar: 'تفعيل الباقة', en: 'Activated'},
+                    {k: 'completed', ar: 'تم التنفيذ', en: 'Completed'},
+                    {k: 'rejected', ar: 'مراجعة التحويل', en: 'Rejected'},
+                    {k: 'followUp', ar: 'متابعة سريعة', en: 'Follow-Up'},
+                    {k: 'custom', ar: 'رسالة حرة', en: 'Custom'},
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.k}
+                    type="button"
+                    onClick={() => applyQuickTemplate(item.k)}
+                    className={`h-8 rounded-lg border px-3 text-xs font-medium cursor-pointer transition-colors ${
+                      quickTemplateKey === item.k
+                        ? 'border-[#25D366]/70 bg-[#25D366]/15 text-[#86EFAC]'
+                        : 'border-[#6366F1]/25 bg-[#0B1020] text-[#CBD5E1] hover:border-[#22D3EE]/50'
+                    }`}
+                  >
+                    {item[lang]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 space-y-3">
+            <div>
+              <label htmlFor="wa-quick-message" className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]">
+                {lang === 'ar' ? 'نص الرسالة (يمكنك التعديل قبل الإرسال)' : 'Message Text (editable)'}
+              </label>
+              <textarea
+                id="wa-quick-message"
+                rows={4}
+                value={quickMessage}
+                onChange={(e) => setQuickMessage(e.target.value)}
+                placeholder={lang === 'ar' ? 'اكتب رسالتك هنا...' : 'Type your message here...'}
+                className={fieldClass}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => void handleCopyQuickMessage()}
+                disabled={!quickMessage.trim()}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#6366F1]/30 bg-[#0B1020] px-4 text-xs font-semibold text-[#CBD5E1] hover:border-[#22D3EE] disabled:opacity-50 cursor-pointer"
+              >
+                {copiedQuickMessage ? (
+                  <Check className="h-4 w-4 text-emerald-400" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+                <span>
+                  {copiedQuickMessage
+                    ? lang === 'ar'
+                      ? 'تم النسخ'
+                      : 'Copied'
+                    : lang === 'ar'
+                      ? 'نسخ النص'
+                      : 'Copy Text'}
+                </span>
+              </button>
+
+              {buildWhatsAppUrl(quickPhone, quickMessage) ? (
+                <a
+                  href={buildWhatsAppUrl(quickPhone, quickMessage)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#25D366] px-6 text-sm font-bold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors shadow-lg shadow-[#25D366]/15"
+                >
+                  <WhatsAppIcon className="h-4 w-4" />
+                  <span>{lang === 'ar' ? 'إرسال عبر واتساب' : 'Send via WhatsApp'}</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#25D366]/35 px-6 text-sm font-bold text-[#052E16]/70 cursor-not-allowed"
+                >
+                  <WhatsAppIcon className="h-4 w-4" />
+                  <span>{lang === 'ar' ? 'إرسال عبر واتساب' : 'Send via WhatsApp'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 1. CONNECTION & QR CARD (shown directly when Node server is available; collapsed quietly otherwise) */}
+      {gateway.status !== 'unavailable' || showAdvancedQr ? (
       <div className="theme-card rounded-2xl p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -848,6 +1160,22 @@ export const WhatsAppAdminTab: React.FC = () => {
                         : 'Connecting and preparing QR code...'}
                     </p>
                   </div>
+                ) : gateway.status === 'unavailable' ? (
+                  <div className="text-center space-y-3">
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-500/35 bg-amber-500/10 text-amber-300">
+                      <AlertCircle className="h-6 w-6" />
+                    </div>
+                    <p className="text-xs font-bold text-[#F1F5F9]">
+                      {lang === 'ar'
+                        ? 'الباركود غير متاح على الاستضافة الثابتة'
+                        : 'QR Unavailable on Static Host'}
+                    </p>
+                    <p className="text-[11px] text-[#94A3B8] max-w-xs leading-relaxed">
+                      {lang === 'ar'
+                        ? 'استضافة Cloudflare Pages لا تشغّل خادم Node/Baileys. انشر السيرفر ثم أضف رابطه من زر «إعداد متقدم: رابط الخادم».'
+                        : 'Cloudflare Pages does not run the Node/Baileys server. Deploy the server and paste its URL under Advanced: Server URL.'}
+                    </p>
+                  </div>
                 ) : (
                   <div className="text-center space-y-3">
                     <QrCode className="mx-auto h-12 w-12 text-[#475569]" />
@@ -857,8 +1185,8 @@ export const WhatsAppAdminTab: React.FC = () => {
                           ? 'توجد جلسة محفوظة — اضغط «إعادة الاتصال» أو «باركود جديد».'
                           : 'Saved session found — click Reconnect or New QR.'
                         : lang === 'ar'
-                          ? 'اضغط «توليد باركود جديد» لربط رقم السيستم.'
-                          : 'Click New QR Code to link your system number.'}
+                          ? 'أدخل رقمك واضغط «حفظ وتوليد الباركود» لربط رقم السيستم.'
+                          : 'Enter your number and click Save & Show QR to link your system number.'}
                     </p>
                   </div>
                 )}
@@ -1084,8 +1412,8 @@ export const WhatsAppAdminTab: React.FC = () => {
                   )}
                 </div>
 
-                {/* Single Test Send */}
-                {gateway.status === 'connected' && (
+                {/* Single Test Send (connected) or Instant wa.me Quick Send (fallback) */}
+                {gateway.status === 'connected' ? (
                   <form
                     onSubmit={handleSendTest}
                     className="rounded-xl border border-[#6366F1]/20 bg-[#0B1020] p-4 space-y-2.5"
@@ -1122,10 +1450,54 @@ export const WhatsAppAdminTab: React.FC = () => {
                       </button>
                     </div>
                   </form>
+                ) : (
+                  <div className="rounded-xl border border-[#25D366]/25 bg-[#0B1020] p-4 space-y-2.5">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#F1F5F9]">
+                      <WhatsAppIcon className="h-4 w-4 text-[#25D366]" />
+                      <span>
+                        {lang === 'ar'
+                          ? 'إرسال سريع عبر واتساب (متاح فوراً بدون باركود):'
+                          : 'Quick WhatsApp Send (works immediately without QR):'}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="tel"
+                        dir="ltr"
+                        value={testPhone}
+                        onChange={(e) => setTestPhone(e.target.value)}
+                        placeholder="01XXXXXXXXX"
+                        className={`${fieldClass} sm:max-w-[175px]`}
+                      />
+                      <input
+                        type="text"
+                        value={testMessage}
+                        onChange={(e) => setTestMessage(e.target.value)}
+                        className={`${fieldClass} flex-1`}
+                      />
+                      {buildWhatsAppUrl(testPhone, testMessage) ? (
+                        <a
+                          href={buildWhatsAppUrl(testPhone, testMessage)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-4 text-xs font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white whitespace-nowrap"
+                        >
+                          <WhatsAppIcon className="h-3.5 w-3.5" />
+                          <span>{lang === 'ar' ? 'فتح واتساب' : 'Open WhatsApp'}</span>
+                        </a>
+                      ) : (
+                        <span className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#25D366]/35 px-4 text-xs font-semibold text-[#052E16]/70 whitespace-nowrap">
+                          <WhatsAppIcon className="h-3.5 w-3.5" />
+                          <span>{lang === 'ar' ? 'فتح واتساب' : 'Open WhatsApp'}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
       </div>
+      ) : null}
 
       {/* 2. TEMPLATES EDITOR (directly visible, matching mohamed-rami.pages.dev/admin) */}
       <form onSubmit={handleSaveTemplates} className="space-y-5">
@@ -1254,13 +1626,14 @@ export const WhatsAppAdminTab: React.FC = () => {
           <button
             type="button"
             onClick={() =>
-              setTemplates({
+              setTemplates((prev) => ({
+                systemPhone: prev.systemPhone || '',
                 autoSendOnStatusChange: DEFAULT_WHATSAPP_SETTINGS.autoSendOnStatusChange,
                 verifiedTemplate: DEFAULT_WHATSAPP_SETTINGS.verifiedTemplate,
                 completedTemplate: DEFAULT_WHATSAPP_SETTINGS.completedTemplate,
                 rejectedTemplate: DEFAULT_WHATSAPP_SETTINGS.rejectedTemplate,
                 followUpTemplate: DEFAULT_WHATSAPP_SETTINGS.followUpTemplate,
-              })
+              }))
             }
             className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#6366F1]/30 px-4 text-xs font-medium text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
           >
@@ -1283,7 +1656,9 @@ export const WhatsAppAdminTab: React.FC = () => {
         </div>
       </form>
 
-      {/* 3. COLLAPSIBLE BULK MESSAGING */}
+      {/* 3. COLLAPSIBLE BULK MESSAGING (only shown when server is available) */}
+      {gateway.status !== 'unavailable' && (
+      <>
       <div className="theme-card rounded-2xl overflow-hidden">
         <button
           type="button"
@@ -1762,6 +2137,27 @@ export const WhatsAppAdminTab: React.FC = () => {
         </div>
       )}
       </div>
+      </>
+      )}
+
+      {/* Optional collapsed toggle for Node/Baileys QR when running on static hosting */}
+      {gateway.status === 'unavailable' && (
+        <div className="pt-1 text-center">
+          <button
+            type="button"
+            onClick={() => setShowAdvancedQr((prev) => !prev)}
+            className="text-xs font-medium text-[#64748B] hover:text-[#CBD5E1] underline-offset-4 hover:underline cursor-pointer"
+          >
+            {showAdvancedQr
+              ? lang === 'ar'
+                ? 'إخفاء إعداد الربط التلقائي بالباركود'
+                : 'Hide Optional QR Gateway Setup'
+              : lang === 'ar'
+                ? 'إعداد متقدم: ربط تلقائي بالباركود (اختياري)'
+                : 'Advanced: Optional QR Auto-Send Setup'}
+          </button>
+        </div>
+      )}
     </div>
   );
 };

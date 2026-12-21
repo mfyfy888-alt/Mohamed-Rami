@@ -15,13 +15,10 @@ import {
 import {SITE_CONFIG, type LocalizedText} from '../data/portfolioData';
 import {OperationType, db, handleFirestoreError} from './firebase';
 
-export type PaymentMethod = 'paypal' | 'vodafone_cash' | 'instapay';
+export type PaymentMethod = 'vodafone_cash' | 'instapay';
 export type PaymentRequestStatus = 'pending' | 'verified' | 'rejected' | 'completed';
 
 export interface PaymentSettingsDoc {
-  paypalEnabled: boolean;
-  paypalUrl: string;
-  paypalNote: LocalizedText;
   vodafoneEnabled: boolean;
   vodafoneNumber: string;
   vodafoneHolder: string;
@@ -92,12 +89,6 @@ export function saveOrderIdLocal(orderId: string): void {
 }
 
 export const DEFAULT_PAYMENT_SETTINGS: PaymentSettingsDoc = {
-  paypalEnabled: true,
-  paypalUrl: '',
-  paypalNote: {
-    ar: 'بعد إتمام الدفع عبر PayPal، سجّل بريدك الإلكتروني أو رقم العملية بالأسفل لتأكيد الحجز.',
-    en: 'After completing payment on PayPal, enter your PayPal email or transaction ID below to confirm.',
-  },
   vodafoneEnabled: true,
   vodafoneNumber: SITE_CONFIG.contact.phoneDisplay,
   vodafoneHolder: 'Mohamed Rami',
@@ -125,9 +116,6 @@ export async function fetchPaymentSettings(): Promise<PaymentSettingsDoc | null>
     if (!snap.exists()) return null;
     const data = snap.data() as Record<string, unknown>;
     return {
-      paypalEnabled: Boolean(data.paypalEnabled),
-      paypalUrl: String(data.paypalUrl || ''),
-      paypalNote: (data.paypalNote as LocalizedText) || DEFAULT_PAYMENT_SETTINGS.paypalNote,
       vodafoneEnabled: Boolean(data.vodafoneEnabled),
       vodafoneNumber: String(data.vodafoneNumber || ''),
       vodafoneHolder: String(data.vodafoneHolder || ''),
@@ -148,12 +136,6 @@ export async function savePaymentSettingsAdmin(
   const path = 'settings/payment';
   try {
     await setDoc(doc(db, 'settings', 'payment'), {
-      paypalEnabled: Boolean(settings.paypalEnabled),
-      paypalUrl: sanitizeSafeExternalUrl(settings.paypalUrl, 300),
-      paypalNote: {
-        ar: (settings.paypalNote?.ar || '').trim().slice(0, 240),
-        en: (settings.paypalNote?.en || '').trim().slice(0, 240),
-      },
       vodafoneEnabled: Boolean(settings.vodafoneEnabled),
       vodafoneNumber: sanitizePhoneDigits(settings.vodafoneNumber, 20),
       vodafoneHolder: settings.vodafoneHolder.trim().slice(0, 100),

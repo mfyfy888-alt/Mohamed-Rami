@@ -4,7 +4,6 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  CreditCard,
   ExternalLink,
   Image as ImageIcon,
   Loader2,
@@ -35,7 +34,6 @@ interface PaymentModalProps {
 const METHOD_LABELS: Record<PaymentMethod, {ar: string; en: string}> = {
   vodafone_cash: {ar: 'فودافون كاش', en: 'Vodafone Cash'},
   instapay: {ar: 'إنستاباي', en: 'InstaPay'},
-  paypal: {ar: 'باي بال', en: 'PayPal'},
 };
 
 export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmitted}) => {
@@ -47,7 +45,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
     const list: PaymentMethod[] = [];
     if (paymentSettings.vodafoneEnabled) list.push('vodafone_cash');
     if (paymentSettings.instapayEnabled) list.push('instapay');
-    if (paymentSettings.paypalEnabled) list.push('paypal');
     return list;
   }, [paymentSettings]);
 
@@ -168,8 +165,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
     if (!senderOrRef.trim()) {
       setError(
         lang === 'ar'
-          ? 'يرجى إدخال رقم التحويل أو المرجع أو بريد PayPal.'
-          : 'Please enter your sender number, transaction reference, or PayPal email.',
+          ? 'يرجى إدخال رقم التحويل أو المرجع أو عنوان InstaPay.'
+          : 'Please enter your sender number, transaction reference, or InstaPay handle.',
       );
       return;
     }
@@ -369,15 +366,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
                 <p className="mb-2.5 text-xs font-medium text-[#94A3B8]">
                   {lang === 'ar' ? 'اختر طريقة الدفع المناسبة:' : 'Select a payment method:'}
                 </p>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {availableMethods.map((method) => {
                     const active = selectedMethod === method;
-                    const Icon =
-                      method === 'paypal'
-                        ? CreditCard
-                        : method === 'vodafone_cash'
-                          ? Smartphone
-                          : Wallet;
+                    const Icon = method === 'vodafone_cash' ? Smartphone : Wallet;
                     return (
                       <button
                         key={method}
@@ -394,11 +386,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
                       >
                         <Icon
                           className={`h-4 w-4 shrink-0 ${
-                            method === 'vodafone_cash'
-                              ? 'text-red-400'
-                              : method === 'instapay'
-                                ? 'text-[#A78BFA]'
-                                : 'text-[#38BDF8]'
+                            method === 'vodafone_cash' ? 'text-red-400' : 'text-[#A78BFA]'
                           }`}
                           aria-hidden="true"
                         />
@@ -565,50 +553,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
                     )}
                   </>
                 )}
-
-                {selectedMethod === 'paypal' && (
-                  <>
-                    <p className="text-sm font-semibold text-[#F1F5F9]">
-                      {lang === 'ar' ? 'الدفع الإلكتروني عبر PayPal' : 'Pay Online with PayPal'}
-                    </p>
-                    {paymentSettings.paypalUrl ? (
-                      <>
-                        <p className="text-xs leading-relaxed text-[#94A3B8]">
-                          {paymentSettings.paypalNote[lang]}
-                        </p>
-                        <a
-                          href={paymentSettings.paypalUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0070BA] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#005EA6]"
-                        >
-                          <CreditCard className="h-4 w-4" />
-                          <span>
-                            {lang === 'ar' ? 'الانتقال للدفع عبر PayPal' : 'Pay with PayPal'}
-                          </span>
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                      </>
-                    ) : (
-                      <div className="space-y-3">
-                        <p className="text-xs text-[#94A3B8]">
-                          {lang === 'ar'
-                            ? 'رابط PayPal غير مضاف بعد. تواصل معي عبر واتساب لاستلام رابط الدفع المباشر.'
-                            : 'PayPal link is not configured yet. Reach out on WhatsApp to receive the direct payment link.'}
-                        </p>
-                        <a
-                          href={requestDetailsWhatsappUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#25D366] px-4 text-xs font-semibold text-[#052E16]"
-                        >
-                          <WhatsAppIcon className="h-3.5 w-3.5" />
-                          <span>{lang === 'ar' ? 'اطلب رابط PayPal' : 'Ask on WhatsApp'}</span>
-                        </a>
-                      </div>
-                    )}
-                  </>
-                )}
               </div>
 
               {/* Confirmation Form */}
@@ -653,17 +597,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
 
                 <div>
                   <label className="mb-1 block text-xs text-[#CBD5E1]">
-                    {selectedMethod === 'paypal'
+                    {selectedMethod === 'instapay'
                       ? lang === 'ar'
-                        ? 'بريد PayPal أو رقم العملية (Transaction ID) *'
-                        : 'PayPal Email or Transaction ID *'
-                      : selectedMethod === 'instapay'
-                        ? lang === 'ar'
-                          ? 'عنوان InstaPay المحوّل منه أو رقم المرجع *'
-                          : 'Sender InstaPay Address or Reference *'
-                        : lang === 'ar'
-                          ? 'الرقم المحوّل منه أو رقم العملية *'
-                          : 'Sender Wallet Number or Transaction Ref *'}
+                        ? 'عنوان InstaPay المحوّل منه أو رقم المرجع *'
+                        : 'Sender InstaPay Address or Reference *'
+                      : lang === 'ar'
+                        ? 'الرقم المحوّل منه أو رقم العملية *'
+                        : 'Sender Wallet Number or Transaction Ref *'}
                   </label>
                   <input
                     type="text"
@@ -673,11 +613,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
                     value={senderOrRef}
                     onChange={(e) => setSenderOrRef(e.target.value)}
                     placeholder={
-                      selectedMethod === 'paypal'
-                        ? 'email@example.com / TXN-...'
-                        : selectedMethod === 'instapay'
-                          ? 'name@instapay / REF-...'
-                          : '010XXXXXXXX'
+                      selectedMethod === 'instapay'
+                        ? 'name@instapay / REF-...'
+                        : '010XXXXXXXX'
                     }
                     className={fieldClass}
                   />

@@ -139,7 +139,6 @@ export const TEMPLATE_VARIABLES = [
 const METHOD_NAMES: Record<PaymentMethod, LocalizedText> = {
   vodafone_cash: {ar: 'فودافون كاش', en: 'Vodafone Cash'},
   instapay: {ar: 'إنستاباي', en: 'InstaPay'},
-  paypal: {ar: 'باي بال', en: 'PayPal'},
 };
 
 export function renderWhatsAppTemplate(

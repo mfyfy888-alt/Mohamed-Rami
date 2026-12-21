@@ -222,9 +222,6 @@ service cloud.firestore {
 
     function isValidPaymentSettingsData(data) {
       return data.keys().hasAll([
-          'paypalEnabled',
-          'paypalUrl',
-          'paypalNote',
           'vodafoneEnabled',
           'vodafoneNumber',
           'vodafoneHolder',
@@ -235,9 +232,6 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.keys().hasOnly([
-          'paypalEnabled',
-          'paypalUrl',
-          'paypalNote',
           'vodafoneEnabled',
           'vodafoneNumber',
           'vodafoneHolder',
@@ -247,9 +241,6 @@ service cloud.firestore {
           'instapayHolder',
           'updatedAt'
         ])
-        && data.paypalEnabled is bool
-        && isValidSafeUrl(data.paypalUrl, 300)
-        && isLocalizedPair(data.paypalNote, 0, 240)
         && data.vodafoneEnabled is bool
         && data.vodafoneNumber is string
         && data.vodafoneNumber.size() <= 20
@@ -333,7 +324,7 @@ service cloud.firestore {
         && data.packageId is string && data.packageId.size() >= 1 && data.packageId.size() <= 80
         && isLocalizedPair(data.packageName, 1, 120)
         && isOptionalString(data.amount, 80)
-        && data.method is string && data.method in ['paypal', 'vodafone_cash', 'instapay']
+        && data.method is string && data.method in ['vodafone_cash', 'instapay']
         && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
         && data.clientPhone is string && data.clientPhone.size() >= 6 && data.clientPhone.size() <= 30
         && data.senderOrRef is string && data.senderOrRef.size() >= 1 && data.senderOrRef.size() <= 160
@@ -399,8 +390,36 @@ service cloud.firestore {
         && data.packageId is string && data.packageId.size() >= 1 && data.packageId.size() <= 80
         && isLocalizedPair(data.packageName, 1, 120)
         && isOptionalString(data.amount, 80)
-        && data.method is string && data.method in ['paypal', 'vodafone_cash', 'instapay']
+        && data.method is string && data.method in ['vodafone_cash', 'instapay']
         && data.status is string && data.status in ['pending', 'verified', 'rejected', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicketData(data) {
+      return data.keys().hasAll([
+          'name',
+          'phone',
+          'issueType',
+          'message',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'phone',
+          'issueType',
+          'message',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 30
+        && data.issueType is string && data.issueType in ['booking_payment', 'pricing_services', 'existing_project', 'technical_issue', 'other']
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 1200
+        && data.status is string && data.status in ['new', 'in_progress', 'resolved']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -498,10 +517,17 @@ service cloud.firestore {
           (
             settingsId == 'payment' &&
             isValidPaymentSettingsData(incoming()) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'paypalEnabled',
-              'paypalUrl',
-              'paypalNote',
+            incoming().diff(existing()).addedKeys().hasOnly([
+              'vodafoneEnabled',
+              'vodafoneNumber',
+              'vodafoneHolder',
+              'instapayEnabled',
+              'instapayHandle',
+              'instapayLink',
+              'instapayHolder',
+              'updatedAt'
+            ]) &&
+            incoming().diff(existing()).changedKeys().hasOnly([
               'vodafoneEnabled',
               'vodafoneNumber',
               'vodafoneHolder',
@@ -629,6 +655,32 @@ service cloud.firestore {
         ]);
 
       allow delete: if isSignedIn() && isValidId(uid) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /supportTickets/{ticketId}
+    // Public visitors may submit validated new support tickets.
+    // Only verified admin may read, list, update status, or delete (PII protection).
+    // -------------------------------------------------------------------------
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(ticketId)
+        && isValidSupportTicketData(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(ticketId)
+        && isAdmin()
+        && isValidSupportTicketData(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(ticketId) && isAdmin();
     }
 
     // -------------------------------------------------------------------------

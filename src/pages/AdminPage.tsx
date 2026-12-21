@@ -49,6 +49,7 @@ import {SiteSettingsTab} from '../components/admin/SiteSettingsTab';
 import {PaymentAdminTab} from '../components/admin/PaymentAdminTab';
 import {WhatsAppAdminTab} from '../components/admin/WhatsAppAdminTab';
 import {UsersAdminTab} from '../components/admin/UsersAdminTab';
+import {SupportAdminTab} from '../components/admin/SupportAdminTab';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 type AuthGateStatus = 'loading' | 'signed-out' | 'unverified' | 'denied' | 'authorized';
@@ -59,7 +60,7 @@ export const AdminPage: React.FC = () => {
 
   const [user, setUser] = useState<User | null>(null);
   const [gateStatus, setGateStatus] = useState<AuthGateStatus>('loading');
-  const [activeTab, setActiveTab] = useState<'projects' | 'payments' | 'whatsapp' | 'users' | 'packages' | 'settings'>('projects');
+  const [activeTab, setActiveTab] = useState<'projects' | 'payments' | 'whatsapp' | 'support' | 'users' | 'packages' | 'settings'>('projects');
 
   // Login form state
   const [email, setEmail] = useState('');
@@ -890,6 +891,17 @@ export const AdminPage: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => setActiveTab('support')}
+              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'support'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-[#94A3B8] hover:text-[#22D3EE]'
+              }`}
+            >
+              {lang === 'ar' ? 'الدعم الفني' : 'Support'}
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab('users')}
               className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
                 activeTab === 'users'
@@ -1128,6 +1140,8 @@ export const AdminPage: React.FC = () => {
             />
           ) : activeTab === 'whatsapp' ? (
             <WhatsAppAdminTab />
+          ) : activeTab === 'support' ? (
+            <SupportAdminTab />
           ) : activeTab === 'users' ? (
             <UsersAdminTab />
           ) : activeTab === 'packages' ? (

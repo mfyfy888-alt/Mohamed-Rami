@@ -5,6 +5,7 @@ import path from 'node:path';
 import express, {type Request, type Response, type NextFunction} from 'express';
 import pino from 'pino';
 import QRCode from 'qrcode';
+import {GoogleGenAI} from '@google/genai';
 import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
@@ -122,6 +123,48 @@ function loadFirebaseConfig(): FirebaseClientConfig | null {
 const firebaseConfig = loadFirebaseConfig();
 const adminCache = new Map<string, AdminAuthCacheEntry>();
 const singleSendRates = new Map<string, number[]>();
+const chatRates = new Map<string, number[]>();
+const MAX_CHAT_PER_MINUTE = 20;
+
+const geminiAi = process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: {headers: {'User-Agent': 'aistudio-build'}},
+    })
+  : null;
+
+function checkChatRate(ip: string): boolean {
+  const now = Date.now();
+  const cutoff = now - 60_000;
+  const arr = (chatRates.get(ip) || []).filter((t) => t > cutoff);
+  if (arr.length >= MAX_CHAT_PER_MINUTE) {
+    chatRates.set(ip, arr);
+    return false;
+  }
+  arr.push(now);
+  chatRates.set(ip, arr);
+  return true;
+}
+
+function extractInteractionText(interaction: unknown): string {
+  if (!interaction || typeof interaction !== 'object') return '';
+  const obj = interaction as {
+    output_text?: unknown;
+    outputs?: Array<{type?: unknown; text?: unknown}>;
+  };
+  if (typeof obj.output_text === 'string' && obj.output_text.trim()) {
+    return obj.output_text.trim();
+  }
+  if (Array.isArray(obj.outputs)) {
+    const joined = obj.outputs
+      .filter((item) => item && typeof item.text === 'string')
+      .map((item) => String(item.text))
+      .join('\n')
+      .trim();
+    if (joined) return joined;
+  }
+  return '';
+}
 
 // ---------------------------------------------------------------------------
 // Safe Local Persistence inside .whatsapp-session/
@@ -1357,6 +1400,128 @@ async function createServer(): Promise<void> {
 
     startBulkCampaign(items, delayMs);
     res.json({ok: true, ...getBulkSnapshot()});
+  });
+
+  // -------------------------------------------------------------------------
+  // Public Work-Scoped AI Chat Assistant (/api/chat)
+  // -------------------------------------------------------------------------
+  apiRouter.use('/chat', (req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+    if (origin && isAllowedCorsOrigin(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
+  apiRouter.post('/chat', async (req: Request, res: Response) => {
+    const clientIp =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for'].split(',')[0]?.trim()
+        : req.socket.remoteAddress) || 'unknown';
+
+    if (!checkChatRate(clientIp)) {
+      res.status(429).json({
+        ok: false,
+        code: 'RATE_LIMITED',
+        error: 'Too many requests. Please wait a moment.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      message?: unknown;
+      lang?: unknown;
+      history?: unknown;
+      context?: unknown;
+    };
+
+    const lang = body.lang === 'en' ? 'en' : 'ar';
+    const message = typeof body.message === 'string' ? body.message.trim().slice(0, 500) : '';
+    if (!message) {
+      res.status(400).json({ok: false, code: 'EMPTY_MESSAGE', error: 'Message is required.'});
+      return;
+    }
+
+    if (!geminiAi) {
+      res.status(503).json({
+        ok: false,
+        code: 'AI_NOT_CONFIGURED',
+        error: 'Chat service is temporarily unavailable.',
+      });
+      return;
+    }
+
+    const safeContext =
+      typeof body.context === 'string' ? body.context.trim().slice(0, 2200) : '';
+
+    const rawHistory = Array.isArray(body.history) ? body.history.slice(-6) : [];
+    const historyLines = rawHistory
+      .filter((item): item is {role?: unknown; text?: unknown} => Boolean(item && typeof item === 'object'))
+      .map((item) => {
+        const speaker = item.role === 'assistant' ? 'Assistant' : 'Visitor';
+        const txt = typeof item.text === 'string' ? item.text.trim().slice(0, 400) : '';
+        return txt ? `${speaker}: ${txt}` : '';
+      })
+      .filter(Boolean)
+      .join('\n');
+
+    const systemInstruction =
+      lang === 'ar'
+        ? [
+            'أنت المساعد الرسمي الذكي لموقع المطور "محمد رامي" (Mohamed Rami — Web Developer).',
+            'مهمتك الحصرية: الرد فقط على الأسئلة المتعلقة بخدمات محمد رامي، تطوير المواقع، المنيو الإلكتروني للمطاعم، المتاجر ولوحات التحكم، الباقات والأسعار (بالجنيه المصري ج.م)، طرق الدفع المتاحة (فودافون كاش وإنستاباي فقط — لا يوجد باي بال إطلاقاً)، مدة التنفيذ، المشاريع السابقة، التواصل، والدعم الفني.',
+            'قواعد صارمة:',
+            '1) إذا سأل الزائر عن أي موضوع خارج إطار العمل والموقع (مثل: الطبخ، الرياضة، السياسة، الدراسة، البرمجة العامة غير المرتبطة بحجز مشروع، كتابة قصص/واجبات، أخبار، نكت، صحة، إلخ)، اعتذر بلطف وبجملة واحدة فقط ووجّهه لسؤالك عن خدمات الموقع أو التواصل مع الدعم الفني.',
+            '2) التزم باللباقة والاختصار والوضوح (3-5 أسطر كحد أقصى غالباً). استخدم اللهجة العربية الواضحة والاحترافية.',
+            '3) لا تذكر أبداً أنك تعتمد على شركة أو نموذج محدد، ولا تذكر باي بال كوسيلة دفع.',
+            '4) استخدم معلومات الموقع التالية كمصدر الحقيقة الوحيد للأسعار والخدمات:',
+            safeContext || 'طرق الدفع: فودافون كاش وإنستاباي. واتساب: 01153925722.',
+          ].join('\n')
+        : [
+            'You are the official smart work assistant on the portfolio website of Mohamed Rami (Web Developer).',
+            'Your EXCLUSIVE purpose: answer ONLY questions related to Mohamed Rami’s web development services, restaurant digital menus, business sites, dashboards, packages and pricing, accepted payment methods (Vodafone Cash and InstaPay ONLY — PayPal is NOT supported), delivery timelines, past projects, booking process, contact info, and technical support.',
+            'Strict rules:',
+            '1) If the visitor asks anything outside this website/work scope (recipes, sports, politics, homework, general coding tutorials, jokes, news, medical advice, etc.), politely decline in one short sentence and invite them to ask about Mohamed Rami’s services or packages.',
+            '2) Keep replies concise, helpful, and friendly (around 2-5 short lines).',
+            '3) Never claim to be powered by a specific third-party vendor or model, and never mention PayPal as an available payment method.',
+            '4) Rely on the following live website context as your source of truth:',
+            safeContext || 'Payment methods: Vodafone Cash & InstaPay. WhatsApp: 01153925722.',
+          ].join('\n');
+
+    const prompt = historyLines
+      ? `${historyLines}\nVisitor: ${message}`
+      : message;
+
+    try {
+      const interaction = await geminiAi.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction: systemInstruction,
+        input: prompt,
+      });
+
+      const reply = extractInteractionText(interaction);
+      if (!reply) {
+        res.status(502).json({ok: false, code: 'EMPTY_REPLY', error: 'No response generated.'});
+        return;
+      }
+
+      res.json({ok: true, reply});
+    } catch {
+      res.status(502).json({
+        ok: false,
+        code: 'AI_ERROR',
+        error: 'Could not process the message right now.',
+      });
+    }
   });
 
   app.use('/api', apiRouter);

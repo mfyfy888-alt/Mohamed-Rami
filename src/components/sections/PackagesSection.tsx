@@ -38,7 +38,6 @@ import {Reveal} from '../Reveal';
 const METHOD_LABELS: Record<PaymentMethod, {ar: string; en: string}> = {
   vodafone_cash: {ar: 'فودافون كاش', en: 'Vodafone Cash'},
   instapay: {ar: 'إنستاباي', en: 'InstaPay'},
-  paypal: {ar: 'باي بال', en: 'PayPal'},
 };
 
 interface BookingConfirmation {
@@ -187,9 +186,6 @@ export const PackagesSection: React.FC = () => {
   }
   if (paymentSettings.instapayEnabled) {
     enabledMethodNames.push(lang === 'ar' ? 'إنستاباي' : 'InstaPay');
-  }
-  if (paymentSettings.paypalEnabled) {
-    enabledMethodNames.push(lang === 'ar' ? 'باي بال' : 'PayPal');
   }
 
   return (

@@ -3,7 +3,6 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  CreditCard,
   ShieldCheck,
   Smartphone,
   Wallet,
@@ -129,53 +128,6 @@ const GUIDE_DATA: Record<
     accentClass: 'text-[#A78BFA]',
     iconBgClass: 'border-[#A78BFA]/30 bg-[#A78BFA]/10',
   },
-  paypal: {
-    label: {ar: 'باي بال', en: 'PayPal'},
-    badge: {ar: 'للعملاء خارج مصر', en: 'International Clients'},
-    subtitle: {
-      ar: 'خيار آمن وسهل للعملاء الدوليين للدفع عبر رصيد PayPal أو البطاقات البنكية العالمية.',
-      en: 'Secure online payment option for international clients using a PayPal balance or global credit/debit cards.',
-    },
-    steps: [
-      {
-        title: {ar: 'اختر «باي بال» داخل نافذة الدفع', en: 'Select PayPal inside checkout'},
-        body: {
-          ar: 'من قسم الباقات، اضغط «ادفع واحجز الباقة» ثم انتقل إلى تبويب «باي بال (PayPal)».',
-          en: 'Open the payment modal from any package and choose the PayPal tab.',
-        },
-      },
-      {
-        title: {ar: 'افتح رابط PayPal الرسمي وأتمم الدفع', en: 'Open the official PayPal link & pay'},
-        body: {
-          ar: 'اضغط «الانتقال للدفع عبر PayPal» لإتمام العملية بأمان على موقع PayPal الرسمي (بالمبلغ المتفق عليه).',
-          en: 'Click Pay with PayPal to complete payment securely on the official PayPal site for the agreed amount.',
-        },
-      },
-      {
-        title: {
-          ar: 'أرسل بيانات العملية مع اسكرين الدفع',
-          en: 'Submit Transaction ID & receipt screenshot',
-        },
-        body: {
-          ar: 'ارجع لنافذة الحجز وأدخل اسمك، رقم واتساب، بريد PayPal أو رقم العملية، وأرفق صورة تأكيد الدفع (إجباري).',
-          en: 'Return to the checkout modal, enter your name, WhatsApp number, PayPal email or Transaction ID, and attach a payment screenshot (required).',
-        },
-      },
-      {
-        title: {ar: 'التأكيد والبدء الفوري', en: 'Confirmation & immediate kickoff'},
-        body: {
-          ar: 'بمجرد مراجعة وصول الدفعة، تتغير حالة طلبك إلى «مفعّلة» وتصلك رسالة تأكيد على واتساب للبدء في مشروعك.',
-          en: 'As soon as payment clears, your package flips to Active and you receive a WhatsApp confirmation to start your project.',
-        },
-      },
-    ],
-    tip: {
-      ar: 'إن لم يكن رابط PayPal ظاهراً أو كنت تحتاج فاتورة مخصصة، يمكنك طلبه فوراً عبر زر واتساب.',
-      en: 'If no PayPal link is listed or you need a custom invoice, request one directly via WhatsApp.',
-    },
-    accentClass: 'text-[#38BDF8]',
-    iconBgClass: 'border-[#38BDF8]/30 bg-[#38BDF8]/10',
-  },
 };
 
 export const PaymentGuideModal: React.FC<PaymentGuideModalProps> = ({onClose}) => {
@@ -203,14 +155,12 @@ export const PaymentGuideModal: React.FC<PaymentGuideModalProps> = ({onClose}) =
   };
 
   const guide = GUIDE_DATA[activeMethod];
-  const methods: PaymentMethod[] = ['vodafone_cash', 'instapay', 'paypal'];
+  const methods: PaymentMethod[] = ['vodafone_cash', 'instapay'];
 
   const activeHandleValue =
     activeMethod === 'vodafone_cash'
       ? paymentSettings.vodafoneNumber
-      : activeMethod === 'instapay'
-        ? paymentSettings.instapayHandle
-        : '';
+      : paymentSettings.instapayHandle;
 
   const helpWhatsappUrl = buildDynamicWhatsAppUrl(
     lang === 'ar'
@@ -240,8 +190,8 @@ export const PaymentGuideModal: React.FC<PaymentGuideModalProps> = ({onClose}) =
             </h2>
             <p className="mt-1 text-xs text-[#94A3B8]">
               {lang === 'ar'
-                ? 'شرح خطوة بخطوة للدفع عبر فودافون كاش، إنستاباي، وباي بال.'
-                : 'Step-by-step instructions for Vodafone Cash, InstaPay, and PayPal.'}
+                ? 'شرح خطوة بخطوة للدفع عبر فودافون كاش وإنستاباي.'
+                : 'Step-by-step instructions for Vodafone Cash and InstaPay.'}
             </p>
           </div>
           <button
@@ -257,16 +207,11 @@ export const PaymentGuideModal: React.FC<PaymentGuideModalProps> = ({onClose}) =
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
           {/* Method tabs */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {methods.map((method) => {
               const item = GUIDE_DATA[method];
               const isSelected = activeMethod === method;
-              const Icon =
-                method === 'vodafone_cash'
-                  ? Smartphone
-                  : method === 'instapay'
-                    ? Wallet
-                    : CreditCard;
+              const Icon = method === 'vodafone_cash' ? Smartphone : Wallet;
               return (
                 <button
                   key={method}
