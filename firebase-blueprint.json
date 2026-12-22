@@ -320,13 +320,15 @@
     },
     "SupportReply": {
       "title": "SupportReply",
-      "description": "PII-free mirror allowing a visitor with the exact unguessable ticketId to receive real-time admin support replies.",
+      "description": "PII-free mirror allowing a visitor with the exact unguessable ticketId to receive real-time admin support replies and confirm whether their issue was resolved.",
       "type": "object",
       "properties": {
         "issueType": { "type": "string", "enum": ["booking_payment", "pricing_services", "existing_project", "technical_issue", "other"] },
         "status": { "type": "string", "enum": ["new", "in_progress", "resolved"] },
         "adminReply": { "type": "string", "maxLength": 1500 },
         "replyCount": { "type": "number" },
+        "resolutionFeedback": { "type": "string", "enum": ["pending", "resolved", "not_resolved"] },
+        "resolutionReplyCount": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

@@ -4,7 +4,6 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  FileDown,
   Loader2,
   LogIn,
   Package,
@@ -28,7 +27,7 @@ import {
   fetchClientBookings,
   type BookingDoc,
 } from '../lib/bookingsService';
-import {triggerBookingModal} from '../components/CommandPalette';
+import {triggerBookingModal} from '../lib/bookingEvents';
 import {WhatsAppIcon} from '../components/SocialIcons';
 
 const PROJECT_STAGES: Array<{key: ProjectStage; ar: string; en: string}> = [
@@ -197,13 +196,6 @@ export const ClientPortalPage: React.FC = () => {
               <Printer className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{lang === 'ar' ? 'طباعة الملخص' : 'Print Summary'}</span>
             </button>
-            <Link
-              to="/resume"
-              className="col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#6366F1]/35 bg-[#121A33] px-4 text-xs font-semibold text-[#F1F5F9] hover:border-[#22D3EE] sm:col-span-1"
-            >
-              <FileDown className="h-3.5 w-3.5 shrink-0" />
-              <span>{lang === 'ar' ? 'الملف التعريفي PDF' : 'Portfolio PDF'}</span>
-            </Link>
           </div>
         </div>
 

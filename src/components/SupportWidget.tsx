@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {AnimatePresence, motion} from 'framer-motion';
 import {
   AlertCircle,
@@ -11,6 +11,8 @@ import {
   MessageSquareReply,
   Plus,
   Send,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   X,
 } from 'lucide-react';
@@ -18,11 +20,15 @@ import {useLocation} from 'react-router-dom';
 import {useLanguage} from '../context/LanguageContext';
 import {useSiteData} from '../context/SiteDataContext';
 import {useClientAuth} from '../context/ClientAuthContext';
-import {useSupportReplies} from '../context/SupportRepliesContext';
+import {
+  isSupportThreadResolved,
+  useSupportReplies,
+} from '../context/SupportRepliesContext';
 import {isAdminPathname} from '../lib/adminRoute';
 import {
   ISSUE_TYPE_LABELS,
   SUPPORT_STATUS_META,
+  submitSupportResolutionFeedback,
   submitSupportTicket,
   type SupportIssueType,
 } from '../lib/supportService';
@@ -58,6 +64,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
     setActiveView,
     markAllRepliesSeen,
     removeThread,
+    clearResolvedThreads,
   } = useSupportReplies();
 
   const [internalOpen, setInternalOpen] = useState(false);
@@ -75,6 +82,9 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [ticketId, setTicketId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
+  const [feedbackBusyId, setFeedbackBusyId] = useState<string | null>(null);
+  const [feedbackError, setFeedbackError] = useState<Record<string, string>>({});
+  const prevOpenRef = useRef(open);
 
   useEffect(() => {
     if (user?.displayName && !name) {
@@ -88,6 +98,29 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
       markAllRepliesSeen();
     }
   }, [open, activeView, unreadCount, markAllRepliesSeen]);
+
+  const resetForm = () => {
+    setTicketId(null);
+    setMessage('');
+    setIssueType('booking_payment');
+    setError(null);
+  };
+
+  // Whenever the widget closes (X, Close, Escape, backdrop, or hub toggle),
+  // dismiss the "submitted successfully" screen so it never reappears,
+  // remove only client-confirmed resolved tickets (never unresolved/pending ones),
+  // and reset to a clean new request view for the next open.
+  useEffect(() => {
+    if (prevOpenRef.current && !open) {
+      setTicketId(null);
+      setMessage('');
+      setIssueType('booking_payment');
+      setError(null);
+      clearResolvedThreads();
+      setActiveView('new');
+    }
+    prevOpenRef.current = open;
+  }, [open, clearResolvedThreads, setActiveView]);
 
   useEffect(() => {
     if (!open) return;
@@ -104,13 +137,6 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
   if (isAdminPathname(pathname)) {
     return null;
   }
-
-  const resetForm = () => {
-    setTicketId(null);
-    setMessage('');
-    setIssueType('booking_payment');
-    setError(null);
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,6 +190,34 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
       window.setTimeout(() => setCopiedId(false), 1800);
     } catch {
       // Ignore clipboard permission errors
+    }
+  };
+
+  const handleResolutionFeedback = async (
+    id: string,
+    replyCount: number,
+    feedback: 'resolved' | 'not_resolved',
+  ) => {
+    if (replyCount <= 0) return;
+    setFeedbackBusyId(id);
+    setFeedbackError((prev) => {
+      if (!(id in prev)) return prev;
+      const next = {...prev};
+      delete next[id];
+      return next;
+    });
+    try {
+      await submitSupportResolutionFeedback(id, replyCount, feedback);
+    } catch {
+      setFeedbackError((prev) => ({
+        ...prev,
+        [id]:
+          lang === 'ar'
+            ? 'تعذر حفظ ردك الآن. حاول مرة أخرى.'
+            : 'Could not save your feedback right now. Please try again.',
+      }));
+    } finally {
+      setFeedbackBusyId(null);
     }
   };
 
@@ -324,6 +378,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                       const issueLabel =
                         ISSUE_TYPE_LABELS[thread.issueType]?.[lang] || thread.issueType;
                       const hasReply = Boolean(thread.adminReply.trim());
+                      const isResolved = isSupportThreadResolved(thread);
                       const updatedLabel = new Date(thread.updatedAtMs).toLocaleString(
                         lang === 'ar' ? 'ar-EG' : 'en-US',
                         {
@@ -354,15 +409,17 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                                 {issueLabel}
                               </span>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => removeThread(thread.id)}
-                              title={lang === 'ar' ? 'إزالة من القائمة' : 'Remove from list'}
-                              aria-label={lang === 'ar' ? 'إزالة من القائمة' : 'Remove from list'}
-                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#64748B] hover:bg-red-950/30 hover:text-red-400 cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            {isResolved && (
+                              <button
+                                type="button"
+                                onClick={() => removeThread(thread.id)}
+                                title={lang === 'ar' ? 'إزالة من القائمة' : 'Remove from list'}
+                                aria-label={lang === 'ar' ? 'إزالة من القائمة' : 'Remove from list'}
+                                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#64748B] hover:bg-red-950/30 hover:text-red-400 cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                           </div>
 
                           {/* Original user message */}
@@ -375,22 +432,137 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                             </p>
                           </div>
 
-                          {/* Admin live reply */}
+                          {/* Admin live reply + resolution feedback */}
                           {hasReply ? (
-                            <div className="rounded-xl border border-emerald-400/45 bg-gradient-to-br from-emerald-500/15 via-[#0E2433] to-[#122040] px-3.5 py-3 text-xs space-y-1.5 shadow-[0_6px_22px_rgba(16,185,129,0.12)]">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1.5 font-bold text-emerald-300">
-                                  <MessageSquareReply className="h-3.5 w-3.5" />
-                                  {lang === 'ar' ? 'رد الدعم الفني' : 'Support Reply'}
-                                </span>
-                                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-100/70 tabular-nums">
-                                  <Clock className="h-3 w-3" />
-                                  {updatedLabel}
-                                </span>
+                            <div className="space-y-2.5">
+                              <div className="rounded-xl border border-emerald-400/45 bg-gradient-to-br from-emerald-500/15 via-[#0E2433] to-[#122040] px-3.5 py-3 text-xs space-y-1.5 shadow-[0_6px_22px_rgba(16,185,129,0.12)]">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="inline-flex items-center gap-1.5 font-bold text-emerald-300">
+                                    <MessageSquareReply className="h-3.5 w-3.5" />
+                                    {lang === 'ar' ? 'رد الدعم الفني' : 'Support Reply'}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 text-[10px] text-emerald-100/70 tabular-nums">
+                                    <Clock className="h-3 w-3" />
+                                    {updatedLabel}
+                                  </span>
+                                </div>
+                                <p className="whitespace-pre-line text-sm leading-relaxed text-[#F8FAFC]">
+                                  {thread.adminReply}
+                                </p>
                               </div>
-                              <p className="whitespace-pre-line text-sm leading-relaxed text-[#F8FAFC]">
-                                {thread.adminReply}
-                              </p>
+
+                              {thread.replyCount > 0 && (() => {
+                                const hasAnsweredCurrent =
+                                  thread.resolutionReplyCount === thread.replyCount &&
+                                  (thread.resolutionFeedback === 'resolved' ||
+                                    thread.resolutionFeedback === 'not_resolved');
+                                const isSubmittingFeedback = feedbackBusyId === thread.id;
+                                const threadErr = feedbackError[thread.id];
+                                const followUpWaUrl = buildDynamicWhatsAppUrl(
+                                  lang === 'ar'
+                                    ? `السلام عليكم، بخصوص تذكرة الدعم رقم (${thread.id}) — المشكلة لسه محتاجة متابعة.`
+                                    : `Hello, regarding support ticket (${thread.id}) — the issue still needs follow-up.`,
+                                );
+
+                                if (hasAnsweredCurrent && thread.resolutionFeedback === 'resolved') {
+                                  return (
+                                    <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-200">
+                                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                                      <span>
+                                        {lang === 'ar'
+                                          ? 'شكراً لك! تم تأكيد حل المشكلة.'
+                                          : 'Thank you! Your issue is marked as resolved.'}
+                                      </span>
+                                    </div>
+                                  );
+                                }
+
+                                if (
+                                  hasAnsweredCurrent &&
+                                  thread.resolutionFeedback === 'not_resolved'
+                                ) {
+                                  return (
+                                    <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs space-y-2">
+                                      <div className="flex items-start gap-2 text-amber-200">
+                                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                                        <span className="leading-relaxed">
+                                          {lang === 'ar'
+                                            ? 'تم إبلاغ الدعم إن المشكلة لسه ماتحلتش — هيتابعوا معاك فوراً.'
+                                            : 'Support has been notified that this still needs attention — we will follow up shortly.'}
+                                        </span>
+                                      </div>
+                                      <a
+                                        href={followUpWaUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-[11px] font-semibold text-[#052E16] transition-colors hover:bg-[#1DA851] hover:text-white"
+                                      >
+                                        <WhatsAppIcon className="h-3.5 w-3.5" />
+                                        <span>
+                                          {lang === 'ar'
+                                            ? 'تواصل أسرع عبر واتساب'
+                                            : 'Follow up faster on WhatsApp'}
+                                        </span>
+                                      </a>
+                                    </div>
+                                  );
+                                }
+
+                                return (
+                                  <div className="rounded-xl border border-[#22D3EE]/30 bg-[#0B1020]/90 px-3.5 py-3 space-y-2.5">
+                                    <p className="text-xs font-semibold text-[#F1F5F9]">
+                                      {lang === 'ar'
+                                        ? 'هل مشكلتك اتحلت؟'
+                                        : 'Did this resolve your issue?'}
+                                    </p>
+                                    <div className="grid grid-cols-2 gap-2">
+                                      <button
+                                        type="button"
+                                        disabled={isSubmittingFeedback}
+                                        onClick={() =>
+                                          void handleResolutionFeedback(
+                                            thread.id,
+                                            thread.replyCount,
+                                            'resolved',
+                                          )
+                                        }
+                                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 disabled:opacity-60 cursor-pointer"
+                                      >
+                                        {isSubmittingFeedback ? (
+                                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        ) : (
+                                          <ThumbsUp className="h-3.5 w-3.5" />
+                                        )}
+                                        <span>{lang === 'ar' ? 'نعم، اتحلت' : 'Yes, resolved'}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isSubmittingFeedback}
+                                        onClick={() =>
+                                          void handleResolutionFeedback(
+                                            thread.id,
+                                            thread.replyCount,
+                                            'not_resolved',
+                                          )
+                                        }
+                                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-amber-500/45 bg-amber-500/12 px-3 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/22 disabled:opacity-60 cursor-pointer"
+                                      >
+                                        {isSubmittingFeedback ? (
+                                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        ) : (
+                                          <ThumbsDown className="h-3.5 w-3.5" />
+                                        )}
+                                        <span>{lang === 'ar' ? 'لا، لسه' : 'No, still open'}</span>
+                                      </button>
+                                    </div>
+                                    {threadErr && (
+                                      <p role="alert" className="text-[11px] text-red-300">
+                                        {threadErr}
+                                      </p>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </div>
                           ) : (
                             <div className="flex items-center gap-2 rounded-xl border border-dashed border-[#6366F1]/30 bg-[#0B1020]/60 px-3 py-2.5 text-xs text-[#94A3B8]">
@@ -462,7 +634,10 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                     <div className="flex flex-col gap-2.5 pt-2">
                       <button
                         type="button"
-                        onClick={() => setActiveView('replies')}
+                        onClick={() => {
+                          resetForm();
+                          setActiveView('replies');
+                        }}
                         className="inline-flex h-11 items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-semibold text-white cursor-pointer"
                       >
                         <MessageSquareReply className="h-4 w-4" />

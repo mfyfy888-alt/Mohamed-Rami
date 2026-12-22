@@ -5,13 +5,10 @@ import {useSEO} from '../hooks/useSEO';
 import {HeroSection} from '../components/sections/HeroSection';
 import {TechMarqueeRibbon} from '../components/motion/TechMarqueeRibbon';
 import {ProjectsSection} from '../components/sections/ProjectsSection';
-import {CraftShowcaseSection} from '../components/sections/CraftShowcaseSection';
 import {AboutSection} from '../components/sections/AboutSection';
 import {ProcessSection} from '../components/sections/ProcessSection';
 import {PackagesSection} from '../components/sections/PackagesSection';
-import {CostCalculatorSection} from '../components/sections/CostCalculatorSection';
 import {StatsSection, TestimonialsSection} from '../components/sections/StatsAndTestimonials';
-import {BlogPreviewSection} from '../components/sections/BlogPreviewSection';
 import {FaqSection} from '../components/sections/FaqSection';
 import {ContactSection} from '../components/sections/ContactSection';
 
@@ -59,13 +56,10 @@ export const HomePage: React.FC = () => {
       <StatsSection />
       <TechMarqueeRibbon />
       <ProjectsSection />
-      <CraftShowcaseSection />
       <AboutSection />
       <ProcessSection />
       <PackagesSection />
-      <CostCalculatorSection />
       <TestimonialsSection />
-      <BlogPreviewSection />
       <FaqSection />
       <ContactSection />
     </>

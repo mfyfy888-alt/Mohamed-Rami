@@ -12,7 +12,9 @@ import {
   CreditCard,
   HelpCircle,
   Loader2,
+  RefreshCw,
   Search,
+  ShieldCheck,
   Sparkles,
   Tag,
   X,
@@ -33,6 +35,7 @@ import {
   type ProjectStage,
 } from '../../lib/paymentService';
 import {computeDiscountPercent, formatPackagePrice} from '../../lib/priceFormatter';
+import {getPackageTierMeta} from '../../lib/packageMeta';
 import {WhatsAppIcon} from '../SocialIcons';
 import {PaymentModal} from '../PaymentModal';
 import {PaymentGuideModal} from '../PaymentGuideModal';
@@ -523,6 +526,7 @@ export const PackagesSection: React.FC = () => {
             const pkgOrder = latestByPackage[pkg.id];
             const isPkgActive = pkgOrder?.status === 'verified';
             const isPkgPending = pkgOrder?.status === 'pending';
+            const tierMeta = getPackageTierMeta(pkg, index, settings.packages.length);
 
             return (
               <Reveal key={pkg.id} delay={index * 0.07} className="flex">
@@ -563,6 +567,9 @@ export const PackagesSection: React.FC = () => {
 
                     {hasVisiblePrice && (
                       <div className="mt-4 sm:mt-5">
+                        <p className="mb-1 text-[11px] font-semibold text-[#94A3B8]">
+                          {lang === 'ar' ? 'يبدأ من' : 'Starting from'}
+                        </p>
                         {hasDiscount ? (
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
@@ -595,6 +602,37 @@ export const PackagesSection: React.FC = () => {
                         )}
                       </div>
                     )}
+
+                    {/* Delivery time, free revisions, and post-launch support */}
+                    <div className="mt-4 grid grid-cols-1 gap-2 rounded-xl border border-[#6366F1]/18 bg-[#0B1020]/55 p-3 text-xs sm:mt-5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[#94A3B8]">
+                          <Clock className="h-3.5 w-3.5 shrink-0 text-[#22D3EE]" aria-hidden="true" />
+                          <span>{lang === 'ar' ? 'مدة التنفيذ:' : 'Delivery:'}</span>
+                        </span>
+                        <span className="font-semibold text-[#F1F5F9]">
+                          {tierMeta.deliveryTime[lang]}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[#94A3B8]">
+                          <RefreshCw className="h-3.5 w-3.5 shrink-0 text-[#818CF8]" aria-hidden="true" />
+                          <span>{lang === 'ar' ? 'التعديلات:' : 'Revisions:'}</span>
+                        </span>
+                        <span className="font-semibold text-[#F1F5F9]">
+                          {tierMeta.revisions[lang]}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[#94A3B8]">
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+                          <span>{lang === 'ar' ? 'الدعم بعد التسليم:' : 'Support:'}</span>
+                        </span>
+                        <span className="font-semibold text-[#F1F5F9]">
+                          {tierMeta.supportDuration[lang]}
+                        </span>
+                      </div>
+                    </div>
 
                     <div className="theme-divider my-5 sm:my-6" />
 

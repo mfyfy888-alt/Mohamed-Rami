@@ -11,10 +11,8 @@ interface SectionDef {
 const HOME_SECTIONS: SectionDef[] = [
   {id: 'hero', ar: 'البداية', en: 'Top'},
   {id: 'projects', ar: 'الأعمال', en: 'Projects'},
-  {id: 'craft', ar: 'المقارنة', en: 'Showcase'},
   {id: 'about', ar: 'عني', en: 'About'},
   {id: 'packages', ar: 'الباقات', en: 'Packages'},
-  {id: 'calculator', ar: 'حساب تكلفة المشروع', en: 'Project Cost'},
   {id: 'faq', ar: 'الأسئلة', en: 'FAQ'},
   {id: 'contact', ar: 'تواصل', en: 'Contact'},
 ];

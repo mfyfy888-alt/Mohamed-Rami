@@ -3,6 +3,7 @@ import {Check, Minus, Sparkles} from 'lucide-react';
 import type {PackageItem} from '../../data/portfolioData';
 import {useLanguage} from '../../context/LanguageContext';
 import {formatPackagePrice} from '../../lib/priceFormatter';
+import {getPackageTierMeta} from '../../lib/packageMeta';
 
 interface PackageComparisonTableProps {
   packages: PackageItem[];
@@ -12,7 +13,7 @@ interface PackageComparisonTableProps {
 interface MatrixRow {
   id: string;
   label: {ar: string; en: string};
-  evaluate: (pkg: PackageItem, index: number, total: number) => boolean | string;
+  evaluate: (pkg: PackageItem, index: number, total: number) => boolean | {ar: string; en: string};
 }
 
 const COMPARISON_ROWS: MatrixRow[] = [
@@ -52,13 +53,19 @@ const COMPARISON_ROWS: MatrixRow[] = [
     evaluate: () => true,
   },
   {
+    id: 'delivery',
+    label: {ar: 'مدة التنفيذ المتوقعة', en: 'Estimated Delivery'},
+    evaluate: (pkg, idx, total) => getPackageTierMeta(pkg, idx, total).deliveryTime,
+  },
+  {
+    id: 'revisions',
+    label: {ar: 'جولات التعديل المجانية', en: 'Free Revisions'},
+    evaluate: (pkg, idx, total) => getPackageTierMeta(pkg, idx, total).revisions,
+  },
+  {
     id: 'support',
     label: {ar: 'دعم فني بعد التسليم', en: 'Post-Launch Support'},
-    evaluate: (_pkg, idx, total) => {
-      if (idx === 0) return '7 أيام';
-      if (idx === total - 1) return '30 يوم';
-      return '14 يوم';
-    },
+    evaluate: (pkg, idx, total) => getPackageTierMeta(pkg, idx, total).supportDuration,
   },
 ];
 
@@ -133,8 +140,13 @@ export const PackageComparisonTable: React.FC<PackageComparisonTableProps> = ({
             <span className="text-xs font-medium text-[#94A3B8]">
               {activeMobilePkg.name[lang]}
             </span>
-            <span className="text-lg font-extrabold brand-gradient-text tabular-nums">
-              {mobilePrice}
+            <span className="flex items-baseline gap-1.5">
+              <span className="text-[10px] font-semibold text-[#94A3B8]">
+                {lang === 'ar' ? 'يبدأ من' : 'From'}
+              </span>
+              <span className="text-lg font-extrabold brand-gradient-text tabular-nums">
+                {mobilePrice}
+              </span>
             </span>
           </div>
         )}
@@ -148,11 +160,9 @@ export const PackageComparisonTable: React.FC<PackageComparisonTableProps> = ({
                   {row.label[lang]}
                 </span>
                 <span className="shrink-0">
-                  {typeof val === 'string' ? (
+                  {typeof val === 'object' ? (
                     <span className="rounded-md border border-[#22D3EE]/30 bg-[#22D3EE]/10 px-2 py-0.5 text-[11px] font-bold text-[#22D3EE]">
-                      {lang === 'ar'
-                        ? val
-                        : val.replace('أيام', 'Days').replace('يوم', 'Days')}
+                      {val[lang]}
                     </span>
                   ) : val ? (
                     <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
@@ -211,8 +221,11 @@ export const PackageComparisonTable: React.FC<PackageComparisonTableProps> = ({
                         <span>{pkg.name[lang]}</span>
                       </span>
                       {activePrice && (
-                        <span className="text-xs font-semibold brand-gradient-text tabular-nums">
-                          {activePrice}
+                        <span className="inline-flex items-baseline gap-1 text-xs font-semibold tabular-nums">
+                          <span className="text-[10px] font-normal text-[#94A3B8]">
+                            {lang === 'ar' ? 'يبدأ من' : 'From'}
+                          </span>
+                          <span className="brand-gradient-text">{activePrice}</span>
                         </span>
                       )}
                     </div>
@@ -239,11 +252,9 @@ export const PackageComparisonTable: React.FC<PackageComparisonTableProps> = ({
                         pkg.recommended ? 'bg-[#6366F1]/6' : ''
                       }`}
                     >
-                      {typeof val === 'string' ? (
+                      {typeof val === 'object' ? (
                         <span className="text-xs font-semibold text-[#22D3EE]">
-                          {lang === 'ar'
-                            ? val
-                            : val.replace('أيام', 'Days').replace('يوم', 'Days')}
+                          {val[lang]}
                         </span>
                       ) : val ? (
                         <Check

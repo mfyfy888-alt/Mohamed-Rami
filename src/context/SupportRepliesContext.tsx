@@ -14,10 +14,12 @@ import {
   getSavedClientTickets,
   markAllTicketRepliesSeenLocal,
   removeSavedClientTicketLocal,
+  removeSavedClientTicketsLocal,
   subscribeSupportReply,
   type SavedClientTicket,
   type SupportIssueType,
   type SupportReplyDoc,
+  type SupportResolutionFeedback,
   type SupportTicketStatus,
 } from '../lib/supportService';
 
@@ -29,9 +31,24 @@ export interface ClientSupportThread {
   status: SupportTicketStatus;
   adminReply: string;
   replyCount: number;
+  resolutionFeedback: SupportResolutionFeedback;
+  resolutionReplyCount: number;
   seenReplyCount: number;
   unreadCount: number;
   updatedAtMs: number;
+}
+
+export function isSupportThreadResolved(
+  thread: Pick<
+    ClientSupportThread,
+    'replyCount' | 'resolutionFeedback' | 'resolutionReplyCount'
+  >,
+): boolean {
+  return (
+    thread.replyCount > 0 &&
+    thread.resolutionReplyCount === thread.replyCount &&
+    thread.resolutionFeedback === 'resolved'
+  );
 }
 
 interface SupportRepliesContextValue {
@@ -45,6 +62,7 @@ interface SupportRepliesContextValue {
   openSupportToReplies: () => void;
   markAllRepliesSeen: () => void;
   removeThread: (ticketId: string) => void;
+  clearResolvedThreads: () => number;
   activeView: 'new' | 'replies';
   setActiveView: (view: 'new' | 'replies') => void;
 }
@@ -166,6 +184,8 @@ export const SupportRepliesProvider: React.FC<{children: React.ReactNode}> = ({c
         status: live?.status || 'new',
         adminReply,
         replyCount,
+        resolutionFeedback: live?.resolutionFeedback ?? 'pending',
+        resolutionReplyCount: live?.resolutionReplyCount ?? 0,
         seenReplyCount: t.seenReplyCount || 0,
         unreadCount,
         updatedAtMs,
@@ -224,6 +244,22 @@ export const SupportRepliesProvider: React.FC<{children: React.ReactNode}> = ({c
     });
   }, []);
 
+  const clearResolvedThreads = useCallback((): number => {
+    const resolvedIds = threads
+      .filter((t) => isSupportThreadResolved(t))
+      .map((t) => t.id);
+    if (resolvedIds.length === 0) return 0;
+    removeSavedClientTicketsLocal(resolvedIds);
+    setReplyMap((prev) => {
+      const next = {...prev};
+      for (const id of resolvedIds) {
+        delete next[id];
+      }
+      return next;
+    });
+    return resolvedIds.length;
+  }, [threads]);
+
   const value = useMemo<SupportRepliesContextValue>(
     () => ({
       threads,
@@ -236,6 +272,7 @@ export const SupportRepliesProvider: React.FC<{children: React.ReactNode}> = ({c
       openSupportToReplies,
       markAllRepliesSeen,
       removeThread,
+      clearResolvedThreads,
       activeView,
       setActiveView,
     }),
@@ -249,6 +286,7 @@ export const SupportRepliesProvider: React.FC<{children: React.ReactNode}> = ({c
       openSupportToReplies,
       markAllRepliesSeen,
       removeThread,
+      clearResolvedThreads,
       activeView,
     ],
   );

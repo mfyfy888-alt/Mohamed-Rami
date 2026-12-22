@@ -10,7 +10,6 @@ import {Navbar} from './components/Navbar';
 import {Footer} from './components/Footer';
 import {FloatingActionHub} from './components/FloatingActionHub';
 import {AuthModal} from './components/AuthModal';
-import {CommandPalette} from './components/CommandPalette';
 import {BookingModal} from './components/BookingModal';
 import {SectionNavDots} from './components/SectionNavDots';
 import {OfflineIndicator} from './components/PWAControls';
@@ -20,7 +19,6 @@ import {WelcomeBanner} from './components/WelcomeBanner';
 import {SupportReplyBanner} from './components/SupportReplyBanner';
 import {SignOutToast} from './components/SignOutToast';
 import {ScrollProgressRail} from './components/motion/ScrollProgressRail';
-import {AmbientCursorSpotlight} from './components/motion/AmbientCursorSpotlight';
 import {SupportRepliesProvider} from './context/SupportRepliesContext';
 import {ADMIN_PATH, isAdminPathname} from './lib/adminRoute';
 
@@ -30,7 +28,6 @@ const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
 const ClientPortalPage = lazy(() => import('./pages/ClientPortalPage'));
 const BlogListPage = lazy(() => import('./pages/BlogListPage'));
 const BlogPostPage = lazy(() => import('./pages/BlogPostPage'));
-const PortfolioPdfPage = lazy(() => import('./pages/PortfolioPdfPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 
@@ -57,7 +54,6 @@ const AppShell: React.FC = () => {
     <>
       <ScrollToTop />
       {!isAdminRoute && <ScrollProgressRail />}
-      {!isAdminRoute && <AmbientCursorSpotlight />}
       {!isAdminRoute && <LogoIntroSplash />}
       <div className="flex min-h-screen flex-col bg-[#0B1020] text-[#F1F5F9]">
         {!isAdminRoute && <SupportReplyBanner />}
@@ -79,7 +75,6 @@ const AppShell: React.FC = () => {
                   <Route path="/portal" element={<ClientPortalPage />} />
                   <Route path="/blog" element={<BlogListPage />} />
                   <Route path="/blog/:slug" element={<BlogPostPage />} />
-                  <Route path="/resume" element={<PortfolioPdfPage />} />
                   <Route path="/privacy" element={<PrivacyPage />} />
                   <Route path={ADMIN_PATH} element={<AdminPage />} />
                   <Route path={`${ADMIN_PATH}/*`} element={<AdminPage />} />
@@ -92,7 +87,6 @@ const AppShell: React.FC = () => {
         {!isAdminRoute && <Footer />}
         {!isAdminRoute && <SectionNavDots />}
         {!isAdminRoute && <FloatingActionHub />}
-        {!isAdminRoute && <CommandPalette />}
         {!isAdminRoute && <BookingModal />}
         {!isAdminRoute && <AuthModal />}
         <SignOutToast />

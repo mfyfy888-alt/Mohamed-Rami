@@ -8,7 +8,6 @@ import {
   LogOut,
   Menu,
   Moon,
-  Search,
   Sun,
   UserCheck,
   X,
@@ -18,7 +17,6 @@ import {SITE_CONFIG, UI_TEXT} from '../data/portfolioData';
 import {useLanguage} from '../context/LanguageContext';
 import {useTheme} from '../context/ThemeContext';
 import {useClientAuth} from '../context/ClientAuthContext';
-import {triggerCommandPalette} from './CommandPalette';
 import {PWAInstallButton} from './PWAControls';
 
 const LOGO_SRC = '/assets/aistudio/image_5cc226d6.png';
@@ -272,16 +270,6 @@ export const Navbar: React.FC = () => {
 
           <button
             type="button"
-            onClick={triggerCommandPalette}
-            aria-label={lang === 'ar' ? 'بحث سريع (Ctrl+K)' : 'Quick search (Ctrl+K)'}
-            title="Ctrl + K"
-            className="hidden h-9 w-9 items-center justify-center rounded-full border border-[#6366F1]/30 bg-[#121A33] text-[#94A3B8] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE] sm:inline-flex cursor-pointer"
-          >
-            <Search className="h-4 w-4" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
             onClick={toggleTheme}
             aria-label={
               isDark
@@ -341,21 +329,6 @@ export const Navbar: React.FC = () => {
             className="overflow-hidden border-b border-[#6366F1]/25 bg-[#0C1327]/96 backdrop-blur-2xl md:hidden"
           >
             <nav className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-4">
-              {/* Mobile Quick Search trigger (opens Command Palette) */}
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  window.setTimeout(() => triggerCommandPalette(), 120);
-                }}
-                className="flex h-11 w-full items-center gap-2.5 rounded-2xl border border-[#22D3EE]/30 bg-[#121A33]/90 px-4 text-start text-xs font-medium text-[#94A3B8] transition-colors active:bg-[#1B2547] hover:border-[#22D3EE] hover:text-[#22D3EE] cursor-pointer"
-              >
-                <Search className="h-4 w-4 shrink-0 text-[#22D3EE]" aria-hidden="true" />
-                <span>
-                  {lang === 'ar' ? 'بحث سريع عن قسم أو مشروع...' : 'Quick search sections or projects...'}
-                </span>
-              </button>
-
               {/* Mobile Account Card */}
               {user ? (
                 <div className="mb-1 flex items-center justify-between gap-3 rounded-2xl border border-[#6366F1]/30 bg-[#121A33] p-3">
@@ -427,28 +400,12 @@ export const Navbar: React.FC = () => {
                   </button>
                 ))}
                 <Link
-                  to="/blog"
-                  onClick={() => setMobileOpen(false)}
-                  className="flex h-12 w-full items-center justify-between border-t border-[#6366F1]/15 px-4 text-start text-sm font-medium text-[#E2E8F0] transition-colors hover:bg-[#1B2547] hover:text-[#22D3EE]"
-                >
-                  <span>{lang === 'ar' ? 'المدونة والنصائح' : 'Blog'}</span>
-                  <NavArrow className="h-4 w-4 text-[#64748B]" />
-                </Link>
-                <Link
                   to="/portal"
                   onClick={() => setMobileOpen(false)}
                   className="flex h-12 w-full items-center justify-between border-t border-[#6366F1]/15 px-4 text-start text-sm font-medium text-[#22D3EE] transition-colors hover:bg-[#1B2547]"
                 >
                   <span>{lang === 'ar' ? 'بوابة العميل' : 'Client Portal'}</span>
                   <NavArrow className="h-4 w-4" />
-                </Link>
-                <Link
-                  to="/resume"
-                  onClick={() => setMobileOpen(false)}
-                  className="flex h-12 w-full items-center justify-between border-t border-[#6366F1]/15 px-4 text-start text-sm font-medium text-[#E2E8F0] transition-colors hover:bg-[#1B2547] hover:text-[#22D3EE]"
-                >
-                  <span>{lang === 'ar' ? 'الملف التعريفي (PDF)' : 'Portfolio PDF'}</span>
-                  <NavArrow className="h-4 w-4 text-[#64748B]" />
                 </Link>
               </div>
 

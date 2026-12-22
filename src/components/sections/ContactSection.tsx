@@ -6,7 +6,7 @@ import {useLanguage} from '../../context/LanguageContext';
 import {useSiteData} from '../../context/SiteDataContext';
 import {useClientAuth} from '../../context/ClientAuthContext';
 import {trackAnalyticsEvent} from '../../lib/analyticsService';
-import {triggerBookingModal} from '../CommandPalette';
+import {triggerBookingModal} from '../../lib/bookingEvents';
 import {FacebookIcon, WhatsAppIcon} from '../SocialIcons';
 import {Reveal} from '../Reveal';
 

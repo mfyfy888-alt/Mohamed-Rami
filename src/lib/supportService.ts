@@ -25,6 +25,8 @@ export type SupportIssueType =
 
 export type SupportTicketStatus = 'new' | 'in_progress' | 'resolved';
 
+export type SupportResolutionFeedback = 'pending' | 'resolved' | 'not_resolved';
+
 export interface SupportTicketInput {
   name: string;
   phone: string;
@@ -37,6 +39,8 @@ export interface SupportTicketDoc extends SupportTicketInput {
   status: SupportTicketStatus;
   adminReply?: string;
   replyCount?: number;
+  resolutionFeedback?: SupportResolutionFeedback;
+  resolutionReplyCount?: number;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -47,6 +51,8 @@ export interface SupportReplyDoc {
   status: SupportTicketStatus;
   adminReply: string;
   replyCount: number;
+  resolutionFeedback: SupportResolutionFeedback;
+  resolutionReplyCount: number;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -176,6 +182,16 @@ export function removeSavedClientTicketLocal(ticketId: string): void {
   }
 }
 
+export function removeSavedClientTicketsLocal(ticketIds: string[]): void {
+  if (ticketIds.length === 0) return;
+  const toRemove = new Set(ticketIds);
+  const existing = getSavedClientTickets();
+  const next = existing.filter((t) => !toRemove.has(t.id));
+  if (next.length !== existing.length) {
+    writeSavedClientTickets(next);
+  }
+}
+
 export async function submitSupportTicket(input: SupportTicketInput): Promise<string> {
   const rand = Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 8);
   const ticketId = `sup-${Date.now()}-${rand}`;
@@ -200,6 +216,8 @@ export async function submitSupportTicket(input: SupportTicketInput): Promise<st
       status: 'new',
       adminReply: '',
       replyCount: 0,
+      resolutionFeedback: 'pending',
+      resolutionReplyCount: 0,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -232,12 +250,20 @@ export function subscribeSupportReply(
         return;
       }
       const data = snap.data() as Record<string, unknown>;
+      const rawFeedback = data.resolutionFeedback;
+      const resolutionFeedback: SupportResolutionFeedback =
+        rawFeedback === 'resolved' || rawFeedback === 'not_resolved'
+          ? rawFeedback
+          : 'pending';
       onUpdate({
         id: snap.id,
         issueType: (data.issueType as SupportIssueType) || 'other',
         status: (data.status as SupportTicketStatus) || 'new',
         adminReply: typeof data.adminReply === 'string' ? data.adminReply : '',
         replyCount: typeof data.replyCount === 'number' ? data.replyCount : 0,
+        resolutionFeedback,
+        resolutionReplyCount:
+          typeof data.resolutionReplyCount === 'number' ? data.resolutionReplyCount : 0,
         createdAt: (data.createdAt as Timestamp) ?? null,
         updatedAt: (data.updatedAt as Timestamp) ?? null,
       });
@@ -248,12 +274,33 @@ export function subscribeSupportReply(
   );
 }
 
+export async function submitSupportResolutionFeedback(
+  ticketId: string,
+  replyCount: number,
+  feedback: 'resolved' | 'not_resolved',
+): Promise<SupportTicketStatus> {
+  const path = `supportReplies/${ticketId}`;
+  const nextStatus: SupportTicketStatus =
+    feedback === 'resolved' ? 'resolved' : 'in_progress';
+  try {
+    await updateDoc(doc(db, 'supportReplies', ticketId), {
+      resolutionFeedback: feedback,
+      resolutionReplyCount: replyCount,
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+    return nextStatus;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function fetchSupportTicketsAdmin(): Promise<SupportTicketDoc[]> {
   const path = 'supportTickets';
   try {
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(150));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
+    const tickets: SupportTicketDoc[] = snap.docs.map((d) => {
       const data = d.data() as Record<string, unknown>;
       return {
         id: d.id,
@@ -264,10 +311,56 @@ export async function fetchSupportTicketsAdmin(): Promise<SupportTicketDoc[]> {
         status: (data.status as SupportTicketStatus) || 'new',
         adminReply: typeof data.adminReply === 'string' ? data.adminReply : '',
         replyCount: typeof data.replyCount === 'number' ? data.replyCount : 0,
+        resolutionFeedback: 'pending',
+        resolutionReplyCount: 0,
         createdAt: (data.createdAt as Timestamp) ?? null,
         updatedAt: (data.updatedAt as Timestamp) ?? null,
       };
     });
+
+    const repliedTickets = tickets.filter((t) => Boolean(t.adminReply?.trim()));
+    if (repliedTickets.length > 0) {
+      const mirrorResults = await Promise.allSettled(
+        repliedTickets.map(async (t) => {
+          const replySnap = await getDoc(doc(db, 'supportReplies', t.id));
+          return {id: t.id, data: replySnap.exists() ? (replySnap.data() as Record<string, unknown>) : null};
+        }),
+      );
+      const mirrorMap = new Map<string, Record<string, unknown>>();
+      for (const res of mirrorResults) {
+        if (res.status === 'fulfilled' && res.value.data) {
+          mirrorMap.set(res.value.id, res.value.data);
+        }
+      }
+      return tickets.map((t) => {
+        const mirror = mirrorMap.get(t.id);
+        if (!mirror) return t;
+        const rawFeedback = mirror.resolutionFeedback;
+        const resolutionFeedback: SupportResolutionFeedback =
+          rawFeedback === 'resolved' || rawFeedback === 'not_resolved'
+            ? rawFeedback
+            : 'pending';
+        const resolutionReplyCount =
+          typeof mirror.resolutionReplyCount === 'number' ? mirror.resolutionReplyCount : 0;
+        const mirrorStatus = mirror.status as SupportTicketStatus | undefined;
+        const hasCurrentAnswer =
+          (t.replyCount || 0) > 0 &&
+          resolutionReplyCount === t.replyCount &&
+          (resolutionFeedback === 'resolved' || resolutionFeedback === 'not_resolved');
+        return {
+          ...t,
+          resolutionFeedback,
+          resolutionReplyCount,
+          status:
+            hasCurrentAnswer &&
+            (mirrorStatus === 'resolved' || mirrorStatus === 'in_progress')
+              ? mirrorStatus
+              : t.status,
+        };
+      });
+    }
+
+    return tickets;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -277,7 +370,13 @@ export async function replyToSupportTicketAdmin(
   ticket: Pick<SupportTicketDoc, 'id' | 'issueType' | 'replyCount'>,
   replyText: string,
   status: SupportTicketStatus,
-): Promise<{adminReply: string; replyCount: number; status: SupportTicketStatus}> {
+): Promise<{
+  adminReply: string;
+  replyCount: number;
+  status: SupportTicketStatus;
+  resolutionFeedback: SupportResolutionFeedback;
+  resolutionReplyCount: number;
+}> {
   const cleanReply = replyText.trim().slice(0, 1500);
   const nextCount = Math.min(500, (ticket.replyCount || 0) + 1);
   const path = `supportTickets/${ticket.id}`;
@@ -299,6 +398,8 @@ export async function replyToSupportTicketAdmin(
         adminReply: cleanReply,
         replyCount: nextCount,
         status,
+        resolutionFeedback: 'pending',
+        resolutionReplyCount: nextCount,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -307,13 +408,21 @@ export async function replyToSupportTicketAdmin(
         status,
         adminReply: cleanReply,
         replyCount: nextCount,
+        resolutionFeedback: 'pending',
+        resolutionReplyCount: nextCount,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     }
 
     await batch.commit();
-    return {adminReply: cleanReply, replyCount: nextCount, status};
+    return {
+      adminReply: cleanReply,
+      replyCount: nextCount,
+      status,
+      resolutionFeedback: 'pending',
+      resolutionReplyCount: nextCount,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

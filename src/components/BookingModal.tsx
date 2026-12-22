@@ -11,7 +11,7 @@ import {
   type BookingTopic,
 } from '../lib/bookingsService';
 import {trackAnalyticsEvent} from '../lib/analyticsService';
-import {OPEN_BOOKING_MODAL_EVENT, type BookingModalPrefill} from './CommandPalette';
+import {OPEN_BOOKING_MODAL_EVENT, type BookingModalPrefill} from '../lib/bookingEvents';
 import {WhatsAppIcon} from './SocialIcons';
 
 function getUpcomingDates(daysCount = 14): Array<{iso: string; dayNameAr: string; dayNameEn: string; label: string}> {

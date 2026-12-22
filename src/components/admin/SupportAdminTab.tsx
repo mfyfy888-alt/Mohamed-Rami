@@ -123,6 +123,8 @@ export const SupportAdminTab: React.FC = () => {
                 adminReply: updated.adminReply,
                 replyCount: updated.replyCount,
                 status: updated.status,
+                resolutionFeedback: updated.resolutionFeedback,
+                resolutionReplyCount: updated.resolutionReplyCount,
               }
             : t,
         ),
@@ -410,8 +412,8 @@ export const SupportAdminTab: React.FC = () => {
 
                 {/* Existing sent reply preview */}
                 {ticket.adminReply && (
-                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/8 p-3.5 space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/8 p-3.5 space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         {lang === 'ar'
@@ -427,6 +429,49 @@ export const SupportAdminTab: React.FC = () => {
                     <p className="whitespace-pre-line leading-relaxed text-[#E2E8F0]">
                       {ticket.adminReply}
                     </p>
+                    {typeof ticket.replyCount === 'number' && ticket.replyCount > 0 && (() => {
+                      const hasCurrentAnswer =
+                        ticket.resolutionReplyCount === ticket.replyCount &&
+                        (ticket.resolutionFeedback === 'resolved' ||
+                          ticket.resolutionFeedback === 'not_resolved');
+
+                      if (hasCurrentAnswer && ticket.resolutionFeedback === 'resolved') {
+                        return (
+                          <div className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                            <span>
+                              {lang === 'ar'
+                                ? 'تأكيد العميل: تم حل المشكلة'
+                                : 'Client confirmed: Issue resolved'}
+                            </span>
+                          </div>
+                        );
+                      }
+
+                      if (hasCurrentAnswer && ticket.resolutionFeedback === 'not_resolved') {
+                        return (
+                          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/45 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                            <span>
+                              {lang === 'ar'
+                                ? 'العميل أبلغ: المشكلة لسه ماتحلتش — يفضل إرسال رد جديد'
+                                : 'Client reported: Not resolved yet — follow up with a new reply'}
+                            </span>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#6366F1]/25 bg-[#0B1020]/70 px-2.5 py-1 text-[11px] text-[#94A3B8]">
+                          <Clock className="h-3.5 w-3.5 text-[#818CF8]" />
+                          <span>
+                            {lang === 'ar'
+                              ? 'في انتظار رد العميل: هل اتحلت المشكلة؟'
+                              : 'Awaiting client response: Resolved?'}
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 

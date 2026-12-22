@@ -99,12 +99,6 @@ export const Footer: React.FC = () => {
               >
                 {UI_TEXT.nav.about[lang]}
               </button>
-              <Link
-                to="/blog"
-                className="text-[#94A3B8] transition-colors hover:text-[#818CF8]"
-              >
-                {lang === 'ar' ? 'المدونة التقنية' : 'Blog'}
-              </Link>
             </div>
             <div className="flex flex-col gap-2.5 text-sm">
               <button
@@ -119,12 +113,6 @@ export const Footer: React.FC = () => {
                 className="text-[#94A3B8] transition-colors hover:text-[#22D3EE]"
               >
                 {lang === 'ar' ? 'بوابة العميل' : 'Client Portal'}
-              </Link>
-              <Link
-                to="/resume"
-                className="text-[#94A3B8] transition-colors hover:text-[#818CF8]"
-              >
-                {lang === 'ar' ? 'الملف التعريفي PDF' : 'Portfolio PDF'}
               </Link>
               <button
                 type="button"

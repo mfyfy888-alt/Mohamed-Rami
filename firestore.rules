@@ -450,6 +450,8 @@ service cloud.firestore {
           'status',
           'adminReply',
           'replyCount',
+          'resolutionFeedback',
+          'resolutionReplyCount',
           'createdAt',
           'updatedAt'
         ])
@@ -457,6 +459,8 @@ service cloud.firestore {
         && data.status is string && data.status in ['new', 'in_progress', 'resolved']
         && data.adminReply is string && data.adminReply.size() <= 1500
         && data.replyCount is number && data.replyCount >= 0 && data.replyCount <= 500
+        && (!('resolutionFeedback' in data) || (data.resolutionFeedback is string && data.resolutionFeedback in ['pending', 'resolved', 'not_resolved']))
+        && (!('resolutionReplyCount' in data) || (data.resolutionReplyCount is number && data.resolutionReplyCount >= 0 && data.resolutionReplyCount <= 500))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -927,19 +931,49 @@ service cloud.firestore {
             incoming().status == 'new'
             && incoming().adminReply == ''
             && incoming().replyCount == 0
+            && (!('resolutionFeedback' in incoming()) || incoming().resolutionFeedback == 'pending')
+            && (!('resolutionReplyCount' in incoming()) || incoming().resolutionReplyCount == 0)
             && incoming().createdAt == request.time
             && existsAfter(/databases/$(database)/documents/supportTickets/$(ticketId))
           ) ||
           isAdmin()
         );
 
-      allow update: if isSignedIn()
-        && isValidId(ticketId)
-        && isAdmin()
+      allow update: if isValidId(ticketId)
         && isValidSupportReplyData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'replyCount', 'updatedAt']);
+        && (
+          (
+            isSignedIn()
+            && isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'adminReply',
+              'replyCount',
+              'resolutionFeedback',
+              'resolutionReplyCount',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            existing().adminReply is string
+            && existing().adminReply.size() > 0
+            && existing().replyCount is number
+            && existing().replyCount > 0
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'resolutionFeedback',
+              'resolutionReplyCount',
+              'status',
+              'updatedAt'
+            ])
+            && incoming().resolutionReplyCount == existing().replyCount
+            && (
+              (incoming().resolutionFeedback == 'resolved' && incoming().status == 'resolved') ||
+              (incoming().resolutionFeedback == 'not_resolved' && incoming().status == 'in_progress')
+            )
+          )
+        );
 
       allow delete: if isSignedIn() && isValidId(ticketId) && isAdmin();
     }

@@ -289,8 +289,8 @@ export const UI_TEXT = {
       en: 'Hello Mohamed Rami, I would like to request a quote for the "{pkg}" package.',
     },
     priceNote: {
-      ar: 'تُحدّد التكلفة النهائية بعد مناقشة تفاصيل المشروع عبر واتساب.',
-      en: 'Final pricing is confirmed on WhatsApp after reviewing your project details.',
+      ar: 'الأسعار المعروضة مبدئية وتُحدّد التكلفة النهائية حسب التفاصيل عبر واتساب. رسوم الدومين والاستضافة منفصلة إلا في حال الاتفاق على غير ذلك.',
+      en: 'Listed prices are starting estimates; final pricing is confirmed on WhatsApp after reviewing your details. Domain and hosting fees are separate unless agreed otherwise.',
     },
   },
   stats: {
