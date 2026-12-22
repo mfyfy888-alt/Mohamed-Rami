@@ -582,6 +582,73 @@ html.light .hero-sheen-text {
   opacity: 1;
 }
 
+/* Lively bouncing entrance & pulsing glow for floating WhatsApp / Action Hub */
+@keyframes floatBounceIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 42px, 0) scale(0.72);
+  }
+  52% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) scale(1.06);
+  }
+  72% {
+    transform: translate3d(0, 4px, 0) scale(0.97);
+  }
+  88% {
+    transform: translate3d(0, -3px, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes whatsappGlowPulse {
+  0%,
+  100% {
+    box-shadow:
+      0 10px 26px rgba(37, 211, 102, 0.38),
+      0 0 0 0 rgba(37, 211, 102, 0.55);
+  }
+  50% {
+    box-shadow:
+      0 14px 36px rgba(37, 211, 102, 0.62),
+      0 0 0 12px rgba(37, 211, 102, 0);
+  }
+}
+
+@keyframes hubGlowPulse {
+  0%,
+  100% {
+    box-shadow:
+      0 12px 32px rgba(99, 102, 241, 0.5),
+      0 0 0 0 rgba(34, 211, 238, 0.5);
+  }
+  50% {
+    box-shadow:
+      0 16px 42px rgba(34, 211, 238, 0.62),
+      0 0 0 13px rgba(34, 211, 238, 0);
+  }
+}
+
+.whatsapp-float-attn {
+  animation:
+    floatBounceIn 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    whatsappGlowPulse 2.4s ease-in-out 0.9s infinite;
+  will-change: transform, box-shadow;
+}
+
+.hub-float-attn {
+  animation: floatBounceIn 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  will-change: transform, opacity;
+}
+
+.hub-glow-pulse {
+  animation: hubGlowPulse 2.4s ease-in-out 0.9s infinite;
+  will-change: box-shadow;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -590,7 +657,10 @@ html.light .hero-sheen-text {
   .aurora-blob-b,
   .hero-sheen-text,
   .marquee-track,
-  .orbital-ring {
+  .orbital-ring,
+  .whatsapp-float-attn,
+  .hub-float-attn,
+  .hub-glow-pulse {
     animation: none !important;
   }
   .hero-sheen-text {

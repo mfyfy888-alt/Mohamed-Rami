@@ -440,7 +440,6 @@ export const AuthModal: React.FC = () => {
                           value={name}
                           maxLength={120}
                           onChange={(e) => setName(e.target.value)}
-                          placeholder={lang === 'ar' ? 'مثال: أحمد محمد' : 'Your full name'}
                           className={`${fieldClass} ps-10`}
                         />
                       </div>

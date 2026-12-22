@@ -12,7 +12,7 @@ const TYPE_META: Record<AnalyticsEventType, {ar: string; en: string; color: stri
   project_view: {ar: 'مشاهدات المشاريع', en: 'Project Views', color: 'from-[#6366F1] to-[#22D3EE]'},
   package_click: {ar: 'ضغطات الباقات', en: 'Package Clicks', color: 'from-[#818CF8] to-[#4F46E5]'},
   whatsapp_click: {ar: 'ضغطات واتساب', en: 'WhatsApp Clicks', color: 'from-[#25D366] to-[#1DA851]'},
-  calculator_quote: {ar: 'استخدام الحاسبة', en: 'Calculator Quotes', color: 'from-[#22D3EE] to-[#0891B2]'},
+  calculator_quote: {ar: 'حساب تكلفة المشروع', en: 'Project Cost Quotes', color: 'from-[#22D3EE] to-[#0891B2]'},
   booking_submit: {ar: 'حجوزات المواعيد', en: 'Call Bookings', color: 'from-[#A78BFA] to-[#6366F1]'},
 };
 

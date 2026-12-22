@@ -120,8 +120,8 @@ export const ProjectEditorModal: React.FC<ProjectEditorModalProps> = ({
     if (cleanSlug.length < 2) {
       setError(
         lang === 'ar'
-          ? 'يرجى إدخال رابط مشروع (Slug) صالح بالإنجليزية (مثال: al-atawla).'
-          : 'Please enter a valid URL slug (e.g. al-atawla).',
+          ? 'يرجى إدخال رابط مختصر (Slug) بحروف إنجليزية (2 حروف على الأقل).'
+          : 'Please enter a valid English URL slug (at least 2 characters).',
       );
       return;
     }
@@ -226,8 +226,8 @@ export const ProjectEditorModal: React.FC<ProjectEditorModalProps> = ({
                 type="text"
                 dir="ltr"
                 value={slug}
-                onChange={(e) => setSlug(sanitizeSlug(e.target.value))}
-                placeholder="al-atawla"
+                onChange={(e) => setSlug(e.target.value)}
+                onBlur={() => setSlug((prev) => sanitizeSlug(prev))}
                 className={fieldClass}
                 required
               />
@@ -361,7 +361,6 @@ export const ProjectEditorModal: React.FC<ProjectEditorModalProps> = ({
                 dir="ltr"
                 value={liveUrl}
                 onChange={(e) => setLiveUrl(e.target.value)}
-                placeholder="https://al-atawla.pages.dev/"
                 className={fieldClass}
               />
             </div>
@@ -376,9 +375,17 @@ export const ProjectEditorModal: React.FC<ProjectEditorModalProps> = ({
                 dir="ltr"
                 value={demoVideoUrl}
                 onChange={(e) => setDemoVideoUrl(e.target.value)}
-                placeholder="https://..."
                 className={fieldClass}
               />
+              {demoVideoUrl && (
+                <video
+                  src={demoVideoUrl}
+                  controls
+                  muted
+                  playsInline
+                  className="mt-2 h-32 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] object-cover"
+                />
+              )}
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-[#E2E8F0]">

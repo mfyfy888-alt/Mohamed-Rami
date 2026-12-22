@@ -266,7 +266,6 @@ export const TestimonialsAdminTab: React.FC = () => {
                 maxLength={100}
                 value={form.clientName}
                 onChange={(e) => setForm({...form, clientName: e.target.value})}
-                placeholder={lang === 'ar' ? 'مثال: أحمد سمير' : 'e.g. Ahmed Samir'}
                 className={fieldClass}
               />
             </div>
@@ -279,7 +278,6 @@ export const TestimonialsAdminTab: React.FC = () => {
                 maxLength={120}
                 value={form.business}
                 onChange={(e) => setForm({...form, business: e.target.value})}
-                placeholder={lang === 'ar' ? 'مثال: صاحب مطعم العتاولة' : 'e.g. Owner, Al Atawla'}
                 className={fieldClass}
               />
             </div>

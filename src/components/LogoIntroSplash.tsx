@@ -3,6 +3,7 @@ import {AnimatePresence, motion, useReducedMotion} from 'framer-motion';
 import {useLocation} from 'react-router-dom';
 import {SITE_CONFIG} from '../data/portfolioData';
 import {useLanguage} from '../context/LanguageContext';
+import {isAdminPathname} from '../lib/adminRoute';
 
 const LOGO_SRC = '/assets/aistudio/image_5cc226d6.png';
 
@@ -11,7 +12,7 @@ export const LogoIntroSplash: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
   const {lang} = useLanguage();
 
-  const shouldSkip = location.pathname.startsWith('/admin') || Boolean(prefersReducedMotion);
+  const shouldSkip = isAdminPathname(location.pathname) || Boolean(prefersReducedMotion);
   const [phase, setPhase] = useState<'hold' | 'split' | 'done'>(shouldSkip ? 'done' : 'hold');
 
   const dismiss = useCallback(() => {

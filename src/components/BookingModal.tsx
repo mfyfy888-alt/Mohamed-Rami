@@ -100,6 +100,24 @@ export const BookingModal: React.FC = () => {
         clientUid: user?.uid,
         clientEmail: user?.email || undefined,
       });
+      window.dispatchEvent(
+        new CustomEvent('mr:booking-created', {
+          detail: {
+            id,
+            name: name.trim(),
+            phone: phone.trim(),
+            date: selectedDate,
+            timeSlot: selectedSlot,
+            topic,
+            notes: notes.trim(),
+            clientUid: user?.uid,
+            clientEmail: user?.email || undefined,
+            status: 'pending',
+            createdAt: null,
+            updatedAt: null,
+          },
+        }),
+      );
       trackAnalyticsEvent('booking_submit', topic, BOOKING_TOPIC_LABELS[topic].ar);
       setSubmittedId(id);
     } catch {
@@ -299,7 +317,6 @@ export const BookingModal: React.FC = () => {
                         maxLength={120}
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder={lang === 'ar' ? 'محمد أحمد' : 'Your name'}
                         className="h-11 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3.5 text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#22D3EE] focus:outline-none"
                       />
                     </div>
@@ -329,11 +346,6 @@ export const BookingModal: React.FC = () => {
                       maxLength={800}
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
-                      placeholder={
-                        lang === 'ar'
-                          ? 'مثال: عاوز موقع لمطعمي مع منيو وطلب واتساب...'
-                          : 'Example: restaurant website with menu & WhatsApp orders...'
-                      }
                       className="w-full resize-none rounded-lg border border-[#6366F1]/25 bg-[#0B1020] p-3 text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#22D3EE] focus:outline-none"
                     />
                   </div>

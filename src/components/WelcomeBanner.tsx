@@ -3,6 +3,7 @@ import {AnimatePresence, motion} from 'framer-motion';
 import {ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Sparkles, X} from 'lucide-react';
 import {useLocation, useNavigate} from 'react-router-dom';
 import {useLanguage} from '../context/LanguageContext';
+import {isAdminPathname} from '../lib/adminRoute';
 
 interface WelcomeSlide {
   badge: {ar: string; en: string};
@@ -58,7 +59,7 @@ export const WelcomeBanner: React.FC = () => {
     return () => window.clearInterval(id);
   }, [paused, dismissed, nextSlide]);
 
-  if (dismissed || location.pathname.startsWith('/admin')) {
+  if (dismissed || isAdminPathname(location.pathname)) {
     return null;
   }
 

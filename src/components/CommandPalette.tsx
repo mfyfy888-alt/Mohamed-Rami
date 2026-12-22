@@ -11,7 +11,6 @@ import {
   Globe,
   Home,
   Layers,
-  LayoutDashboard,
   Moon,
   Search,
   Sparkles,
@@ -64,7 +63,15 @@ export const CommandPalette: React.FC = () => {
   // Global keyboard shortcut (Ctrl+K / Cmd+K) + custom event trigger
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      const target = e.target as HTMLElement | null;
+      const isEditable = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable),
+      );
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !isEditable) {
         e.preventDefault();
         setOpen((prev) => !prev);
       } else if (e.key === 'Escape' && open) {
@@ -149,8 +156,8 @@ export const CommandPalette: React.FC = () => {
       {
         id: 'nav-calculator',
         group: gNav,
-        label: lang === 'ar' ? 'حاسبة تكلفة المشروع' : 'Project Cost Calculator',
-        keywords: 'calculator cost estimate حاسبة تكلفة سعر',
+        label: lang === 'ar' ? 'حساب تكلفة المشروع' : 'Project Cost Estimator',
+        keywords: 'calculator cost estimate حساب تكلفة المشروع سعر',
         icon: <Calculator className="h-4 w-4 text-[#22D3EE]" />,
         action: () => jumpToSection('calculator'),
       },
@@ -248,17 +255,6 @@ export const CommandPalette: React.FC = () => {
         action: () => {
           toggleLang();
           setOpen(false);
-        },
-      },
-      {
-        id: 'nav-admin',
-        group: gNav,
-        label: lang === 'ar' ? 'لوحة الإدارة (للمالك)' : 'Admin Dashboard',
-        keywords: 'admin dashboard لوحة تحكم إدارة',
-        icon: <LayoutDashboard className="h-4 w-4 text-[#94A3B8]" />,
-        action: () => {
-          setOpen(false);
-          navigate('/admin');
         },
       },
     ];

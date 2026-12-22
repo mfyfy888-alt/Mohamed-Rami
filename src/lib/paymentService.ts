@@ -97,6 +97,15 @@ export function saveOrderIdLocal(orderId: string): void {
   }
 }
 
+export function removeSavedOrderIdLocal(orderId: string): void {
+  try {
+    const next = getSavedOrderIds().filter((id) => id !== orderId);
+    window.localStorage.setItem(SAVED_ORDERS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export const DEFAULT_PAYMENT_SETTINGS: PaymentSettingsDoc = {
   vodafoneEnabled: true,
   vodafoneNumber: SITE_CONFIG.contact.phoneDisplay,
@@ -382,16 +391,18 @@ export async function updatePaymentRequestStatusAdmin(
     const batch = writeBatch(db);
     const now = serverTimestamp();
 
-    batch.update(doc(db, 'paymentRequests', request.id), {
+    const patch: Record<string, unknown> = {
       status,
       updatedAt: now,
-    });
+    };
+    if (status === 'completed') {
+      patch.projectStage = 'delivered';
+    }
+
+    batch.update(doc(db, 'paymentRequests', request.id), patch);
 
     if (statusSnap.exists()) {
-      batch.update(statusRef, {
-        status,
-        updatedAt: now,
-      });
+      batch.update(statusRef, patch);
     } else {
       // Backfill status mirror for older requests created prior to real-time activation
       batch.set(statusRef, {
@@ -403,6 +414,7 @@ export async function updatePaymentRequestStatusAdmin(
         amount: request.amount || '',
         method: request.method,
         status,
+        ...(status === 'completed' ? {projectStage: 'delivered'} : {}),
         createdAt: request.createdAt ?? now,
         updatedAt: now,
       });

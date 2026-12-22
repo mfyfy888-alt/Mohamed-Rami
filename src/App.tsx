@@ -20,6 +20,7 @@ import {WelcomeBanner} from './components/WelcomeBanner';
 import {SignOutToast} from './components/SignOutToast';
 import {ScrollProgressRail} from './components/motion/ScrollProgressRail';
 import {AmbientCursorSpotlight} from './components/motion/AmbientCursorSpotlight';
+import {ADMIN_PATH, isAdminPathname} from './lib/adminRoute';
 
 const HomePage = lazy(() => import('./pages/HomePage'));
 const ProjectDetailsPage = lazy(() => import('./pages/ProjectDetailsPage'));
@@ -48,7 +49,7 @@ const PageLoader: React.FC = () => (
 const AppShell: React.FC = () => {
   const location = useLocation();
   const prefersReducedMotion = useReducedMotion();
-  const isAdminRoute = location.pathname.startsWith('/admin');
+  const isAdminRoute = isAdminPathname(location.pathname);
 
   return (
     <>
@@ -77,7 +78,8 @@ const AppShell: React.FC = () => {
                   <Route path="/blog/:slug" element={<BlogPostPage />} />
                   <Route path="/resume" element={<PortfolioPdfPage />} />
                   <Route path="/privacy" element={<PrivacyPage />} />
-                  <Route path="/admin/*" element={<AdminPage />} />
+                  <Route path={ADMIN_PATH} element={<AdminPage />} />
+                  <Route path={`${ADMIN_PATH}/*`} element={<AdminPage />} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </motion.div>

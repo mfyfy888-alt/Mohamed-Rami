@@ -8,7 +8,6 @@ import {
   Loader2,
   Mail,
   MessageSquare,
-  PowerOff,
   RefreshCw,
   Save,
   Send,
@@ -342,16 +341,31 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
     setFeedback(null);
     try {
       await updatePaymentProjectStageAdmin(req, stage);
+      if (stage === 'delivered' && req.status !== 'completed') {
+        await updatePaymentRequestStatusAdmin({...req, projectStage: stage}, 'completed');
+      }
       setRequests((prev) =>
-        prev.map((r) => (r.id === req.id ? {...r, projectStage: stage} : r)),
+        prev.map((r) =>
+          r.id === req.id
+            ? {
+                ...r,
+                projectStage: stage,
+                status: stage === 'delivered' ? 'completed' : r.status,
+              }
+            : r,
+        ),
       );
       const label = PROJECT_STAGE_OPTIONS.find((s) => s.value === stage)?.[lang] || stage;
       setFeedback({
         type: 'success',
         text:
-          lang === 'ar'
-            ? `تم تحديث مرحلة المشروع إلى "${label}" وتظهر الآن للعميل.`
-            : `Project stage updated to "${label}" live for the client.`,
+          stage === 'delivered'
+            ? lang === 'ar'
+              ? 'تم تسليم المشروع بنجاح وتم إخفاء إشعار تفعيل الباقة من عند العميل فوراً!'
+              : 'Project delivered! The activation banner has been removed live for the client.'
+            : lang === 'ar'
+              ? `تم تحديث مرحلة المشروع إلى "${label}" وتظهر الآن للعميل.`
+              : `Project stage updated to "${label}" live for the client.`,
       });
     } catch {
       setFeedback({
@@ -673,11 +687,11 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleStatusChange(req, 'completed')}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#6366F1]/45 bg-[#6366F1]/12 px-2.5 text-xs font-medium text-[#A5B4FC] hover:bg-[#6366F1]/25 hover:text-[#F1F5F9] disabled:opacity-50 cursor-pointer"
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/45 bg-emerald-500/12 px-2.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 hover:text-[#F1F5F9] disabled:opacity-50 cursor-pointer"
                       >
-                        <PowerOff className="h-3.5 w-3.5" />
+                        <CheckCircle2 className="h-3.5 w-3.5" />
                         <span>
-                          {lang === 'ar' ? 'إلغاء التفعيل (تم التنفيذ)' : 'Deactivate (Completed)'}
+                          {lang === 'ar' ? 'تم تسليم المشروع بنجاح' : 'Mark Project Delivered'}
                         </span>
                       </button>
                     )}

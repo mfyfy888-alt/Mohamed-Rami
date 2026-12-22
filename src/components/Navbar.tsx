@@ -145,7 +145,7 @@ export const Navbar: React.FC = () => {
             alt={SITE_CONFIG.name[lang]}
             className="h-8 w-8 rounded-full object-cover ring-1 ring-[#22D3EE]/55 shadow-[0_0_16px_rgba(34,211,238,0.28)] transition-transform duration-200 group-hover:scale-105 sm:h-10 sm:w-10"
           />
-          <span className="font-display text-[15px] font-bold tracking-tight brand-gradient-text sm:text-xl">
+          <span className="font-display text-[14px] font-bold tracking-tight brand-gradient-text sm:text-xl">
             {SITE_CONFIG.name[lang]}
           </span>
         </Link>
@@ -262,10 +262,11 @@ export const Navbar: React.FC = () => {
                     : 'Sign in to unlock packages and book your project.',
                 )
               }
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-[#6366F1]/45 bg-[#121A33]/90 px-3 text-[11px] font-semibold text-[#F1F5F9] shadow-[0_0_20px_-8px_rgba(99,102,241,0.55)] backdrop-blur-md transition-all hover:border-[#22D3EE] hover:bg-[#1B2547] hover:text-[#22D3EE] active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer sm:px-4 sm:text-xs"
+              className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-full border border-[#6366F1]/45 bg-[#121A33]/90 p-0 text-[11px] font-semibold text-[#F1F5F9] shadow-[0_0_20px_-8px_rgba(99,102,241,0.55)] backdrop-blur-md transition-all hover:border-[#22D3EE] hover:bg-[#1B2547] hover:text-[#22D3EE] active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer sm:w-auto sm:px-4 sm:text-xs"
+              aria-label={lang === 'ar' ? 'تسجيل الدخول' : 'Sign In'}
             >
-              <LogIn className="h-3.5 w-3.5 shrink-0 text-[#22D3EE]" aria-hidden="true" />
-              <span>{lang === 'ar' ? 'تسجيل الدخول' : 'Sign In'}</span>
+              <LogIn className="h-4 w-4 shrink-0 text-[#22D3EE] sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{lang === 'ar' ? 'تسجيل الدخول' : 'Sign In'}</span>
             </button>
           )}
 
@@ -322,9 +323,9 @@ export const Navbar: React.FC = () => {
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-expanded={mobileOpen}
             aria-label={lang === 'ar' ? 'فتح القائمة' : 'Toggle menu'}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#121A33]/90 text-[#F1F5F9] transition-colors hover:border-[#22D3EE] md:hidden cursor-pointer"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#6366F1]/30 bg-[#121A33]/90 text-[#F1F5F9] transition-colors hover:border-[#22D3EE] shrink-0 md:hidden cursor-pointer"
           >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
         </div>
       </div>

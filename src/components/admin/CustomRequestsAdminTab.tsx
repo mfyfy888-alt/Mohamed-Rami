@@ -201,7 +201,7 @@ export const CustomRequestsAdminTab: React.FC = () => {
           </p>
           <p className="text-sm text-[#94A3B8]">
             {lang === 'ar'
-              ? 'ستظهر هنا كل الطلبات القادمة من حاسبة التكلفة أو نموذج المشروع المخصص.'
+              ? 'ستظهر هنا كل الطلبات القادمة من حساب تكلفة المشروع أو نموذج المشروع المخصص.'
               : 'Requests submitted from the Cost Calculator or Custom Project modal will appear here.'}
           </p>
         </div>

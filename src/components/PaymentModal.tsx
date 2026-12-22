@@ -640,7 +640,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
                       maxLength={120}
                       value={clientName}
                       onChange={(e) => setClientName(e.target.value)}
-                      placeholder={lang === 'ar' ? 'أحمد محمد' : 'Your name'}
                       className={fieldClass}
                     />
                   </div>
@@ -822,7 +821,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
                         setPromoInput(e.target.value.toUpperCase());
                         setPromoError(null);
                       }}
-                      placeholder="RAMI20"
                       className="h-10 flex-1 rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3 font-mono text-xs uppercase text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#22D3EE] focus:outline-none disabled:opacity-60"
                     />
                     {appliedPromo ? (

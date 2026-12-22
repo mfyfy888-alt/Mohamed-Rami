@@ -16,7 +16,7 @@ const HOME_SECTIONS: SectionDef[] = [
   {id: 'craft', ar: 'المقارنة', en: 'Showcase'},
   {id: 'about', ar: 'عني', en: 'About'},
   {id: 'packages', ar: 'الباقات', en: 'Packages'},
-  {id: 'calculator', ar: 'الحاسبة', en: 'Calculator'},
+  {id: 'calculator', ar: 'حساب تكلفة المشروع', en: 'Project Cost'},
   {id: 'faq', ar: 'الأسئلة', en: 'FAQ'},
   {id: 'contact', ar: 'تواصل', en: 'Contact'},
 ];
@@ -177,14 +177,14 @@ export const SectionNavDots: React.FC = () => {
           onClick={() => setMobileOpen((prev) => !prev)}
           aria-expanded={mobileOpen}
           aria-label={lang === 'ar' ? 'التنقل بين أقسام الصفحة' : 'Jump between sections'}
-          className="inline-flex h-10 items-center gap-2 rounded-full border border-[#6366F1]/35 bg-[#121A33]/92 px-3.5 text-xs font-semibold text-[#F1F5F9] shadow-lg shadow-black/35 backdrop-blur-md transition-colors hover:border-[#22D3EE] cursor-pointer"
+          className="inline-flex h-10 w-10 items-center justify-center gap-2 rounded-full border border-[#6366F1]/35 bg-[#121A33]/92 p-0 text-xs font-semibold text-[#F1F5F9] shadow-lg shadow-black/35 backdrop-blur-md transition-colors hover:border-[#22D3EE] cursor-pointer sm:w-auto sm:px-3.5"
         >
           {mobileOpen ? (
-            <X className="h-3.5 w-3.5 text-[#22D3EE]" aria-hidden="true" />
+            <X className="h-4 w-4 shrink-0 text-[#22D3EE]" aria-hidden="true" />
           ) : (
-            <Compass className="h-3.5 w-3.5 text-[#22D3EE]" aria-hidden="true" />
+            <Compass className="h-4 w-4 shrink-0 text-[#22D3EE]" aria-hidden="true" />
           )}
-          <span>{activeSec[lang]}</span>
+          <span className="hidden max-w-[110px] truncate sm:inline">{activeSec[lang]}</span>
         </button>
       </div>
     </>

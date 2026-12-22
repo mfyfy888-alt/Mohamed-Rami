@@ -270,7 +270,6 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
                       maxLength={120}
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder={lang === 'ar' ? 'مثال: محمود حسن' : 'Your full name'}
                       className={fieldClass}
                     />
                   </div>
@@ -322,9 +321,6 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
                       maxLength={100}
                       value={budgetEstimate}
                       onChange={(e) => setBudgetEstimate(e.target.value)}
-                      placeholder={
-                        lang === 'ar' ? 'مثال: 4,000 - 7,000 ج.م' : 'e.g. $150 - $300'
-                      }
                       className={fieldClass}
                     />
                   </div>

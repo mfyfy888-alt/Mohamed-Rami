@@ -24,6 +24,7 @@ import {useClientAuth} from '../../context/ClientAuthContext';
 import {
   fetchPaymentStatusById,
   getSavedOrderIds,
+  removeSavedOrderIdLocal,
   saveOrderIdLocal,
   subscribePaymentStatus,
   type PaymentMethod,
@@ -105,15 +106,23 @@ export const PackagesSection: React.FC = () => {
     if (!user || trackedIds.length === 0) return;
     const unsubscribers = trackedIds.map((id) =>
       subscribePaymentStatus(id, (docData) => {
-        setStatusesMap((prev) => {
-          if (!docData) {
+        if (
+          !docData ||
+          docData.status === 'completed' ||
+          docData.projectStage === 'delivered'
+        ) {
+          removeSavedOrderIdLocal(id);
+          setStatusesMap((prev) => {
             if (!(id in prev)) return prev;
             const copy = {...prev};
             delete copy[id];
             return copy;
-          }
-          return {...prev, [id]: docData};
-        });
+          });
+          setTrackedIds((prev) => prev.filter((item) => item !== id));
+          setBookingConfirmation((prev) => (prev?.requestId === id ? null : prev));
+          return;
+        }
+        setStatusesMap((prev) => ({...prev, [id]: docData}));
       }),
     );
     return () => {
@@ -126,7 +135,12 @@ export const PackagesSection: React.FC = () => {
       user
         ? trackedIds
             .map((id) => statusesMap[id])
-            .filter((item): item is PaymentStatusDoc => Boolean(item))
+            .filter(
+              (item): item is PaymentStatusDoc =>
+                Boolean(item) &&
+                item.status !== 'completed' &&
+                item.projectStage !== 'delivered',
+            )
         : [],
     [user, trackedIds, statusesMap],
   );

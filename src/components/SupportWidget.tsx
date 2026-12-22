@@ -14,6 +14,7 @@ import {useLocation} from 'react-router-dom';
 import {useLanguage} from '../context/LanguageContext';
 import {useSiteData} from '../context/SiteDataContext';
 import {useClientAuth} from '../context/ClientAuthContext';
+import {isAdminPathname} from '../lib/adminRoute';
 import {
   ISSUE_TYPE_LABELS,
   submitSupportTicket,
@@ -78,7 +79,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onOpenChange]);
 
-  if (pathname.startsWith('/admin')) {
+  if (isAdminPathname(pathname)) {
     return null;
   }
 

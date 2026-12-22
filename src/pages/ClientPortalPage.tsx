@@ -108,6 +108,18 @@ export const ClientPortalPage: React.FC = () => {
     };
   }, [user]);
 
+  useEffect(() => {
+    if (!user) return;
+    const onBookingCreated = (e: Event) => {
+      const created = (e as CustomEvent<BookingDoc>).detail;
+      if (!created?.id) return;
+      if (created.clientUid && created.clientUid !== user.uid) return;
+      setBookings((prev) => [created, ...prev.filter((b) => b.id !== created.id)]);
+    };
+    window.addEventListener('mr:booking-created', onBookingCreated);
+    return () => window.removeEventListener('mr:booking-created', onBookingCreated);
+  }, [user]);
+
   if (authLoading) {
     return (
       <div className="flex min-h-[60svh] items-center justify-center bg-[#0B1020]">

@@ -190,7 +190,7 @@ export const CostCalculatorSection: React.FC = () => {
 
   const whatsappMessage =
     lang === 'ar'
-      ? `السلام عليكم، استخدمت حاسبة التكلفة على الموقع:\n• نوع المشروع: ${selectedType.title.ar}\n• الإضافات: ${
+      ? `السلام عليكم، استخدمت أداة حساب تكلفة المشروع على الموقع:\n• نوع المشروع: ${selectedType.title.ar}\n• الإضافات: ${
           addonLabels.length ? addonLabels.join('، ') : 'بدون إضافات'
         }\n• التقدير المبدئي: ${estimate.priceLabel}\n• المدة المتوقعة: ${estimate.durationLabel}`
       : `Hello, I used the project cost calculator:\n• Project Type: ${selectedType.title.en}\n• Add-ons: ${
@@ -211,7 +211,7 @@ export const CostCalculatorSection: React.FC = () => {
                 <span>{lang === 'ar' ? 'تقدير فوري' : 'Instant Estimate'}</span>
               </div>
               <h2 className="font-display text-3xl font-bold tracking-tight text-[#F1F5F9] sm:text-4xl">
-                {lang === 'ar' ? 'حاسبة تكلفة المشروع' : 'Interactive Project Cost Calculator'}
+                {lang === 'ar' ? 'حساب تكلفة المشروع' : 'Project Cost Estimator'}
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8] sm:text-base">
                 {lang === 'ar'

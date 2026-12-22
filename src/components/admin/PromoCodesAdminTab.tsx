@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {Loader2, Plus, Tag, Trash2} from 'lucide-react';
+import {Loader2, Plus, RefreshCw, Tag, Trash2} from 'lucide-react';
 import {useLanguage} from '../../context/LanguageContext';
 import {
   deletePromoCodeAdmin,
@@ -38,6 +38,24 @@ export const PromoCodesAdminTab: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const handleGenerateCode = () => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = new Uint8Array(8);
+    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) {
+        bytes[i] = Math.floor(Math.random() * 256);
+      }
+    }
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 1) {
+      out += alphabet[bytes[i] % alphabet.length];
+    }
+    setNewCode(out);
+    setError(null);
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,16 +126,26 @@ export const PromoCodesAdminTab: React.FC = () => {
             <label className="mb-1 block text-xs text-[#94A3B8]">
               {lang === 'ar' ? 'الكود (إنجليزي)' : 'Code'}
             </label>
-            <input
-              type="text"
-              dir="ltr"
-              required
-              maxLength={32}
-              value={newCode}
-              onChange={(e) => setNewCode(e.target.value.toUpperCase())}
-              placeholder="RAMI20"
-              className="h-10 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3 font-mono text-xs uppercase text-[#F1F5F9]"
-            />
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                dir="ltr"
+                required
+                maxLength={32}
+                value={newCode}
+                onChange={(e) => setNewCode(e.target.value.toUpperCase())}
+                className="h-10 min-w-0 flex-1 rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3 font-mono text-xs uppercase text-[#F1F5F9] focus:border-[#22D3EE] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleGenerateCode}
+                title={lang === 'ar' ? 'توليد كود عشوائي' : 'Generate random code'}
+                className="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-lg border border-[#22D3EE]/40 bg-[#1B2547] px-2.5 text-[11px] font-semibold text-[#22D3EE] transition-colors hover:bg-[#22D3EE] hover:text-[#0B1020] cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">{lang === 'ar' ? 'توليد' : 'Gen'}</span>
+              </button>
+            </div>
           </div>
           <div>
             <label className="mb-1 block text-xs text-[#94A3B8]">
@@ -165,8 +193,7 @@ export const PromoCodesAdminTab: React.FC = () => {
               type="text"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              placeholder={lang === 'ar' ? 'عرض الافتتاح' : 'Launch offer'}
-              className="h-10 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3 text-xs text-[#F1F5F9]"
+              className="h-10 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-3 text-xs text-[#F1F5F9] focus:border-[#22D3EE] focus:outline-none"
             />
           </div>
         </div>

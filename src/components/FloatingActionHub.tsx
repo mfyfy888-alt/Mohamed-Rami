@@ -7,6 +7,7 @@ import {useSiteData} from '../context/SiteDataContext';
 import {WhatsAppIcon} from './SocialIcons';
 import {SupportWidget} from './SupportWidget';
 import {WorkAIChatWidget} from './WorkAIChatWidget';
+import {isAdminPathname} from '../lib/adminRoute';
 
 export const FloatingActionHub: React.FC = () => {
   const {lang, isRTL} = useLanguage();
@@ -27,7 +28,7 @@ export const FloatingActionHub: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [menuOpen]);
 
-  if (pathname.startsWith('/admin')) {
+  if (isAdminPathname(pathname)) {
     return null;
   }
 
@@ -54,7 +55,7 @@ export const FloatingActionHub: React.FC = () => {
       {/* Unified Floating Action Hub */}
       <div
         style={{bottom: 'max(1.25rem, env(safe-area-inset-bottom))'}}
-        className="fixed end-4 z-40 flex flex-col items-end gap-3 sm:end-5"
+        className="hub-float-attn fixed end-4 z-40 flex flex-col items-end gap-3 sm:end-5"
       >
         <AnimatePresence>
           {menuOpen && (
@@ -132,28 +133,36 @@ export const FloatingActionHub: React.FC = () => {
         </AnimatePresence>
 
         {/* Main Hub Toggle Row with Interactive Pointer Hint */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-col-reverse items-end gap-2 sm:flex-row sm:items-center sm:gap-2.5">
           <AnimatePresence>
             {!menuOpen && !chatOpen && !supportOpen && (
               <motion.button
                 type="button"
-                initial={{opacity: 0, x: isRTL ? -10 : 10, scale: 0.9}}
-                animate={{opacity: 1, x: 0, scale: 1}}
-                exit={{opacity: 0, x: isRTL ? -8 : 8, scale: 0.9}}
+                initial={{opacity: 0, y: 6, scale: 0.9}}
+                animate={{opacity: 1, y: 0, scale: 1}}
+                exit={{opacity: 0, y: 4, scale: 0.9}}
                 transition={{duration: 0.25}}
                 whileHover={{scale: 1.05}}
                 whileTap={{scale: 0.96}}
                 onClick={() => setMenuOpen(true)}
-                className="group inline-flex h-9 items-center gap-1.5 rounded-full border border-[#22D3EE]/50 bg-[#121A33]/95 px-3.5 text-xs font-bold text-[#F1F5F9] shadow-lg shadow-black/40 backdrop-blur-md transition-colors hover:border-[#22D3EE] whitespace-nowrap cursor-pointer"
+                className="group inline-flex h-8 items-center gap-1 rounded-full border border-[#22D3EE]/50 bg-[#121A33]/95 px-2.5 text-[11px] font-bold text-[#F1F5F9] shadow-lg shadow-black/40 backdrop-blur-md transition-colors hover:border-[#22D3EE] whitespace-nowrap cursor-pointer sm:h-9 sm:gap-1.5 sm:px-3.5 sm:text-xs"
               >
                 <span>{lang === 'ar' ? 'اضغط هنا' : 'Click here'}</span>
                 <motion.span
                   aria-hidden="true"
-                  animate={{x: isRTL ? [0, -4, 0] : [0, 4, 0]}}
+                  animate={{x: isRTL ? [0, -3, 0] : [0, 3, 0]}}
                   transition={{duration: 1.15, repeat: Infinity, ease: 'easeInOut'}}
-                  className="flex items-center text-[#22D3EE]"
+                  className="hidden items-center text-[#22D3EE] sm:flex"
                 >
                   <PointerArrow className="h-3.5 w-3.5" />
+                </motion.span>
+                <motion.span
+                  aria-hidden="true"
+                  animate={{y: [0, 3, 0]}}
+                  transition={{duration: 1.15, repeat: Infinity, ease: 'easeInOut'}}
+                  className="flex items-center text-[#22D3EE] sm:hidden"
+                >
+                  ↓
                 </motion.span>
               </motion.button>
             )}
@@ -185,7 +194,9 @@ export const FloatingActionHub: React.FC = () => {
                   ? 'فتح قائمة التواصل والمساعدة'
                   : 'Open quick contact & help'
             }
-            className="relative inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-[#22D3EE]/55 bg-gradient-to-br from-[#4F46E5] via-[#6366F1] to-[#0891B2] text-white shadow-[0_12px_32px_rgba(99,102,241,0.5)] transition-shadow hover:shadow-[0_14px_38px_rgba(34,211,238,0.5)] cursor-pointer"
+            className={`relative inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-[#22D3EE]/55 bg-gradient-to-br from-[#4F46E5] via-[#6366F1] to-[#0891B2] text-white shadow-[0_12px_32px_rgba(99,102,241,0.5)] transition-shadow hover:shadow-[0_14px_38px_rgba(34,211,238,0.5)] cursor-pointer ${
+              !menuOpen && !chatOpen && !supportOpen ? 'hub-glow-pulse' : ''
+            }`}
           >
             {!menuOpen && !chatOpen && !supportOpen && (
               <span

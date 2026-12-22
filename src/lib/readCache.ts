@@ -73,6 +73,25 @@ export function invalidateCache(key: string): void {
   }
 }
 
+export function clearAllCache(): void {
+  memoryCache.clear();
+  inFlightRequests.clear();
+  if (typeof window !== 'undefined') {
+    try {
+      const toRemove: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith(STORAGE_PREFIX)) {
+          toRemove.push(k);
+        }
+      }
+      toRemove.forEach((k) => window.localStorage.removeItem(k));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
 export async function cachedFetch<T>(
   key: string,
   fetcher: () => Promise<T>,

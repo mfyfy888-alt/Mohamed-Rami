@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {
   GoogleAuthProvider,
@@ -10,10 +10,14 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
+import {collection, onSnapshot, query, where} from 'firebase/firestore';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Bell,
+  BellOff,
   CheckCircle2,
   Database,
   ExternalLink,
@@ -27,21 +31,29 @@ import {
   MailCheck,
   Pencil,
   Plus,
+  RotateCcw,
   ShieldAlert,
   Trash2,
+  X,
 } from 'lucide-react';
 import {SITE_CONFIG, UI_TEXT} from '../data/portfolioData';
-import {auth, isPermissionDeniedError} from '../lib/firebase';
+import {auth, db, isPermissionDeniedError} from '../lib/firebase';
 import {
   createProjectAdmin,
   deleteProjectAdmin,
   fetchAllProjectsAdmin,
   reorderProjectsAdmin,
-  seedInitialDataAdmin,
   updateProjectAdmin,
   type FirestoreProject,
   type ProjectDraftInput,
 } from '../lib/portfolioService';
+import {
+  getAdminSoundEnabled,
+  playAdminNotificationSound,
+  setAdminSoundEnabled,
+  unlockNotificationSound,
+} from '../lib/adminNotifications';
+import {resetAllAdminData} from '../lib/adminReset';
 import {useLanguage} from '../context/LanguageContext';
 import {useSiteData} from '../context/SiteDataContext';
 import {ProjectEditorModal} from '../components/admin/ProjectEditorModal';
@@ -87,7 +99,30 @@ export const AdminPage: React.FC = () => {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<FirestoreProject | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FirestoreProject | null>(null);
-  const [seeding, setSeeding] = useState(false);
+
+  // Live notification badges & sound
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => getAdminSoundEnabled());
+  const [badges, setBadges] = useState({
+    payments: 0,
+    support: 0,
+    customRequests: 0,
+    bookings: 0,
+  });
+  const [liveToast, setLiveToast] = useState<{
+    tab: 'payments' | 'support' | 'customRequests' | 'bookings';
+    text: string;
+  } | null>(null);
+
+  // Full data reset Danger Zone state
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetConfirmText, setResetConfirmText] = useState('');
+  const [resetIncludeProjects, setResetIncludeProjects] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
 
   // Keep /admin out of search engine indexes
   useEffect(() => {
@@ -125,7 +160,7 @@ export const AdminPage: React.FC = () => {
         setFeedback({
           type: 'error',
           text:
-            lang === 'ar'
+            langRef.current === 'ar'
               ? 'تعذر تحميل المشاريع من Firestore.'
               : 'Could not load projects from Firestore.',
         });
@@ -133,7 +168,7 @@ export const AdminPage: React.FC = () => {
     } finally {
       setLoadingProjects(false);
     }
-  }, [lang]);
+  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
@@ -147,6 +182,82 @@ export const AdminPage: React.FC = () => {
     });
     return unsubscribe;
   }, [verifyAdminAndLoad]);
+
+  // Close confirmation modals with Escape key
+  useEffect(() => {
+    if (!deleteTarget && !resetOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (!resetting) setResetOpen(false);
+        setDeleteTarget(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [deleteTarget, resetOpen, resetting]);
+
+  // Real-time authenticated admin listeners for live notifications + sound + tab badges
+  useEffect(() => {
+    if (gateStatus !== 'authorized') {
+      setBadges({payments: 0, support: 0, customRequests: 0, bookings: 0});
+      return;
+    }
+
+    const initialized: Record<string, boolean> = {};
+    const prevCounts: Record<string, number> = {};
+    let toastTimer: number | null = null;
+
+    const handleCount = (
+      key: 'payments' | 'support' | 'customRequests' | 'bookings',
+      count: number,
+      labelAr: string,
+      labelEn: string,
+    ) => {
+      setBadges((prev) => ({...prev, [key]: count}));
+      if (initialized[key] && count > (prevCounts[key] ?? 0)) {
+        if (soundEnabledRef.current) playAdminNotificationSound();
+        setLiveToast({
+          tab: key,
+          text:
+            langRef.current === 'ar'
+              ? `وصل إشعار جديد في قسم ${labelAr} (${count})`
+              : `New alert in ${labelEn} (${count})`,
+        });
+        if (toastTimer) window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => setLiveToast(null), 6500);
+      }
+      initialized[key] = true;
+      prevCounts[key] = count;
+    };
+
+    const unsubs = [
+      onSnapshot(
+        query(collection(db, 'paymentRequests'), where('status', '==', 'pending')),
+        (snap) => handleCount('payments', snap.size, 'بوابات الدفع', 'Payments'),
+        () => {},
+      ),
+      onSnapshot(
+        query(collection(db, 'supportTickets'), where('status', '==', 'new')),
+        (snap) => handleCount('support', snap.size, 'الدعم الفني', 'Support'),
+        () => {},
+      ),
+      onSnapshot(
+        query(collection(db, 'customRequests'), where('status', '==', 'new')),
+        (snap) => handleCount('customRequests', snap.size, 'طلبات مخصصة', 'Custom Requests'),
+        () => {},
+      ),
+      onSnapshot(
+        query(collection(db, 'bookings'), where('status', '==', 'pending')),
+        (snap) => handleCount('bookings', snap.size, 'حجوزات المواعيد', 'Bookings'),
+        () => {},
+      ),
+    ];
+
+    return () => {
+      if (toastTimer) window.clearTimeout(toastTimer);
+      unsubs.forEach((u) => u());
+    };
+  }, [gateStatus]);
 
   const getAuthErrorCode = (err: unknown): string => {
     if (err && typeof err === 'object' && 'code' in err && typeof err.code === 'string') {
@@ -490,35 +601,48 @@ export const AdminPage: React.FC = () => {
     }
   };
 
-  const handleSeedInitialData = async () => {
-    setSeeding(true);
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    setAdminSoundEnabled(next);
+    if (next) {
+      unlockNotificationSound();
+      playAdminNotificationSound();
+    }
+  };
+
+  const handleFullReset = async () => {
+    const normalized = resetConfirmText.trim().toUpperCase();
+    if (resetConfirmText.trim() !== 'تصفير' && normalized !== 'RESET') return;
+    setResetting(true);
     setFeedback(null);
     try {
-      const result = await seedInitialDataAdmin();
+      const result = await resetAllAdminData({includeProjects: resetIncludeProjects});
+      if (resetIncludeProjects) {
+        setProjects([]);
+      }
       await refreshProjects();
-      await reloadSettings();
+      setBadges({payments: 0, support: 0, customRequests: 0, bookings: 0});
+      setResetOpen(false);
+      setResetConfirmText('');
+      setResetIncludeProjects(false);
       setFeedback({
         type: 'success',
         text:
-          result.seededProject || result.seededSettings
-            ? lang === 'ar'
-              ? 'تمت تهيئة مشروع العتاولة وإعدادات الموقع الافتراضية في Firestore بنجاح.'
-              : 'Al Atawla project and default site settings were seeded to Firestore.'
-            : lang === 'ar'
-              ? 'البيانات موجودة بالفعل في Firestore.'
-              : 'Initial data already exists in Firestore.',
+          lang === 'ar'
+            ? `تم تصفير البيانات بالكامل بنجاح (تم حذف ${result.deletedDocs} سجل).`
+            : `All selected data has been wiped (${result.deletedDocs} documents deleted).`,
       });
-    } catch (err) {
-      console.error(err);
+    } catch {
       setFeedback({
         type: 'error',
         text:
           lang === 'ar'
-            ? 'تعذرت تهيئة البيانات. تأكد من صلاحيات الحساب.'
-            : 'Could not seed initial data. Please verify admin permissions.',
+            ? 'تعذر تصفير البيانات. تأكد من صلاحيات حساب المالك.'
+            : 'Could not reset data. Please verify owner permissions.',
       });
     } finally {
-      setSeeding(false);
+      setResetting(false);
     }
   };
 
@@ -813,14 +937,14 @@ export const AdminPage: React.FC = () => {
     <div className="min-h-screen bg-[#0B1020] text-[#F1F5F9]">
       {/* Admin top bar */}
       <header className="sticky top-0 z-30 border-b border-[#6366F1]/20 bg-[#0B1020]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <img
               src="/assets/aistudio/image_5cc226d6.png"
               alt={SITE_CONFIG.name[lang]}
-              className="h-9 w-9 rounded-full object-cover ring-1 ring-[#22D3EE]/50 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
+              className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-[#22D3EE]/50 shadow-[0_0_16px_rgba(34,211,238,0.25)] sm:h-9 sm:w-9"
             />
-            <span className="font-display text-lg font-bold brand-gradient-text whitespace-nowrap">
+            <span className="truncate font-display text-sm font-bold brand-gradient-text sm:text-lg">
               {SITE_CONFIG.name[lang]}
             </span>
             <span className="hidden text-xs text-[#94A3B8] whitespace-nowrap sm:inline">
@@ -828,7 +952,57 @@ export const AdminPage: React.FC = () => {
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              title={
+                soundEnabled
+                  ? lang === 'ar'
+                    ? 'إيقاف صوت الإشعارات'
+                    : 'Mute notification sound'
+                  : lang === 'ar'
+                    ? 'تشغيل صوت الإشعارات'
+                    : 'Enable notification sound'
+              }
+              aria-label={
+                soundEnabled
+                  ? lang === 'ar'
+                    ? 'إيقاف صوت الإشعارات'
+                    : 'Mute notifications'
+                  : lang === 'ar'
+                    ? 'تشغيل صوت الإشعارات'
+                    : 'Enable notifications'
+              }
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#121A33] text-[#22D3EE] hover:border-[#22D3EE] cursor-pointer"
+            >
+              {soundEnabled ? (
+                <Bell className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <BellOff className="h-4 w-4 text-[#94A3B8]" aria-hidden="true" />
+              )}
+              {badges.payments + badges.support + badges.customRequests + badges.bookings > 0 && (
+                <span className="absolute -top-1.5 -end-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                  {badges.payments + badges.support + badges.customRequests + badges.bookings}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setResetConfirmText('');
+                setResetIncludeProjects(false);
+                setResetOpen(true);
+              }}
+              title={lang === 'ar' ? 'تصفير البيانات بالكامل' : 'Reset All Data'}
+              aria-label={lang === 'ar' ? 'تصفير البيانات بالكامل' : 'Reset All Data'}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-500/35 bg-red-950/25 px-2.5 text-xs font-medium text-red-300 hover:bg-red-950/45 cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden md:inline">
+                {lang === 'ar' ? 'تصفير' : 'Reset'}
+              </span>
+            </button>
             <button
               type="button"
               onClick={toggleLang}
@@ -876,13 +1050,18 @@ export const AdminPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('payments')}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
                 activeTab === 'payments'
                   ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
                   : 'text-[#94A3B8] hover:text-[#818CF8]'
               }`}
             >
-              {lang === 'ar' ? 'بوابات الدفع' : 'Payments'}
+              <span>{lang === 'ar' ? 'بوابات الدفع' : 'Payments'}</span>
+              {badges.payments > 0 && (
+                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                  {badges.payments}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -898,24 +1077,34 @@ export const AdminPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('support')}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
                 activeTab === 'support'
                   ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
                   : 'text-[#94A3B8] hover:text-[#22D3EE]'
               }`}
             >
-              {lang === 'ar' ? 'الدعم الفني' : 'Support'}
+              <span>{lang === 'ar' ? 'الدعم الفني' : 'Support'}</span>
+              {badges.support > 0 && (
+                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                  {badges.support}
+                </span>
+              )}
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('customRequests')}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
                 activeTab === 'customRequests'
                   ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
                   : 'text-[#94A3B8] hover:text-[#22D3EE]'
               }`}
             >
-              {lang === 'ar' ? 'طلبات مخصصة' : 'Custom Requests'}
+              <span>{lang === 'ar' ? 'طلبات مخصصة' : 'Custom Requests'}</span>
+              {badges.customRequests > 0 && (
+                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                  {badges.customRequests}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -953,13 +1142,18 @@ export const AdminPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('bookings')}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
                 activeTab === 'bookings'
                   ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
                   : 'text-[#22D3EE] hover:text-[#F1F5F9]'
               }`}
             >
-              {lang === 'ar' ? 'حجوزات المواعيد' : 'Bookings'}
+              <span>{lang === 'ar' ? 'حجوزات المواعيد' : 'Bookings'}</span>
+              {badges.bookings > 0 && (
+                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                  {badges.bookings}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -1053,26 +1247,26 @@ export const AdminPage: React.FC = () => {
                 </div>
                 <h2 className="font-display text-xl font-bold text-[#F1F5F9]">
                   {lang === 'ar'
-                    ? 'قاعدة البيانات فارغة حالياً'
-                    : 'Your Firestore Database Is Empty'}
+                    ? 'لا توجد مشاريع مضافة بعد'
+                    : 'No Projects Added Yet'}
                 </h2>
                 <p className="mx-auto max-w-md text-sm text-[#94A3B8]">
                   {lang === 'ar'
-                    ? 'يمكنك تهيئة مشروع "العتاولة" وإعدادات الموقع الافتراضية بضغطة واحدة للبدء فوراً.'
-                    : 'Seed the initial Al Atawla project and default site settings in one click to get started.'}
+                    ? 'ابدأ بإضافة أول مشروع لك مباشرة من الزر أدناه.'
+                    : 'Start by adding your first project directly below.'}
                 </p>
                 <div className="flex flex-wrap justify-center gap-3 pt-2">
                   <button
                     type="button"
-                    disabled={seeding}
-                    onClick={handleSeedInitialData}
-                    className="inline-flex h-11 items-center gap-2 rounded-lg brand-gradient-bg px-6 text-sm font-semibold text-[#F1F5F9] disabled:opacity-60 cursor-pointer"
+                    onClick={() => {
+                      setEditingProject(null);
+                      setEditorOpen(true);
+                    }}
+                    className="inline-flex h-11 items-center gap-2 rounded-lg brand-gradient-bg px-6 text-sm font-semibold text-[#F1F5F9] cursor-pointer"
                   >
-                    {seeding && <Loader2 className="h-4 w-4 animate-spin" />}
+                    <Plus className="h-4 w-4" />
                     <span>
-                      {lang === 'ar'
-                        ? 'إضافة العتاولة والإعدادات الافتراضية'
-                        : 'Seed Al Atawla & Default Settings'}
+                      {lang === 'ar' ? 'إضافة أول مشروع' : 'Add First Project'}
                     </span>
                   </button>
                 </div>
@@ -1292,6 +1486,131 @@ export const AdminPage: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {/* Full Data Reset Confirmation Modal */}
+      {resetOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+        >
+          <div className="theme-card w-full max-w-md rounded-2xl p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-red-500/40 bg-red-950/40 text-red-400">
+                  <AlertTriangle className="h-5 w-5" />
+                </span>
+                <div>
+                  <h3 className="text-base font-bold text-[#F1F5F9]">
+                    {lang === 'ar' ? 'تصفير البيانات بالكامل' : 'Reset All Data'}
+                  </h3>
+                  <p className="text-xs text-[#94A3B8]">
+                    {lang === 'ar'
+                      ? 'إجراء نهائي لا يمكن التراجع عنه'
+                      : 'This permanent action cannot be undone'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={resetting}
+                onClick={() => setResetOpen(false)}
+                className="rounded-lg p-1 text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs leading-relaxed text-[#CBD5E1]">
+              {lang === 'ar'
+                ? 'سيتم حذف جميع طلبات الدفع، حالات الباقات، تذاكر الدعم، الطلبات المخصصة، حجوزات المواعيد، أكواد الخصم، التقييمات، المقالات، والإحصائيات.'
+                : 'Deletes all payment requests, package statuses, support tickets, custom requests, call bookings, promo codes, testimonials, blog posts, and analytics.'}
+            </p>
+
+            <label className="flex items-center gap-2 rounded-lg border border-red-500/25 bg-red-950/20 px-3 py-2 text-xs text-red-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={resetIncludeProjects}
+                onChange={(e) => setResetIncludeProjects(e.target.checked)}
+                className="h-4 w-4 accent-red-500"
+              />
+              <span>
+                {lang === 'ar'
+                  ? 'حذف جميع المشاريع أيضاً'
+                  : 'Also delete all portfolio projects'}
+              </span>
+            </label>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                {lang === 'ar'
+                  ? 'للتأكيد، اكتب كلمة "تصفير" بالأسفل:'
+                  : 'Type "RESET" below to confirm:'}
+              </label>
+              <input
+                type="text"
+                autoComplete="off"
+                value={resetConfirmText}
+                onChange={(e) => setResetConfirmText(e.target.value)}
+                className="h-10 w-full rounded-lg border border-red-500/40 bg-[#0B1020] px-3 text-sm text-[#F1F5F9] focus:border-red-400 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={resetting}
+                onClick={() => setResetOpen(false)}
+                className="h-10 rounded-lg border border-[#6366F1]/30 px-4 text-xs font-medium text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+              >
+                {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={
+                  resetting ||
+                  (resetConfirmText.trim() !== 'تصفير' &&
+                    resetConfirmText.trim().toUpperCase() !== 'RESET')
+                }
+                onClick={() => void handleFullReset()}
+                className="inline-flex h-10 items-center gap-2 rounded-lg bg-red-600 px-4 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-40 cursor-pointer"
+              >
+                {resetting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>
+                  {lang === 'ar' ? 'تصفير البيانات نهائياً' : 'Permanently Reset Data'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Live Incoming Admin Notification Toast */}
+      {liveToast && (
+        <div
+          role="status"
+          className="fixed bottom-5 start-5 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-[#22D3EE]/50 bg-[#121A33]/98 px-4 py-3 text-xs text-[#F1F5F9] shadow-2xl shadow-black/60 backdrop-blur-md"
+        >
+          <Bell className="h-4 w-4 shrink-0 text-[#22D3EE]" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab(liveToast.tab);
+              setLiveToast(null);
+            }}
+            className="flex-1 text-start font-medium hover:text-[#22D3EE] cursor-pointer"
+          >
+            {liveToast.text}
+          </button>
+          <button
+            type="button"
+            onClick={() => setLiveToast(null)}
+            aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
+            className="text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
     </div>

@@ -4,6 +4,7 @@ import {Bot, Loader2, MessageSquareText, RotateCcw, Send, Sparkles, X} from 'luc
 import {useLocation} from 'react-router-dom';
 import {useLanguage} from '../context/LanguageContext';
 import {useSiteData} from '../context/SiteDataContext';
+import {isAdminPathname} from '../lib/adminRoute';
 import {
   WORK_QUICK_PROMPTS,
   askWorkAssistant,
@@ -76,7 +77,7 @@ export const WorkAIChatWidget: React.FC<WorkAIChatWidgetProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onOpenChange]);
 
-  if (pathname.startsWith('/admin')) {
+  if (isAdminPathname(pathname)) {
     return null;
   }
 

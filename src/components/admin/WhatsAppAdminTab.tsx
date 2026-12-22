@@ -829,7 +829,7 @@ export const WhatsAppAdminTab: React.FC = () => {
 
   const sampleReq = {
     id: 'pay-sample123',
-    clientName: lang === 'ar' ? 'أحمد محمد' : 'Ahmed Mohamed',
+    clientName: lang === 'ar' ? 'العميل' : 'Client',
     packageName: {ar: 'باقة المطاعم', en: 'Restaurant Package'},
     amount: lang === 'ar' ? '5000 ج.م' : '5000 EGP',
     method: 'vodafone_cash' as const,
@@ -1856,7 +1856,7 @@ export const WhatsAppAdminTab: React.FC = () => {
                   dir="ltr"
                   value={bulkRecipientsText}
                   onChange={(e) => setBulkRecipientsText(e.target.value)}
-                  placeholder={'01153925722, أحمد محمد\n01012345678, محمود علي'}
+                  placeholder={lang === 'ar' ? 'رقم الهاتف، الاسم (سطر لكل عميل)' : 'Phone, Name (one per line)'}
                   className={`${fieldClass} font-mono text-xs`}
                 />
               </div>
