@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Copy,
   CreditCard,
@@ -66,6 +67,7 @@ export const PackagesSection: React.FC = () => {
   const [selectedPkg, setSelectedPkg] = useState<PackageItem | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [customModalOpen, setCustomModalOpen] = useState(false);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
   const [bookingConfirmation, setBookingConfirmation] = useState<BookingConfirmation | null>(null);
   const [copiedConfirmId, setCopiedConfirmId] = useState(false);
 
@@ -217,7 +219,7 @@ export const PackagesSection: React.FC = () => {
   return (
     <section
       id="packages"
-      className="scroll-mt-20 border-t border-[#6366F1]/12 bg-[#0B1020] py-16 sm:py-20 lg:py-28"
+      className="scroll-mt-20 border-t border-[#6366F1]/12 bg-[#0B1020] py-14 sm:py-16 lg:py-20"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <Reveal>
@@ -679,20 +681,60 @@ export const PackagesSection: React.FC = () => {
           })}
         </div>
 
-        <PackageComparisonTable
-          packages={settings.packages}
-          onSelectPackage={(pkg) => {
-            trackAnalyticsEvent('package_click', pkg.id, pkg.name.ar || pkg.name.en);
-            if (
-              requireAuth(
-                `سجّل الدخول بحساب Gmail أولاً لحجز باقة "${pkg.name.ar}".`,
-                `Sign in with Gmail first to book the "${pkg.name.en}" package.`,
-              )
-            ) {
-              setSelectedPkg(pkg);
-            }
-          }}
-        />
+        {settings.packages.length >= 2 && (
+          <div className="mt-7">
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setComparisonOpen((prev) => !prev)}
+                aria-expanded={comparisonOpen}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#6366F1]/30 bg-[#121A33] px-5 text-xs font-semibold text-[#CBD5E1] transition-colors hover:border-[#22D3EE]/60 hover:text-[#22D3EE] cursor-pointer"
+              >
+                <span>
+                  {comparisonOpen
+                    ? lang === 'ar'
+                      ? 'إخفاء مقارنة الباقات'
+                      : 'Hide Feature Comparison'
+                    : lang === 'ar'
+                      ? 'مقارنة تفصيلية بين الباقات'
+                      : 'Compare All Package Features'}
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform duration-200 ${
+                    comparisonOpen ? 'rotate-180 text-[#22D3EE]' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+            <AnimatePresence initial={false}>
+              {comparisonOpen && (
+                <motion.div
+                  initial={{opacity: 0, height: 0}}
+                  animate={{opacity: 1, height: 'auto'}}
+                  exit={{opacity: 0, height: 0}}
+                  transition={{duration: 0.28, ease: [0.16, 1, 0.3, 1]}}
+                  className="overflow-hidden"
+                >
+                  <PackageComparisonTable
+                    packages={settings.packages}
+                    onSelectPackage={(pkg) => {
+                      trackAnalyticsEvent('package_click', pkg.id, pkg.name.ar || pkg.name.en);
+                      if (
+                        requireAuth(
+                          `سجّل الدخول بحساب Gmail أولاً لحجز باقة "${pkg.name.ar}".`,
+                          `Sign in with Gmail first to book the "${pkg.name.en}" package.`,
+                        )
+                      ) {
+                        setSelectedPkg(pkg);
+                      }
+                    }}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
 
         <div className="mt-8 flex flex-col items-center gap-3 text-center text-xs text-[#94A3B8]">
           <button

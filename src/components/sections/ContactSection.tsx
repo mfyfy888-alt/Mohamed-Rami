@@ -111,7 +111,7 @@ export const ContactSection: React.FC = () => {
   };
 
   return (
-    <section id="contact" className="scroll-mt-20 border-t border-[#6366F1]/12 bg-[#0B1020] py-16 sm:py-20 lg:py-28">
+    <section id="contact" className="scroll-mt-20 border-t border-[#6366F1]/12 bg-[#0B1020] py-14 sm:py-16 lg:py-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-8 sm:gap-10 lg:grid-cols-12 lg:gap-12">
           {/* Direct contact links */}
@@ -143,7 +143,7 @@ export const ContactSection: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={triggerBookingModal}
+                  onClick={() => triggerBookingModal()}
                   className="inline-flex h-13 items-center justify-between rounded-xl border border-[#22D3EE]/45 bg-[#121A33] px-5 text-sm font-semibold text-[#F1F5F9] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE] cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-3">

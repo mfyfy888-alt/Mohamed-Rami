@@ -1,15 +1,17 @@
 import {
   Timestamp,
   collection,
-  deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
   updateDoc,
+  writeBatch,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import type {LocalizedText} from '../data/portfolioData';
 import {OperationType, db, handleFirestoreError} from './firebase';
@@ -33,9 +35,33 @@ export interface SupportTicketInput {
 export interface SupportTicketDoc extends SupportTicketInput {
   id: string;
   status: SupportTicketStatus;
+  adminReply?: string;
+  replyCount?: number;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
+
+export interface SupportReplyDoc {
+  id: string;
+  issueType: SupportIssueType;
+  status: SupportTicketStatus;
+  adminReply: string;
+  replyCount: number;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface SavedClientTicket {
+  id: string;
+  issueType: SupportIssueType;
+  message: string;
+  createdAtMs: number;
+  seenReplyCount: number;
+}
+
+const SAVED_TICKETS_KEY = 'mr_support_tickets_v1';
+const MAX_SAVED_TICKETS = 5;
+export const SUPPORT_TICKETS_EVENT = 'mr:support-tickets-changed';
 
 export const ISSUE_TYPE_LABELS: Record<SupportIssueType, LocalizedText> = {
   booking_payment: {ar: 'حجز باقة أو مشكلة دفع', en: 'Booking or Payment'},
@@ -66,25 +92,160 @@ export const SUPPORT_STATUS_META: Record<
   },
 };
 
+function notifyTicketsChanged(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(SUPPORT_TICKETS_EVENT));
+  }
+}
+
+export function getSavedClientTickets(): SavedClientTicket[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(SAVED_TICKETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is SavedClientTicket =>
+          Boolean(item) &&
+          typeof item.id === 'string' &&
+          /^[a-zA-Z0-9_-]+$/.test(item.id) &&
+          typeof item.message === 'string',
+      )
+      .slice(0, MAX_SAVED_TICKETS);
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedClientTickets(list: SavedClientTicket[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      SAVED_TICKETS_KEY,
+      JSON.stringify(list.slice(0, MAX_SAVED_TICKETS)),
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+  notifyTicketsChanged();
+}
+
+export function saveClientTicketLocal(ticket: SavedClientTicket): void {
+  const existing = getSavedClientTickets().filter((t) => t.id !== ticket.id);
+  writeSavedClientTickets([ticket, ...existing].slice(0, MAX_SAVED_TICKETS));
+}
+
+export function markTicketReplySeenLocal(ticketId: string, replyCount: number): void {
+  const existing = getSavedClientTickets();
+  let changed = false;
+  const next = existing.map((t) => {
+    if (t.id === ticketId && replyCount > (t.seenReplyCount || 0)) {
+      changed = true;
+      return {...t, seenReplyCount: replyCount};
+    }
+    return t;
+  });
+  if (changed) {
+    writeSavedClientTickets(next);
+  }
+}
+
+export function markAllTicketRepliesSeenLocal(counts: Record<string, number>): void {
+  const existing = getSavedClientTickets();
+  let changed = false;
+  const next = existing.map((t) => {
+    const latest = counts[t.id] ?? 0;
+    if (latest > (t.seenReplyCount || 0)) {
+      changed = true;
+      return {...t, seenReplyCount: latest};
+    }
+    return t;
+  });
+  if (changed) {
+    writeSavedClientTickets(next);
+  }
+}
+
+export function removeSavedClientTicketLocal(ticketId: string): void {
+  const existing = getSavedClientTickets();
+  const next = existing.filter((t) => t.id !== ticketId);
+  if (next.length !== existing.length) {
+    writeSavedClientTickets(next);
+  }
+}
+
 export async function submitSupportTicket(input: SupportTicketInput): Promise<string> {
-  const rand = Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 7);
+  const rand = Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 8);
   const ticketId = `sup-${Date.now()}-${rand}`;
   const path = `supportTickets/${ticketId}`;
+  const trimmedMessage = input.message.trim().slice(0, 1200);
 
   try {
-    await setDoc(doc(db, 'supportTickets', ticketId), {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'supportTickets', ticketId), {
       name: input.name.trim().slice(0, 120),
       phone: input.phone.trim().slice(0, 30),
       issueType: input.issueType,
-      message: input.message.trim().slice(0, 1200),
+      message: trimmedMessage,
       status: 'new',
+      adminReply: '',
+      replyCount: 0,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    batch.set(doc(db, 'supportReplies', ticketId), {
+      issueType: input.issueType,
+      status: 'new',
+      adminReply: '',
+      replyCount: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+
+    saveClientTicketLocal({
+      id: ticketId,
+      issueType: input.issueType,
+      message: trimmedMessage,
+      createdAtMs: Date.now(),
+      seenReplyCount: 0,
+    });
+
     return ticketId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
+}
+
+export function subscribeSupportReply(
+  ticketId: string,
+  onUpdate: (reply: SupportReplyDoc | null) => void,
+): Unsubscribe {
+  const ref = doc(db, 'supportReplies', ticketId);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      onUpdate({
+        id: snap.id,
+        issueType: (data.issueType as SupportIssueType) || 'other',
+        status: (data.status as SupportTicketStatus) || 'new',
+        adminReply: typeof data.adminReply === 'string' ? data.adminReply : '',
+        replyCount: typeof data.replyCount === 'number' ? data.replyCount : 0,
+        createdAt: (data.createdAt as Timestamp) ?? null,
+        updatedAt: (data.updatedAt as Timestamp) ?? null,
+      });
+    },
+    () => {
+      // Quietly ignore transient network/permission errors on client mirror
+    },
+  );
 }
 
 export async function fetchSupportTicketsAdmin(): Promise<SupportTicketDoc[]> {
@@ -101,12 +262,60 @@ export async function fetchSupportTicketsAdmin(): Promise<SupportTicketDoc[]> {
         issueType: (data.issueType as SupportIssueType) || 'other',
         message: String(data.message || ''),
         status: (data.status as SupportTicketStatus) || 'new',
+        adminReply: typeof data.adminReply === 'string' ? data.adminReply : '',
+        replyCount: typeof data.replyCount === 'number' ? data.replyCount : 0,
         createdAt: (data.createdAt as Timestamp) ?? null,
         updatedAt: (data.updatedAt as Timestamp) ?? null,
       };
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function replyToSupportTicketAdmin(
+  ticket: Pick<SupportTicketDoc, 'id' | 'issueType' | 'replyCount'>,
+  replyText: string,
+  status: SupportTicketStatus,
+): Promise<{adminReply: string; replyCount: number; status: SupportTicketStatus}> {
+  const cleanReply = replyText.trim().slice(0, 1500);
+  const nextCount = Math.min(500, (ticket.replyCount || 0) + 1);
+  const path = `supportTickets/${ticket.id}`;
+
+  try {
+    const replyRef = doc(db, 'supportReplies', ticket.id);
+    const replySnap = await getDoc(replyRef);
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'supportTickets', ticket.id), {
+      adminReply: cleanReply,
+      replyCount: nextCount,
+      status,
+      updatedAt: serverTimestamp(),
+    });
+
+    if (replySnap.exists()) {
+      batch.update(replyRef, {
+        adminReply: cleanReply,
+        replyCount: nextCount,
+        status,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(replyRef, {
+        issueType: ticket.issueType,
+        status,
+        adminReply: cleanReply,
+        replyCount: nextCount,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+    return {adminReply: cleanReply, replyCount: nextCount, status};
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -120,6 +329,14 @@ export async function updateSupportTicketStatusAdmin(
       status,
       updatedAt: serverTimestamp(),
     });
+    const replyRef = doc(db, 'supportReplies', ticketId);
+    const replySnap = await getDoc(replyRef);
+    if (replySnap.exists()) {
+      await updateDoc(replyRef, {
+        status,
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -128,7 +345,10 @@ export async function updateSupportTicketStatusAdmin(
 export async function deleteSupportTicketAdmin(ticketId: string): Promise<void> {
   const path = `supportTickets/${ticketId}`;
   try {
-    await deleteDoc(doc(db, 'supportTickets', ticketId));
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'supportTickets', ticketId));
+    batch.delete(doc(db, 'supportReplies', ticketId));
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

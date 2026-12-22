@@ -4,19 +4,25 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   Headphones,
   Loader2,
+  MessageSquareReply,
+  Plus,
   Send,
+  Trash2,
   X,
 } from 'lucide-react';
 import {useLocation} from 'react-router-dom';
 import {useLanguage} from '../context/LanguageContext';
 import {useSiteData} from '../context/SiteDataContext';
 import {useClientAuth} from '../context/ClientAuthContext';
+import {useSupportReplies} from '../context/SupportRepliesContext';
 import {isAdminPathname} from '../lib/adminRoute';
 import {
   ISSUE_TYPE_LABELS,
+  SUPPORT_STATUS_META,
   submitSupportTicket,
   type SupportIssueType,
 } from '../lib/supportService';
@@ -45,6 +51,14 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
   const {buildDynamicWhatsAppUrl} = useSiteData();
   const {user} = useClientAuth();
   const {pathname} = useLocation();
+  const {
+    threads,
+    unreadCount,
+    activeView,
+    setActiveView,
+    markAllRepliesSeen,
+    removeThread,
+  } = useSupportReplies();
 
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
@@ -52,6 +66,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
     if (onOpenChange) onOpenChange(next);
     else setInternalOpen(next);
   };
+
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [issueType, setIssueType] = useState<SupportIssueType>('booking_payment');
@@ -66,6 +81,13 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
       setName(user.displayName);
     }
   }, [user?.displayName, name]);
+
+  // Mark replies as read once the visitor opens the replies view
+  useEffect(() => {
+    if (open && activeView === 'replies' && unreadCount > 0) {
+      markAllRepliesSeen();
+    }
+  }, [open, activeView, unreadCount, markAllRepliesSeen]);
 
   useEffect(() => {
     if (!open) return;
@@ -135,10 +157,9 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
     }
   };
 
-  const handleCopyTicket = async () => {
-    if (!ticketId) return;
+  const handleCopyTicket = async (idToCopy: string) => {
     try {
-      await navigator.clipboard.writeText(ticketId);
+      await navigator.clipboard.writeText(idToCopy);
       setCopiedId(true);
       window.setTimeout(() => setCopiedId(false), 1800);
     } catch {
@@ -161,11 +182,14 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
 
   return (
     <>
-      {/* Floating Support Button directly above WhatsApp */}
+      {/* Optional standalone floating trigger when not controlled by FloatingActionHub */}
       {!hideTrigger && (
         <motion.button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            if (unreadCount > 0) setActiveView('replies');
+            setOpen(true);
+          }}
           whileHover={{scale: 1.05}}
           whileTap={{scale: 0.95}}
           aria-label={lang === 'ar' ? 'تواصل مع الدعم الفني' : 'Contact Support'}
@@ -178,6 +202,11 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
           <span className="hidden text-sm font-semibold whitespace-nowrap sm:inline">
             {lang === 'ar' ? 'الدعم الفني' : 'Support'}
           </span>
+          {unreadCount > 0 && (
+            <span className="absolute -top-1.5 -end-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-[#0B1020] tabular-nums">
+              {unreadCount}
+            </span>
+          )}
         </motion.button>
       )}
 
@@ -205,38 +234,197 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
               className="flex max-h-[90svh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[#6366F1]/35 bg-[#121A33] shadow-2xl shadow-black/70"
             >
               {/* Header */}
-              <div className="flex items-start justify-between gap-3 border-b border-[#6366F1]/20 bg-gradient-to-r from-[#17214A] to-[#121A33] px-5 py-4">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#6366F1] to-[#22D3EE] text-[#0B1020]">
-                    <Headphones className="h-5 w-5" aria-hidden="true" />
+              <div className="border-b border-[#6366F1]/20 bg-gradient-to-r from-[#17214A] to-[#121A33] px-5 py-4 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#6366F1] to-[#22D3EE] text-[#0B1020]">
+                      <Headphones className="h-5 w-5" aria-hidden="true" />
+                      {unreadCount > 0 && (
+                        <span className="absolute -top-1.5 -end-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white tabular-nums">
+                          {unreadCount}
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <h2
+                        id="support-dialog-title"
+                        className="font-display text-lg font-bold text-[#F1F5F9]"
+                      >
+                        {lang === 'ar' ? 'الدعم الفني المباشر' : 'Live Technical Support'}
+                      </h2>
+                      <p className="text-xs text-[#94A3B8]">
+                        {lang === 'ar'
+                          ? 'تصل الرسالة للوحة التحكم ويصلك الرد هنا فوراً'
+                          : 'Reaches our dashboard — replies appear live right here'}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h2
-                      id="support-dialog-title"
-                      className="font-display text-lg font-bold text-[#F1F5F9]"
-                    >
-                      {lang === 'ar' ? 'تواصل مع الدعم الفني' : 'Technical Support'}
-                    </h2>
-                    <p className="text-xs text-[#94A3B8]">
-                      {lang === 'ar'
-                        ? 'يصل طلبك فوراً إلى لوحة التحكم للرد عليك'
-                        : 'Sent directly to our dashboard for a quick reply'}
-                    </p>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-[#1B2547] hover:text-[#F1F5F9] cursor-pointer"
+                  >
+                    <X className="h-4.5 w-4.5" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-[#1B2547] hover:text-[#F1F5F9] cursor-pointer"
-                >
-                  <X className="h-4.5 w-4.5" />
-                </button>
+
+                {/* Switch between New Request and Live Replies when visitor has tickets */}
+                {threads.length > 0 && (
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[#6366F1]/25 bg-[#0B1020]/70 p-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveView('replies');
+                        markAllRepliesSeen();
+                      }}
+                      className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        activeView === 'replies'
+                          ? 'bg-gradient-to-r from-[#6366F1] to-[#22D3EE] text-[#06121C]'
+                          : 'text-[#CBD5E1] hover:text-white'
+                      }`}
+                    >
+                      <MessageSquareReply className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {lang === 'ar'
+                          ? `الردود (${threads.length})`
+                          : `Replies (${threads.length})`}
+                      </span>
+                      {unreadCount > 0 && (
+                        <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                          {unreadCount}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetForm();
+                        setActiveView('new');
+                      }}
+                      className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        activeView === 'new'
+                          ? 'bg-gradient-to-r from-[#6366F1] to-[#22D3EE] text-[#06121C]'
+                          : 'text-[#CBD5E1] hover:text-white'
+                      }`}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{lang === 'ar' ? 'طلب جديد' : 'New Request'}</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Body */}
               <div className="flex-1 overflow-y-auto px-5 py-5">
-                {ticketId ? (
+                {activeView === 'replies' && threads.length > 0 ? (
+                  <div className="space-y-3.5">
+                    {threads.map((thread) => {
+                      const statusMeta = SUPPORT_STATUS_META[thread.status];
+                      const issueLabel =
+                        ISSUE_TYPE_LABELS[thread.issueType]?.[lang] || thread.issueType;
+                      const hasReply = Boolean(thread.adminReply.trim());
+                      const updatedLabel = new Date(thread.updatedAtMs).toLocaleString(
+                        lang === 'ar' ? 'ar-EG' : 'en-US',
+                        {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        },
+                      );
+
+                      return (
+                        <div
+                          key={thread.id}
+                          className={`rounded-2xl border p-4 space-y-3 transition-colors ${
+                            hasReply
+                              ? 'border-emerald-400/40 bg-[#0D1A2B]'
+                              : 'border-[#6366F1]/25 bg-[#0B1020]'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                              <span
+                                className={`rounded-md border px-2 py-0.5 font-semibold ${statusMeta.classes}`}
+                              >
+                                {statusMeta[lang]}
+                              </span>
+                              <span className="rounded-md border border-[#6366F1]/25 bg-[#121A33] px-2 py-0.5 text-[#A5B4FC]">
+                                {issueLabel}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => removeThread(thread.id)}
+                              title={lang === 'ar' ? 'إزالة من القائمة' : 'Remove from list'}
+                              aria-label={lang === 'ar' ? 'إزالة من القائمة' : 'Remove from list'}
+                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#64748B] hover:bg-red-950/30 hover:text-red-400 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          {/* Original user message */}
+                          <div className="rounded-xl border border-[#6366F1]/18 bg-[#121A33]/75 px-3 py-2.5 text-xs">
+                            <p className="mb-1 text-[10px] font-semibold text-[#94A3B8]">
+                              {lang === 'ar' ? 'رسالتك:' : 'Your message:'}
+                            </p>
+                            <p className="whitespace-pre-line leading-relaxed text-[#E2E8F0]">
+                              {thread.message}
+                            </p>
+                          </div>
+
+                          {/* Admin live reply */}
+                          {hasReply ? (
+                            <div className="rounded-xl border border-emerald-400/45 bg-gradient-to-br from-emerald-500/15 via-[#0E2433] to-[#122040] px-3.5 py-3 text-xs space-y-1.5 shadow-[0_6px_22px_rgba(16,185,129,0.12)]">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 font-bold text-emerald-300">
+                                  <MessageSquareReply className="h-3.5 w-3.5" />
+                                  {lang === 'ar' ? 'رد الدعم الفني' : 'Support Reply'}
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-100/70 tabular-nums">
+                                  <Clock className="h-3 w-3" />
+                                  {updatedLabel}
+                                </span>
+                              </div>
+                              <p className="whitespace-pre-line text-sm leading-relaxed text-[#F8FAFC]">
+                                {thread.adminReply}
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2 rounded-xl border border-dashed border-[#6366F1]/30 bg-[#0B1020]/60 px-3 py-2.5 text-xs text-[#94A3B8]">
+                              <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400 animate-pulse" />
+                              <span>
+                                {lang === 'ar'
+                                  ? 'وصل استفسارك بنجاح — أول ما يترد عليك هيظهر هنا فوراً وبدون تحديث.'
+                                  : 'Your ticket is received — the reply will appear here live.'}
+                              </span>
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-between text-[10px] text-[#64748B]">
+                            <span dir="ltr" className="font-mono">
+                              {thread.id}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyTicket(thread.id)}
+                              className="inline-flex items-center gap-1 text-[#94A3B8] hover:text-[#22D3EE] cursor-pointer"
+                            >
+                              {copiedId ? (
+                                <Check className="h-3 w-3 text-emerald-400" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                              <span>{lang === 'ar' ? 'نسخ الرقم' : 'Copy ID'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : ticketId ? (
                   <div className="space-y-4 py-2 text-center">
                     <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-500/40 bg-emerald-500/12 text-emerald-400">
                       <CheckCircle2 className="h-7 w-7" />
@@ -246,8 +434,8 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                     </h3>
                     <p className="text-sm leading-relaxed text-[#94A3B8]">
                       {lang === 'ar'
-                        ? 'وصلت رسالتك إلى لوحة التحكم بنجاح، وسيتم التواصل معك على رقمك في أقرب وقت.'
-                        : 'Your request is saved in our dashboard. We will contact you shortly on your phone number.'}
+                        ? 'أول ما الدعم يرد عليك، هيوصلك الرد فوراً جوه زر الدعم الفني مع إشعار في أعلى الموقع من غير ما تعمل تحديث.'
+                        : 'As soon as we reply, it will appear right inside the Support button with a top alert banner.'}
                     </p>
 
                     <div className="mx-auto inline-flex items-center gap-2 rounded-xl border border-[#22D3EE]/30 bg-[#0B1020] px-3.5 py-2">
@@ -259,7 +447,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() => void handleCopyTicket()}
+                        onClick={() => void handleCopyTicket(ticketId)}
                         aria-label={lang === 'ar' ? 'نسخ رقم التذكرة' : 'Copy ticket ID'}
                         className="rounded-md p-1 text-[#94A3B8] hover:text-[#22D3EE] cursor-pointer"
                       >
@@ -272,6 +460,16 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                     </div>
 
                     <div className="flex flex-col gap-2.5 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setActiveView('replies')}
+                        className="inline-flex h-11 items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-semibold text-white cursor-pointer"
+                      >
+                        <MessageSquareReply className="h-4 w-4" />
+                        <span>
+                          {lang === 'ar' ? 'متابعة الرد هنا' : 'Track Reply Here'}
+                        </span>
+                      </button>
                       <a
                         href={waSupportUrl}
                         target="_blank"
@@ -315,7 +513,6 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                         maxLength={120}
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder={lang === 'ar' ? 'مثال: أحمد علي' : 'Your full name'}
                         className={fieldClass}
                       />
                     </div>
@@ -331,7 +528,6 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                         maxLength={30}
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
-                        placeholder="01XXXXXXXXX"
                         className={fieldClass}
                       />
                     </div>
@@ -363,11 +559,6 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                         maxLength={1200}
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
-                        placeholder={
-                          lang === 'ar'
-                            ? 'اكتب تفاصيل المشكلة أو الاستفسار وسنرد عليك سريعاً...'
-                            : 'Briefly explain how we can help...'
-                        }
                         className={fieldClass}
                       />
                     </div>

@@ -420,6 +420,8 @@ service cloud.firestore {
           'issueType',
           'message',
           'status',
+          'adminReply',
+          'replyCount',
           'createdAt',
           'updatedAt'
         ])
@@ -428,6 +430,33 @@ service cloud.firestore {
         && data.issueType is string && data.issueType in ['booking_payment', 'pricing_services', 'existing_project', 'technical_issue', 'other']
         && data.message is string && data.message.size() >= 5 && data.message.size() <= 1200
         && data.status is string && data.status in ['new', 'in_progress', 'resolved']
+        && (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 1500))
+        && (!('replyCount' in data) || (data.replyCount is number && data.replyCount >= 0 && data.replyCount <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportReplyData(data) {
+      return data.keys().hasAll([
+          'issueType',
+          'status',
+          'adminReply',
+          'replyCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'issueType',
+          'status',
+          'adminReply',
+          'replyCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.issueType is string && data.issueType in ['booking_payment', 'pricing_services', 'existing_project', 'technical_issue', 'other']
+        && data.status is string && data.status in ['new', 'in_progress', 'resolved']
+        && data.adminReply is string && data.adminReply.size() <= 1500
+        && data.replyCount is number && data.replyCount >= 0 && data.replyCount <= 500
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -863,8 +892,11 @@ service cloud.firestore {
       allow create: if isValidId(ticketId)
         && isValidSupportTicketData(incoming())
         && incoming().status == 'new'
+        && (!('adminReply' in incoming()) || incoming().adminReply == '')
+        && (!('replyCount' in incoming()) || incoming().replyCount == 0)
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/supportReplies/$(ticketId));
 
       allow update: if isSignedIn()
         && isValidId(ticketId)
@@ -872,7 +904,42 @@ service cloud.firestore {
         && isValidSupportTicketData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'replyCount', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(ticketId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /supportReplies/{ticketId}
+    // PII-free mirror so visitors can receive real-time admin replies inside
+    // the Support widget using their exact unguessable ticketId. List queries
+    // are strictly blocked.
+    // -------------------------------------------------------------------------
+    match /supportReplies/{ticketId} {
+      allow get: if isValidId(ticketId);
+      allow list: if false;
+
+      allow create: if isValidId(ticketId)
+        && isValidSupportReplyData(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().status == 'new'
+            && incoming().adminReply == ''
+            && incoming().replyCount == 0
+            && incoming().createdAt == request.time
+            && existsAfter(/databases/$(database)/documents/supportTickets/$(ticketId))
+          ) ||
+          isAdmin()
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(ticketId)
+        && isAdmin()
+        && isValidSupportReplyData(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'replyCount', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(ticketId) && isAdmin();
     }

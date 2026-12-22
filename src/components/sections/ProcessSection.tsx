@@ -68,7 +68,7 @@ export const ProcessSection: React.FC = () => {
     <section
       ref={sectionRef}
       id="process"
-      className="scroll-mt-20 border-t border-[#6366F1]/14 bg-[#121A33]/65 py-20 lg:py-28"
+      className="scroll-mt-20 border-t border-[#6366F1]/14 bg-[#121A33]/65 py-14 sm:py-16 lg:py-20"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <Reveal>

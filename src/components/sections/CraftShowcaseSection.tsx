@@ -22,7 +22,7 @@ export const CraftShowcaseSection: React.FC = () => {
   return (
     <section
       id="craft"
-      className="scroll-mt-20 border-t border-[#6366F1]/14 bg-[#0B1020] py-20 lg:py-24"
+      className="scroll-mt-20 border-t border-[#6366F1]/14 bg-[#0B1020] py-14 sm:py-16 lg:py-20"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <Reveal>

@@ -5,7 +5,9 @@ import {
   Clock,
   Headphones,
   Loader2,
+  MessageSquareReply,
   RefreshCw,
+  Send,
   Trash2,
 } from 'lucide-react';
 import {useLanguage} from '../../context/LanguageContext';
@@ -14,6 +16,7 @@ import {
   SUPPORT_STATUS_META,
   deleteSupportTicketAdmin,
   fetchSupportTicketsAdmin,
+  replyToSupportTicketAdmin,
   updateSupportTicketStatusAdmin,
   type SupportTicketDoc,
   type SupportTicketStatus,
@@ -28,6 +31,9 @@ export const SupportAdminTab: React.FC = () => {
   const [filter, setFilter] = useState<'all' | SupportTicketStatus>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replyStatusDrafts, setReplyStatusDrafts] = useState<Record<string, SupportTicketStatus>>({});
+  const [openReplyId, setOpenReplyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{type: 'success' | 'error'; text: string} | null>(null);
 
   const loadTickets = useCallback(async () => {
@@ -82,6 +88,61 @@ export const SupportAdminTab: React.FC = () => {
       setFeedback({
         type: 'error',
         text: lang === 'ar' ? 'تعذر تحديث الحالة.' : 'Failed to update status.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSendReply = async (ticket: SupportTicketDoc) => {
+    const text = (replyDrafts[ticket.id] ?? '').trim();
+    if (text.length < 2) {
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'اكتب الرد أولاً قبل الإرسال.'
+            : 'Please write a reply before sending.',
+      });
+      return;
+    }
+
+    const nextStatus =
+      replyStatusDrafts[ticket.id] ||
+      (ticket.status === 'new' ? 'in_progress' : ticket.status);
+
+    setBusyId(ticket.id);
+    setFeedback(null);
+    try {
+      const updated = await replyToSupportTicketAdmin(ticket, text, nextStatus);
+      setTickets((prev) =>
+        prev.map((t) =>
+          t.id === ticket.id
+            ? {
+                ...t,
+                adminReply: updated.adminReply,
+                replyCount: updated.replyCount,
+                status: updated.status,
+              }
+            : t,
+        ),
+      );
+      setReplyDrafts((prev) => ({...prev, [ticket.id]: ''}));
+      setOpenReplyId(null);
+      setFeedback({
+        type: 'success',
+        text:
+          lang === 'ar'
+            ? 'تم إرسال الرد ووصل فوراً إلى زر الدعم الفني عند العميل مع إشعار علوي.'
+            : 'Reply sent live to the client’s Support button with a top alert banner.',
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'تعذر إرسال الرد حالياً. حاول مرة أخرى.'
+            : 'Could not send reply right now. Please try again.',
       });
     } finally {
       setBusyId(null);
@@ -206,10 +267,14 @@ export const SupportAdminTab: React.FC = () => {
             const statusMeta = SUPPORT_STATUS_META[ticket.status];
             const issueLabel = ISSUE_TYPE_LABELS[ticket.issueType]?.[lang] || ticket.issueType;
             const isBusy = busyId === ticket.id;
+            const isReplyOpen = openReplyId === ticket.id;
             const createdDate = ticket.createdAt?.toDate
               ? ticket.createdAt.toDate().toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-US')
               : '';
             const waUrl = buildReplyUrl(ticket);
+            const selectedStatus =
+              replyStatusDrafts[ticket.id] ||
+              (ticket.status === 'new' ? 'in_progress' : ticket.status);
 
             return (
               <div key={ticket.id} className="theme-card rounded-2xl p-5 space-y-3">
@@ -238,6 +303,33 @@ export const SupportAdminTab: React.FC = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isReplyOpen) {
+                          setOpenReplyId(null);
+                        } else {
+                          setOpenReplyId(ticket.id);
+                          setReplyDrafts((prev) => ({
+                            ...prev,
+                            [ticket.id]: prev[ticket.id] ?? '',
+                          }));
+                        }
+                      }}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#22D3EE]/40 bg-[#22D3EE]/12 px-3 text-xs font-semibold text-[#22D3EE] transition-colors hover:bg-[#22D3EE]/20 cursor-pointer"
+                    >
+                      <MessageSquareReply className="h-3.5 w-3.5" />
+                      <span>
+                        {ticket.adminReply
+                          ? lang === 'ar'
+                            ? 'إرسال رد جديد'
+                            : 'Send New Reply'
+                          : lang === 'ar'
+                            ? 'رد داخل الموقع'
+                            : 'Reply In-Site'}
+                      </span>
+                    </button>
+
                     {waUrl && (
                       <a
                         href={waUrl}
@@ -246,7 +338,7 @@ export const SupportAdminTab: React.FC = () => {
                         className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-xs font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
                       >
                         <WhatsAppIcon className="h-3.5 w-3.5" />
-                        <span>{lang === 'ar' ? 'رد واتساب' : 'Reply'}</span>
+                        <span>{lang === 'ar' ? 'رد واتساب' : 'WhatsApp'}</span>
                       </a>
                     )}
 
@@ -297,6 +389,7 @@ export const SupportAdminTab: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Client message */}
                 <div className="rounded-xl border border-[#6366F1]/15 bg-[#0B1020] p-3.5 space-y-2 text-xs">
                   <div className="flex items-center gap-2">
                     <span className="text-[#94A3B8]">
@@ -314,6 +407,100 @@ export const SupportAdminTab: React.FC = () => {
                     {ticket.message}
                   </p>
                 </div>
+
+                {/* Existing sent reply preview */}
+                {ticket.adminReply && (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/8 p-3.5 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {lang === 'ar'
+                          ? `آخر رد أُرسل للعميل داخل الموقع`
+                          : 'Latest in-site reply sent'}
+                      </span>
+                      {typeof ticket.replyCount === 'number' && ticket.replyCount > 0 && (
+                        <span className="text-[11px] text-emerald-200/75 tabular-nums">
+                          {lang === 'ar' ? `عدد الردود: ${ticket.replyCount}` : `Replies: ${ticket.replyCount}`}
+                        </span>
+                      )}
+                    </div>
+                    <p className="whitespace-pre-line leading-relaxed text-[#E2E8F0]">
+                      {ticket.adminReply}
+                    </p>
+                  </div>
+                )}
+
+                {/* Inline Live Reply Composer */}
+                {isReplyOpen && (
+                  <div className="rounded-xl border border-[#22D3EE]/35 bg-[#0E152B] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#22D3EE]">
+                        {lang === 'ar'
+                          ? 'رد مباشر — يظهر فوراً في زر الدعم الفني + إشعار أعلى الموقع للعميل'
+                          : 'Live reply — appears instantly inside client’s Support button + top alert banner'}
+                      </span>
+                    </div>
+                    <textarea
+                      rows={3}
+                      maxLength={1500}
+                      value={replyDrafts[ticket.id] ?? ''}
+                      onChange={(e) =>
+                        setReplyDrafts((prev) => ({...prev, [ticket.id]: e.target.value}))
+                      }
+                      placeholder={
+                        lang === 'ar'
+                          ? 'اكتب ردك للعميل هنا...'
+                          : 'Write your reply to the client...'
+                      }
+                      className="w-full rounded-xl border border-[#6366F1]/30 bg-[#0B1020] px-3.5 py-2.5 text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#22D3EE] focus:outline-none"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <select
+                        aria-label={lang === 'ar' ? 'حالة التذكرة بعد الرد' : 'Status after reply'}
+                        value={selectedStatus}
+                        onChange={(e) =>
+                          setReplyStatusDrafts((prev) => ({
+                            ...prev,
+                            [ticket.id]: e.target.value as SupportTicketStatus,
+                          }))
+                        }
+                        className="h-9 rounded-lg border border-[#6366F1]/30 bg-[#0B1020] px-3 text-xs text-[#E2E8F0] focus:border-[#22D3EE] focus:outline-none cursor-pointer"
+                      >
+                        <option value="in_progress">
+                          {lang === 'ar' ? 'تحديث الحالة: قيد المتابعة' : 'Set: In Progress'}
+                        </option>
+                        <option value="resolved">
+                          {lang === 'ar' ? 'تحديث الحالة: تم الحل' : 'Set: Resolved'}
+                        </option>
+                        <option value="new">
+                          {lang === 'ar' ? 'إبقاء الحالة: جديد' : 'Keep: New'}
+                        </option>
+                      </select>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setOpenReplyId(null)}
+                          className="h-9 rounded-lg border border-[#6366F1]/25 px-3 text-xs text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+                        >
+                          {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleSendReply(ticket)}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-lg brand-gradient-bg px-4 text-xs font-semibold text-white disabled:opacity-60 cursor-pointer"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Send className="h-3.5 w-3.5" />
+                          )}
+                          <span>{lang === 'ar' ? 'إرسال الرد للعميل' : 'Send Live Reply'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}

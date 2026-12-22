@@ -26,7 +26,7 @@ export const BlogPreviewSection: React.FC = () => {
   if (posts.length === 0) return null;
 
   return (
-    <section className="border-t border-[#6366F1]/12 bg-[#0B1020] py-16 sm:py-20">
+    <section className="border-t border-[#6366F1]/12 bg-[#0B1020] py-14 sm:py-16">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <Reveal>
           <div className="flex flex-wrap items-end justify-between gap-4">

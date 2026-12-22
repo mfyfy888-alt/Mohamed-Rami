@@ -311,10 +311,26 @@
         "issueType": { "type": "string", "enum": ["booking_payment", "pricing_services", "existing_project", "technical_issue", "other"] },
         "message": { "type": "string", "minLength": 5, "maxLength": 1200 },
         "status": { "type": "string", "enum": ["new", "in_progress", "resolved"] },
+        "adminReply": { "type": "string", "maxLength": 1500 },
+        "replyCount": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["name", "phone", "issueType", "message", "status", "createdAt", "updatedAt"]
+    },
+    "SupportReply": {
+      "title": "SupportReply",
+      "description": "PII-free mirror allowing a visitor with the exact unguessable ticketId to receive real-time admin support replies.",
+      "type": "object",
+      "properties": {
+        "issueType": { "type": "string", "enum": ["booking_payment", "pricing_services", "existing_project", "technical_issue", "other"] },
+        "status": { "type": "string", "enum": ["new", "in_progress", "resolved"] },
+        "adminReply": { "type": "string", "maxLength": 1500 },
+        "replyCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["issueType", "status", "adminReply", "replyCount", "createdAt", "updatedAt"]
     },
     "Testimonial": {
       "title": "Testimonial",
@@ -436,7 +452,11 @@
     },
     "/supportTickets/{ticketId}": {
       "schema": { "$ref": "#/entities/SupportTicket" },
-      "description": "Public technical support tickets containing PII. Visitors may create validated new tickets; only verified admin may read, list, update status, or delete."
+      "description": "Public technical support tickets containing PII. Visitors may create validated new tickets atomically paired with /supportReplies/{ticketId}; only verified admin may read, list, update status/reply, or delete."
+    },
+    "/supportReplies/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportReply" },
+      "description": "PII-free mirror for real-time admin support replies fetched by exact unguessable ticketId. List queries are forbidden; only verified admin may update or delete."
     },
     "/testimonials/{testimonialId}": {
       "schema": { "$ref": "#/entities/Testimonial" },

@@ -37,7 +37,7 @@ export const AboutSection: React.FC = () => {
   return (
     <section
       id="about"
-      className="scroll-mt-20 border-t border-[#6366F1]/14 bg-[#121A33] py-20 lg:py-28"
+      className="scroll-mt-20 border-t border-[#6366F1]/14 bg-[#121A33] py-14 sm:py-16 lg:py-20"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 items-stretch gap-10 lg:grid-cols-12 lg:gap-12">

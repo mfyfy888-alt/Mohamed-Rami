@@ -27,12 +27,17 @@ import {WhatsAppIcon} from './SocialIcons';
 export const OPEN_COMMAND_PALETTE_EVENT = 'mr:open-command-palette';
 export const OPEN_BOOKING_MODAL_EVENT = 'mr:open-booking-modal';
 
+export interface BookingModalPrefill {
+  topic?: 'new_website' | 'restaurant_menu' | 'dashboard' | 'ecommerce' | 'redesign' | 'consultation';
+  notes?: string;
+}
+
 export function triggerCommandPalette(): void {
   window.dispatchEvent(new CustomEvent(OPEN_COMMAND_PALETTE_EVENT));
 }
 
-export function triggerBookingModal(): void {
-  window.dispatchEvent(new CustomEvent(OPEN_BOOKING_MODAL_EVENT));
+export function triggerBookingModal(prefill?: BookingModalPrefill): void {
+  window.dispatchEvent(new CustomEvent<BookingModalPrefill | undefined>(OPEN_BOOKING_MODAL_EVENT, {detail: prefill}));
 }
 
 interface PaletteItem {

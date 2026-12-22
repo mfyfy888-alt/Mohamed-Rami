@@ -1,7 +1,5 @@
 import React, {useEffect, useState} from 'react';
 import {useLocation} from 'react-router-dom';
-import {AnimatePresence, motion} from 'framer-motion';
-import {Compass, X} from 'lucide-react';
 import {useLanguage} from '../context/LanguageContext';
 
 interface SectionDef {
@@ -26,12 +24,10 @@ export const SectionNavDots: React.FC = () => {
   const location = useLocation();
   const [activeId, setActiveId] = useState<string>('hero');
   const [availableIds, setAvailableIds] = useState<string[]>([]);
-  const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
     if (location.pathname !== '/') {
       setAvailableIds([]);
-      setMobileOpen(false);
       return;
     }
 
@@ -75,10 +71,8 @@ export const SectionNavDots: React.FC = () => {
   if (location.pathname !== '/' || availableIds.length < 3) return null;
 
   const sections = HOME_SECTIONS.filter((s) => availableIds.includes(s.id));
-  const activeSec = sections.find((s) => s.id === activeId) || sections[0];
 
   const scrollTo = (id: string) => {
-    setMobileOpen(false);
     if (id === 'hero') {
       window.scrollTo({top: 0, behavior: 'smooth'});
       return;
@@ -130,63 +124,6 @@ export const SectionNavDots: React.FC = () => {
           );
         })}
       </nav>
-
-      {/* Mobile / Tablet Compact Floating Section Jump Button (Opposite FloatingActionHub) */}
-      <div
-        className="no-print fixed start-4 z-30 flex flex-col items-start gap-2 xl:hidden"
-        style={{bottom: 'max(1.25rem, env(safe-area-inset-bottom))'}}
-      >
-        <AnimatePresence>
-          {mobileOpen && (
-            <motion.nav
-              initial={{opacity: 0, y: 10, scale: 0.95}}
-              animate={{opacity: 1, y: 0, scale: 1}}
-              exit={{opacity: 0, y: 8, scale: 0.95}}
-              transition={{duration: 0.16}}
-              aria-label={lang === 'ar' ? 'الانتقال السريع للأقسام' : 'Jump to section'}
-              className="w-44 overflow-hidden rounded-2xl border border-[#6366F1]/35 bg-[#121A33]/96 p-1.5 shadow-2xl shadow-black/50 backdrop-blur-xl"
-            >
-              {sections.map((sec) => {
-                const isActive = activeId === sec.id;
-                return (
-                  <button
-                    key={sec.id}
-                    type="button"
-                    onClick={() => scrollTo(sec.id)}
-                    className={`flex h-9 w-full items-center justify-between rounded-xl px-3 text-xs font-medium transition-colors cursor-pointer ${
-                      isActive
-                        ? 'bg-[#1B2547] font-bold text-[#22D3EE]'
-                        : 'text-[#CBD5E1] hover:bg-[#1B2547]/60'
-                    }`}
-                  >
-                    <span>{sec[lang]}</span>
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        isActive ? 'bg-[#22D3EE]' : 'bg-[#6366F1]/35'
-                      }`}
-                    />
-                  </button>
-                );
-              })}
-            </motion.nav>
-          )}
-        </AnimatePresence>
-
-        <button
-          type="button"
-          onClick={() => setMobileOpen((prev) => !prev)}
-          aria-expanded={mobileOpen}
-          aria-label={lang === 'ar' ? 'التنقل بين أقسام الصفحة' : 'Jump between sections'}
-          className="inline-flex h-10 w-10 items-center justify-center gap-2 rounded-full border border-[#6366F1]/35 bg-[#121A33]/92 p-0 text-xs font-semibold text-[#F1F5F9] shadow-lg shadow-black/35 backdrop-blur-md transition-colors hover:border-[#22D3EE] cursor-pointer sm:w-auto sm:px-3.5"
-        >
-          {mobileOpen ? (
-            <X className="h-4 w-4 shrink-0 text-[#22D3EE]" aria-hidden="true" />
-          ) : (
-            <Compass className="h-4 w-4 shrink-0 text-[#22D3EE]" aria-hidden="true" />
-          )}
-          <span className="hidden max-w-[110px] truncate sm:inline">{activeSec[lang]}</span>
-        </button>
-      </div>
     </>
   );
 };

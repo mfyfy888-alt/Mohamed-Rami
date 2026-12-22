@@ -183,7 +183,7 @@ export const ClientPortalPage: React.FC = () => {
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <button
               type="button"
-              onClick={triggerBookingModal}
+              onClick={() => triggerBookingModal()}
               className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#22D3EE]/40 bg-[#121A33] px-3 text-xs font-semibold text-[#22D3EE] hover:bg-[#1B2547] cursor-pointer sm:px-4"
             >
               <Calendar className="h-3.5 w-3.5 shrink-0" />

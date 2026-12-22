@@ -17,9 +17,11 @@ import {OfflineIndicator} from './components/PWAControls';
 import {LottieOrbitBadge} from './components/motion/LottieVisual';
 import {LogoIntroSplash} from './components/LogoIntroSplash';
 import {WelcomeBanner} from './components/WelcomeBanner';
+import {SupportReplyBanner} from './components/SupportReplyBanner';
 import {SignOutToast} from './components/SignOutToast';
 import {ScrollProgressRail} from './components/motion/ScrollProgressRail';
 import {AmbientCursorSpotlight} from './components/motion/AmbientCursorSpotlight';
+import {SupportRepliesProvider} from './context/SupportRepliesContext';
 import {ADMIN_PATH, isAdminPathname} from './lib/adminRoute';
 
 const HomePage = lazy(() => import('./pages/HomePage'));
@@ -58,6 +60,7 @@ const AppShell: React.FC = () => {
       {!isAdminRoute && <AmbientCursorSpotlight />}
       {!isAdminRoute && <LogoIntroSplash />}
       <div className="flex min-h-screen flex-col bg-[#0B1020] text-[#F1F5F9]">
+        {!isAdminRoute && <SupportReplyBanner />}
         {!isAdminRoute && <WelcomeBanner />}
         {!isAdminRoute && <Navbar />}
         <main className="flex-1">
@@ -108,7 +111,9 @@ export default function App() {
             <ClientAuthProvider>
               <SiteDataProvider>
                 <BrowserRouter>
-                  <AppShell />
+                  <SupportRepliesProvider>
+                    <AppShell />
+                  </SupportRepliesProvider>
                 </BrowserRouter>
               </SiteDataProvider>
             </ClientAuthProvider>

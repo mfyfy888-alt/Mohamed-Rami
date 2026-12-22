@@ -8,15 +8,23 @@ import {WhatsAppIcon} from './SocialIcons';
 import {SupportWidget} from './SupportWidget';
 import {WorkAIChatWidget} from './WorkAIChatWidget';
 import {isAdminPathname} from '../lib/adminRoute';
+import {useSupportReplies} from '../context/SupportRepliesContext';
 
 export const FloatingActionHub: React.FC = () => {
   const {lang, isRTL} = useLanguage();
   const {settings, buildDynamicWhatsAppUrl} = useSiteData();
   const {pathname} = useLocation();
+  const {
+    unreadCount,
+    threads,
+    supportOpen,
+    setSupportOpen,
+    openSupportToReplies,
+    setActiveView,
+  } = useSupportReplies();
   const PointerArrow = isRTL ? ArrowLeft : ArrowRight;
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [supportOpen, setSupportOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
 
   useEffect(() => {
@@ -76,13 +84,27 @@ export const FloatingActionHub: React.FC = () => {
                 onClick={() => {
                   setMenuOpen(false);
                   setChatOpen(false);
-                  setSupportOpen(true);
+                  if (unreadCount > 0 || threads.some((t) => t.adminReply.trim())) {
+                    openSupportToReplies();
+                  } else {
+                    setActiveView('new');
+                    setSupportOpen(true);
+                  }
                 }}
-                className="group inline-flex h-11 items-center gap-2.5 rounded-full border border-[#6366F1]/40 bg-[#121A33]/95 ps-4 pe-1.5 text-xs font-semibold text-[#F1F5F9] shadow-lg shadow-black/50 backdrop-blur-md transition-colors hover:border-[#22D3EE] cursor-pointer"
+                className={`group relative inline-flex h-11 items-center gap-2.5 rounded-full border bg-[#121A33]/95 ps-4 pe-1.5 text-xs font-semibold text-[#F1F5F9] shadow-lg shadow-black/50 backdrop-blur-md transition-colors cursor-pointer ${
+                  unreadCount > 0
+                    ? 'border-emerald-400/70 shadow-emerald-950/60 hover:border-emerald-300'
+                    : 'border-[#6366F1]/40 hover:border-[#22D3EE]'
+                }`}
               >
                 <span className="whitespace-nowrap">
                   {lang === 'ar' ? 'الدعم الفني' : 'Technical Support'}
                 </span>
+                {unreadCount > 0 && (
+                  <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white tabular-nums">
+                    {unreadCount}
+                  </span>
+                )}
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#6366F1] to-[#4F46E5] text-white">
                   <Headphones className="h-4 w-4" aria-hidden="true" />
                 </span>
@@ -132,7 +154,7 @@ export const FloatingActionHub: React.FC = () => {
           )}
         </AnimatePresence>
 
-        {/* Main Hub Toggle Row with Interactive Pointer Hint */}
+        {/* Main Hub Toggle Row with Interactive Pointer / Live Reply Hint */}
         <div className="flex flex-col-reverse items-end gap-2 sm:flex-row sm:items-center sm:gap-2.5">
           <AnimatePresence>
             {!menuOpen && !chatOpen && !supportOpen && (
@@ -144,26 +166,49 @@ export const FloatingActionHub: React.FC = () => {
                 transition={{duration: 0.25}}
                 whileHover={{scale: 1.05}}
                 whileTap={{scale: 0.96}}
-                onClick={() => setMenuOpen(true)}
-                className="group inline-flex h-8 items-center gap-1 rounded-full border border-[#22D3EE]/50 bg-[#121A33]/95 px-2.5 text-[11px] font-bold text-[#F1F5F9] shadow-lg shadow-black/40 backdrop-blur-md transition-colors hover:border-[#22D3EE] whitespace-nowrap cursor-pointer sm:h-9 sm:gap-1.5 sm:px-3.5 sm:text-xs"
+                onClick={() => {
+                  if (unreadCount > 0) {
+                    openSupportToReplies();
+                  } else {
+                    setMenuOpen(true);
+                  }
+                }}
+                className={`group inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold shadow-lg backdrop-blur-md transition-colors whitespace-nowrap cursor-pointer sm:h-9 sm:gap-1.5 sm:px-3.5 sm:text-xs ${
+                  unreadCount > 0
+                    ? 'border-emerald-400/75 bg-gradient-to-r from-[#07262A] to-[#112A48] text-emerald-200 shadow-emerald-950/60 hover:border-emerald-300'
+                    : 'border-[#22D3EE]/50 bg-[#121A33]/95 text-[#F1F5F9] shadow-black/40 hover:border-[#22D3EE]'
+                }`}
               >
-                <span>{lang === 'ar' ? 'اضغط هنا' : 'Click here'}</span>
-                <motion.span
-                  aria-hidden="true"
-                  animate={{x: isRTL ? [0, -3, 0] : [0, 3, 0]}}
-                  transition={{duration: 1.15, repeat: Infinity, ease: 'easeInOut'}}
-                  className="hidden items-center text-[#22D3EE] sm:flex"
-                >
-                  <PointerArrow className="h-3.5 w-3.5" />
-                </motion.span>
-                <motion.span
-                  aria-hidden="true"
-                  animate={{y: [0, 3, 0]}}
-                  transition={{duration: 1.15, repeat: Infinity, ease: 'easeInOut'}}
-                  className="flex items-center text-[#22D3EE] sm:hidden"
-                >
-                  ↓
-                </motion.span>
+                {unreadCount > 0 ? (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>
+                      {lang === 'ar'
+                        ? `رد جديد من الدعم (${unreadCount})`
+                        : `New support reply (${unreadCount})`}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span>{lang === 'ar' ? 'اضغط هنا' : 'Click here'}</span>
+                    <motion.span
+                      aria-hidden="true"
+                      animate={{x: isRTL ? [0, -3, 0] : [0, 3, 0]}}
+                      transition={{duration: 1.15, repeat: Infinity, ease: 'easeInOut'}}
+                      className="hidden items-center text-[#22D3EE] sm:flex"
+                    >
+                      <PointerArrow className="h-3.5 w-3.5" />
+                    </motion.span>
+                    <motion.span
+                      aria-hidden="true"
+                      animate={{y: [0, 3, 0]}}
+                      transition={{duration: 1.15, repeat: Infinity, ease: 'easeInOut'}}
+                      className="flex items-center text-[#22D3EE] sm:hidden"
+                    >
+                      ↓
+                    </motion.span>
+                  </>
+                )}
               </motion.button>
             )}
           </AnimatePresence>
@@ -190,19 +235,37 @@ export const FloatingActionHub: React.FC = () => {
                 ? lang === 'ar'
                   ? 'إغلاق قائمة التواصل'
                   : 'Close quick actions'
-                : lang === 'ar'
-                  ? 'فتح قائمة التواصل والمساعدة'
-                  : 'Open quick contact & help'
+                : unreadCount > 0
+                  ? lang === 'ar'
+                    ? `لديك ${unreadCount} رد جديد من الدعم الفني`
+                    : `${unreadCount} new support replies`
+                  : lang === 'ar'
+                    ? 'فتح قائمة التواصل والمساعدة'
+                    : 'Open quick contact & help'
             }
-            className={`relative inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-[#22D3EE]/55 bg-gradient-to-br from-[#4F46E5] via-[#6366F1] to-[#0891B2] text-white shadow-[0_12px_32px_rgba(99,102,241,0.5)] transition-shadow hover:shadow-[0_14px_38px_rgba(34,211,238,0.5)] cursor-pointer ${
-              !menuOpen && !chatOpen && !supportOpen ? 'hub-glow-pulse' : ''
+            className={`relative inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border text-white transition-shadow cursor-pointer ${
+              unreadCount > 0 && !menuOpen && !chatOpen && !supportOpen
+                ? 'border-emerald-300/80 bg-gradient-to-br from-emerald-500 via-[#0891B2] to-[#4F46E5] shadow-[0_12px_34px_rgba(16,185,129,0.55)] hub-glow-pulse'
+                : `border-[#22D3EE]/55 bg-gradient-to-br from-[#4F46E5] via-[#6366F1] to-[#0891B2] shadow-[0_12px_32px_rgba(99,102,241,0.5)] hover:shadow-[0_14px_38px_rgba(34,211,238,0.5)] ${
+                    !menuOpen && !chatOpen && !supportOpen ? 'hub-glow-pulse' : ''
+                  }`
             }`}
           >
             {!menuOpen && !chatOpen && !supportOpen && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-full border border-[#22D3EE]/60 animate-ping opacity-25"
+                className={`pointer-events-none absolute inset-0 rounded-full border animate-ping opacity-25 ${
+                  unreadCount > 0 ? 'border-emerald-300/80' : 'border-[#22D3EE]/60'
+                }`}
               />
+            )}
+            {unreadCount > 0 && !supportOpen && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1 -end-1 z-10 flex h-6 min-w-[24px] items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-extrabold text-white ring-2 ring-[#0B1020] shadow-md tabular-nums"
+              >
+                {unreadCount}
+              </span>
             )}
             <motion.span
               animate={{rotate: menuOpen || chatOpen || supportOpen ? 180 : 0}}
@@ -211,6 +274,8 @@ export const FloatingActionHub: React.FC = () => {
             >
               {menuOpen || chatOpen || supportOpen ? (
                 <X className="h-6 w-6" aria-hidden="true" />
+              ) : unreadCount > 0 ? (
+                <Headphones className="h-6 w-6" aria-hidden="true" />
               ) : (
                 <Plus className="h-6 w-6" aria-hidden="true" />
               )}

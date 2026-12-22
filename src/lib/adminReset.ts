@@ -6,6 +6,7 @@ const RESET_COLLECTIONS = [
   'paymentRequests',
   'paymentStatuses',
   'supportTickets',
+  'supportReplies',
   'customRequests',
   'bookings',
   'promoCodes',

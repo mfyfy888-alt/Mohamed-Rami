@@ -1,6 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import {
   Calculator,
+  Calendar,
   Check,
   Clock,
   Globe2,
@@ -19,6 +20,7 @@ import {useSiteData} from '../../context/SiteDataContext';
 import {Reveal} from '../Reveal';
 import {WhatsAppIcon} from '../SocialIcons';
 import {CustomProjectModal} from '../CustomProjectModal';
+import {triggerBookingModal, type BookingModalPrefill} from '../CommandPalette';
 
 interface ProjectTypeOption {
   id: 'menu' | 'business' | 'store' | 'dashboard';
@@ -197,10 +199,33 @@ export const CostCalculatorSection: React.FC = () => {
           addonLabels.length ? addonLabels.join(', ') : 'None'
         }\n• Estimated Range: ${estimate.priceLabel}\n• Expected Timeline: ${estimate.durationLabel}`;
 
+  const bookingTopicMap: Record<ProjectTypeOption['id'], NonNullable<BookingModalPrefill['topic']>> = {
+    menu: 'restaurant_menu',
+    business: 'new_website',
+    store: 'ecommerce',
+    dashboard: 'dashboard',
+  };
+
+  const handleBookWithEstimate = () => {
+    const notesText =
+      lang === 'ar'
+        ? `تقدير الحاسبة: ${selectedType.title.ar} | الإضافات: ${
+            addonLabels.length ? addonLabels.join('، ') : 'بدون إضافات'
+          } | السعر التقديري: ${estimate.priceLabel} | المدة: ${estimate.durationLabel}`
+        : `Calculator Estimate: ${selectedType.title.en} | Add-ons: ${
+            addonLabels.length ? addonLabels.join(', ') : 'None'
+          } | Est. Budget: ${estimate.priceLabel} | Timeline: ${estimate.durationLabel}`;
+
+    triggerBookingModal({
+      topic: bookingTopicMap[selectedType.id],
+      notes: notesText,
+    });
+  };
+
   return (
     <section
       id="calculator"
-      className="scroll-mt-20 border-t border-[#6366F1]/15 bg-[#0B1020] py-20 lg:py-24"
+      className="scroll-mt-20 border-t border-[#6366F1]/15 bg-[#0B1020] py-14 sm:py-16 lg:py-20"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <Reveal>
@@ -364,12 +389,12 @@ export const CostCalculatorSection: React.FC = () => {
               <div className="mt-7 space-y-2.5">
                 <button
                   type="button"
-                  onClick={() => setModalOpen(true)}
+                  onClick={handleBookWithEstimate}
                   className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-bold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/30 transition-opacity hover:opacity-95 cursor-pointer"
                 >
-                  <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>
-                    {lang === 'ar' ? 'اطلب هذا المشروع المخصص' : 'Request Custom Project'}
+                    {lang === 'ar' ? 'احجز مكالمة بالتقدير ده' : 'Book Call with Estimate'}
                   </span>
                 </button>
                 <a
@@ -383,6 +408,16 @@ export const CostCalculatorSection: React.FC = () => {
                     {lang === 'ar' ? 'أرسل التقدير عبر واتساب' : 'Send Estimate via WhatsApp'}
                   </span>
                 </a>
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(true)}
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#6366F1]/35 bg-[#1B2547]/65 px-4 text-xs font-semibold text-[#CBD5E1] transition-colors hover:border-[#22D3EE]/60 hover:text-[#22D3EE] cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {lang === 'ar' ? 'أو أرسل طلب مشروع مفصّل' : 'Or send a custom project brief'}
+                  </span>
+                </button>
                 <p className="pt-1 text-center text-[11px] text-[#94A3B8]">
                   {lang === 'ar'
                     ? 'السعر النهائي يُحدد بعد مناقشة كافة التفاصيل.'

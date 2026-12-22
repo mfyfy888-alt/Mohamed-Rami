@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
-import {ArrowLeft, ArrowRight, Box, ExternalLink, LayoutGrid} from 'lucide-react';
+import {ArrowLeft, ArrowRight, Box, ExternalLink, Eye, LayoutGrid} from 'lucide-react';
 import {UI_TEXT, type ProjectCategory} from '../../data/portfolioData';
 import {fetchPublishedProjects, type FirestoreProject} from '../../lib/portfolioService';
 import {trackAnalyticsEvent} from '../../lib/analyticsService';
@@ -12,6 +12,7 @@ import {SpotlightCard} from '../motion/SpotlightCard';
 import {DevicePreviewFrame} from '../motion/DevicePreviewFrame';
 import {LottieOrbitBadge} from '../motion/LottieVisual';
 import {ProjectsCoverflow} from './ProjectsCoverflow';
+import {ProjectQuickPreviewModal} from '../ProjectQuickPreviewModal';
 
 const CATEGORIES: ProjectCategory[] = ['all', 'restaurants', 'business', 'dashboards'];
 
@@ -20,6 +21,7 @@ export const ProjectsSection: React.FC = () => {
   const [activeCategory, setActiveCategory] = useState<ProjectCategory>('all');
   const [viewMode, setViewMode] = useState<'grid' | '3d'>('grid');
   const [projects, setProjects] = useState<FirestoreProject[]>([]);
+  const [previewProject, setPreviewProject] = useState<FirestoreProject | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const ArrowIcon = isRTL ? ArrowLeft : ArrowRight;
@@ -51,7 +53,7 @@ export const ProjectsSection: React.FC = () => {
       : projects.filter((project) => project.category === activeCategory);
 
   return (
-    <section id="projects" className="scroll-mt-20 bg-[#0B1020] py-16 sm:py-20 lg:py-28">
+    <section id="projects" className="scroll-mt-20 bg-[#0B1020] py-14 sm:py-16 lg:py-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <Reveal>
           <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between md:gap-6">
@@ -73,6 +75,10 @@ export const ProjectsSection: React.FC = () => {
               >
                 {CATEGORIES.map((category) => {
                   const isActive = activeCategory === category;
+                  const count =
+                    category === 'all'
+                      ? projects.length
+                      : projects.filter((p) => p.category === category).length;
                   return (
                     <button
                       key={category}
@@ -80,13 +86,22 @@ export const ProjectsSection: React.FC = () => {
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => setActiveCategory(category)}
-                      className={`h-9 rounded-md px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         isActive
                           ? 'brand-gradient-bg text-[#F1F5F9] font-semibold shadow-sm shadow-[#6366F1]/30'
                           : 'text-[#94A3B8] hover:text-[#22D3EE]'
                       }`}
                     >
-                      {UI_TEXT.projects.filters[category][lang]}
+                      <span>{UI_TEXT.projects.filters[category][lang]}</span>
+                      {!loading && count > 0 && (
+                        <span
+                          className={`text-[10px] tabular-nums ${
+                            isActive ? 'text-white/85' : 'text-[#64748B]'
+                          }`}
+                        >
+                          ({count})
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -247,6 +262,15 @@ export const ProjectsSection: React.FC = () => {
                           </a>
                         )}
 
+                        <button
+                          type="button"
+                          onClick={() => setPreviewProject(project)}
+                          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#22D3EE]/35 bg-[#121A33] px-4 text-xs font-semibold text-[#22D3EE] transition-colors hover:border-[#22D3EE] hover:bg-[#1B2547] whitespace-nowrap cursor-pointer sm:w-auto sm:rounded-lg"
+                        >
+                          <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>{lang === 'ar' ? 'معاينة سريعة' : 'Quick Preview'}</span>
+                        </button>
+
                         <Link
                           to={`/projects/${project.slug}`}
                           onClick={() =>
@@ -272,6 +296,11 @@ export const ProjectsSection: React.FC = () => {
           </div>
         )}
       </div>
+
+      <ProjectQuickPreviewModal
+        project={previewProject}
+        onClose={() => setPreviewProject(null)}
+      />
     </section>
   );
 };

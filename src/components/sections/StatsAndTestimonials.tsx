@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {Globe2, Headphones, Layers3, Quote, Smartphone, Star} from 'lucide-react';
+import {BadgeCheck, Globe2, Headphones, Layers3, Quote, Smartphone, Star} from 'lucide-react';
 import {UI_TEXT} from '../../data/portfolioData';
 import {useLanguage} from '../../context/LanguageContext';
 import {fetchPublishedProjects} from '../../lib/portfolioService';
@@ -134,7 +134,7 @@ export const TestimonialsSection: React.FC = () => {
   return (
     <section
       id="testimonials"
-      className="scroll-mt-20 border-t border-[#6366F1]/15 bg-[#0F162C] py-20 lg:py-24"
+      className="scroll-mt-20 border-t border-[#6366F1]/15 bg-[#0F162C] py-14 sm:py-16 lg:py-20"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <Reveal>
@@ -195,18 +195,29 @@ export const TestimonialsSection: React.FC = () => {
                   </p>
                 </div>
 
-                <footer className="mt-6 flex items-center gap-3 border-t border-[#6366F1]/15 pt-4">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#6366F1] to-[#22D3EE] text-xs font-bold text-[#0B1020]">
-                    {item.clientName.trim().slice(0, 1).toUpperCase() || '؟'}
+                <footer className="mt-6 flex items-center justify-between gap-3 border-t border-[#6366F1]/15 pt-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#6366F1] to-[#22D3EE] text-xs font-extrabold text-[#0B1020] ring-2 ring-[#22D3EE]/25">
+                      {item.clientName.trim().slice(0, 1).toUpperCase() || '؟'}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#F1F5F9]">
+                        {item.clientName}
+                      </p>
+                      {item.business && (
+                        <p className="truncate text-xs text-[#94A3B8]">{item.business}</p>
+                      )}
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[#F1F5F9]">
-                      {item.clientName}
-                    </p>
-                    {item.business && (
-                      <p className="truncate text-xs text-[#94A3B8]">{item.business}</p>
-                    )}
-                  </div>
+                  <span
+                    className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-emerald-400"
+                    title={lang === 'ar' ? 'عميل موثّق' : 'Verified client'}
+                  >
+                    <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">
+                      {lang === 'ar' ? 'عميل موثّق' : 'Verified'}
+                    </span>
+                  </span>
                 </footer>
               </blockquote>
             </Reveal>

@@ -12,7 +12,7 @@ export const FaqSection: React.FC = () => {
   const [openId, setOpenId] = useState<string | null>(settings.faq[0]?.id ?? null);
 
   return (
-    <section id="faq" className="scroll-mt-20 border-t border-[#6366F1]/12 bg-[#121A33] py-20 lg:py-28">
+    <section id="faq" className="scroll-mt-20 border-t border-[#6366F1]/12 bg-[#121A33] py-14 sm:py-16 lg:py-20">
       <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
         <Reveal>
           <div className="text-center">

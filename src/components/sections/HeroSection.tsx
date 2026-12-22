@@ -73,20 +73,30 @@ export const HeroSection: React.FC = () => {
       <div className="relative z-10 mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 items-center gap-8 sm:gap-12 lg:grid-cols-12">
           <div className="max-w-2xl lg:col-span-7">
-            <motion.p
-              initial={prefersReducedMotion ? false : {opacity: 0, y: 12}}
+            <motion.div
+              initial={prefersReducedMotion ? false : {opacity: 0, y: 10}}
               animate={{opacity: 1, y: 0}}
-              transition={{duration: 0.5, ease: [0.16, 1, 0.3, 1]}}
-              className="text-xs font-medium tracking-wide text-[#22D3EE] sm:text-sm"
+              transition={{duration: 0.45, ease: [0.16, 1, 0.3, 1]}}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm"
             >
-              {UI_TEXT.hero.kicker[lang]}
-            </motion.p>
+              <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-400">
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-65" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+                </span>
+                <span>{lang === 'ar' ? 'متاح لمشاريع جديدة' : 'Available for new projects'}</span>
+              </span>
+              <span aria-hidden="true" className="text-[#6366F1]/50">·</span>
+              <p className="font-medium tracking-wide text-[#22D3EE]">
+                {UI_TEXT.hero.kicker[lang]}
+              </p>
+            </motion.div>
 
             <motion.h1
               initial={prefersReducedMotion ? false : {opacity: 0, y: 16}}
               animate={{opacity: 1, y: 0}}
               transition={{duration: 0.55, delay: 0.06, ease: [0.16, 1, 0.3, 1]}}
-              className="font-display hero-sheen-text mt-4 text-balance text-4xl font-bold leading-[1.15] tracking-tight sm:text-5xl lg:text-6xl"
+              className="font-display hero-sheen-text mt-3.5 text-balance text-4xl font-bold leading-[1.15] tracking-tight sm:text-5xl lg:text-6xl"
             >
               {SITE_CONFIG.name[lang]}
             </motion.h1>
@@ -95,7 +105,7 @@ export const HeroSection: React.FC = () => {
               initial={prefersReducedMotion ? false : {opacity: 0, y: 16}}
               animate={{opacity: 1, y: 0}}
               transition={{duration: 0.55, delay: 0.12, ease: [0.16, 1, 0.3, 1]}}
-              className="mt-3 text-xl sm:text-2xl lg:text-3xl"
+              className="mt-2.5 text-xl sm:text-2xl lg:text-3xl"
             >
               <RotatingTitle lang={lang} />
             </motion.div>
@@ -104,7 +114,7 @@ export const HeroSection: React.FC = () => {
               initial={prefersReducedMotion ? false : {opacity: 0, y: 16}}
               animate={{opacity: 1, y: 0}}
               transition={{duration: 0.55, delay: 0.18, ease: [0.16, 1, 0.3, 1]}}
-              className="mt-6 max-w-xl text-base leading-relaxed text-[#94A3B8] sm:text-lg"
+              className="mt-5 max-w-xl text-base leading-relaxed text-[#94A3B8] sm:text-lg"
             >
               {UI_TEXT.hero.intro[lang]}
             </motion.p>
@@ -113,30 +123,41 @@ export const HeroSection: React.FC = () => {
               initial={prefersReducedMotion ? false : {opacity: 0, y: 16}}
               animate={{opacity: 1, y: 0}}
               transition={{duration: 0.55, delay: 0.24, ease: [0.16, 1, 0.3, 1]}}
-              className="mt-7 flex flex-col gap-3 sm:mt-9 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4"
+              className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5"
             >
               <MagneticButton>
                 <button
                   type="button"
-                  onClick={() => scrollTo('projects')}
-                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-6 text-sm font-semibold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/25 transition-opacity hover:opacity-92 whitespace-nowrap cursor-pointer sm:w-auto sm:rounded-lg"
+                  onClick={() => scrollTo('contact')}
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-6 text-sm font-bold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/30 transition-all hover:opacity-95 whitespace-nowrap cursor-pointer sm:w-auto sm:rounded-lg"
                 >
-                  <span>{UI_TEXT.hero.ctaPrimary[lang]}</span>
-                  <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{UI_TEXT.hero.ctaSecondary[lang]}</span>
+                  <ArrowIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 </button>
               </MagneticButton>
 
               <MagneticButton>
                 <button
                   type="button"
-                  onClick={() => scrollTo('contact')}
-                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#6366F1]/45 bg-[#121A33] px-6 text-sm font-semibold text-[#F1F5F9] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE] whitespace-nowrap cursor-pointer sm:w-auto sm:rounded-lg"
+                  onClick={() => scrollTo('projects')}
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#6366F1]/30 bg-transparent px-5 text-sm font-semibold text-[#CBD5E1] transition-colors hover:border-[#22D3EE]/60 hover:text-[#22D3EE] whitespace-nowrap cursor-pointer sm:w-auto sm:rounded-lg"
                 >
-                  <span>{UI_TEXT.hero.ctaSecondary[lang]}</span>
-                  <ArrowIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{UI_TEXT.hero.ctaPrimary[lang]}</span>
+                  <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
                 </button>
               </MagneticButton>
             </motion.div>
+
+            <motion.p
+              initial={prefersReducedMotion ? false : {opacity: 0}}
+              animate={{opacity: 1}}
+              transition={{duration: 0.5, delay: 0.34}}
+              className="mt-4 text-xs font-medium text-[#94A3B8]"
+            >
+              {lang === 'ar'
+                ? 'استشارة مبدئية مجانية · رد سريع وتواصل مباشر بدون وسطاء'
+                : 'Free initial consultation · Fast direct response'}
+            </motion.p>
           </div>
 
           {/* Right/End visual: Lazy-loaded Three.js 3D object on desktop, static gradient orb on mobile/low-power */}

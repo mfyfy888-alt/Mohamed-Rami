@@ -11,7 +11,7 @@ import {
   type BookingTopic,
 } from '../lib/bookingsService';
 import {trackAnalyticsEvent} from '../lib/analyticsService';
-import {OPEN_BOOKING_MODAL_EVENT} from './CommandPalette';
+import {OPEN_BOOKING_MODAL_EVENT, type BookingModalPrefill} from './CommandPalette';
 import {WhatsAppIcon} from './SocialIcons';
 
 function getUpcomingDates(daysCount = 14): Array<{iso: string; dayNameAr: string; dayNameEn: string; label: string}> {
@@ -57,10 +57,15 @@ export const BookingModal: React.FC = () => {
   const [submittedId, setSubmittedId] = useState<string | null>(null);
 
   useEffect(() => {
-    const onOpen = () => {
+    const onOpen = (evt: Event) => {
+      const detail = (evt as CustomEvent<BookingModalPrefill | undefined>).detail;
       setSubmittedId(null);
       setError(null);
       setName(user?.displayName || '');
+      if (detail?.topic) {
+        setTopic(detail.topic);
+      }
+      setNotes(detail?.notes ?? '');
       setOpen(true);
     };
     window.addEventListener(OPEN_BOOKING_MODAL_EVENT, onOpen);
