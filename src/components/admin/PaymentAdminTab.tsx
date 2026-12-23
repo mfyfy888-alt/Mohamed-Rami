@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  ExternalLink,
   Image as ImageIcon,
   Loader2,
   Mail,
@@ -23,6 +24,7 @@ import {
   deletePaymentRequestAdmin,
   fetchPaymentRequestsAdmin,
   savePaymentSettingsAdmin,
+  updatePaymentDeliveryAdmin,
   updatePaymentProjectStageAdmin,
   updatePaymentRequestStatusAdmin,
   type PaymentMethod,
@@ -31,6 +33,7 @@ import {
   type PaymentSettingsDoc,
   type ProjectStage,
 } from '../../lib/paymentService';
+import {deleteUserProfileAdmin} from '../../lib/userProfileService';
 import {WhatsAppIcon} from '../SocialIcons';
 import {
   DEFAULT_WHATSAPP_SETTINGS,
@@ -79,8 +82,7 @@ const STATUS_META: Record<PaymentRequestStatus, {ar: string; en: string; classes
 
 const PROJECT_STAGE_OPTIONS: Array<{value: ProjectStage; ar: string; en: string}> = [
   {value: 'received', ar: 'تم الاستلام', en: 'Received'},
-  {value: 'design', ar: 'جاري التصميم', en: 'Design'},
-  {value: 'development', ar: 'جاري البرمجة', en: 'Development'},
+  {value: 'design', ar: 'جاري التصميم والتنفيذ', en: 'Design & Build'},
   {value: 'delivered', ar: 'تم التسليم', en: 'Delivered'},
 ];
 
@@ -122,20 +124,27 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
   } | null>(null);
   const [sendingTemplate, setSendingTemplate] = useState(false);
   const [copiedMessage, setCopiedMessage] = useState(false);
+  const [deliveryModal, setDeliveryModal] = useState<{
+    req: PaymentRequestDoc;
+    deliveryUrl: string;
+    deliveryNotes: string;
+  } | null>(null);
+  const [savingDelivery, setSavingDelivery] = useState(false);
 
   const [feedback, setFeedback] = useState<{type: 'success' | 'error'; text: string} | null>(null);
 
   useEffect(() => {
-    if (!previewReceipt && !composer) return;
+    if (!previewReceipt && !composer && !deliveryModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setPreviewReceipt(null);
         setComposer(null);
+        setDeliveryModal(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewReceipt, composer]);
+  }, [previewReceipt, composer, deliveryModal]);
 
   useEffect(() => {
     let active = true;
@@ -201,6 +210,46 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
           lang === 'ar'
             ? 'تعذر حفظ إعدادات الدفع. تأكد من الروابط وصلاحيات الحساب.'
             : 'Failed to save payment settings. Check the URLs and admin permissions.',
+      });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleTogglePaymentMethod = async (
+    field: 'vodafoneEnabled' | 'instapayEnabled',
+    enabled: boolean,
+  ) => {
+    const nextConfig = {...config, [field]: enabled};
+    setConfig(nextConfig);
+    setSavingConfig(true);
+    setFeedback(null);
+    try {
+      await savePaymentSettingsAdmin(nextConfig);
+      await onSettingsSaved();
+      const methodLabel =
+        field === 'vodafoneEnabled'
+          ? lang === 'ar'
+            ? 'فودافون كاش'
+            : 'Vodafone Cash'
+          : lang === 'ar'
+            ? 'إنستاباي'
+            : 'InstaPay';
+      setFeedback({
+        type: 'success',
+        text:
+          lang === 'ar'
+            ? `تم ${enabled ? 'تفعيل' : 'إلغاء تفعيل'} ${methodLabel} وتحديث الموقع فوراً بدون ريفرش.`
+            : `${methodLabel} ${enabled ? 'enabled' : 'disabled'} live on the site.`,
+      });
+    } catch {
+      setConfig(config);
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'تعذر تحديث حالة طريقة الدفع.'
+            : 'Could not update payment method state.',
       });
     } finally {
       setSavingConfig(false);
@@ -307,6 +356,10 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
         }
       }
 
+      if (status === 'completed' && req.clientUid) {
+        await deleteUserProfileAdmin(req.clientUid).catch(() => {});
+      }
+
       setFeedback({
         type: 'success',
         text:
@@ -316,8 +369,8 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
               : 'Payment verified and package activated live!'
             : status === 'completed'
               ? lang === 'ar'
-                ? 'تم إنهاء المشروع وإلغاء تفعيل الباقة بنجاح!'
-                : 'Project marked complete and package deactivated live!'
+                ? 'تم إنهاء المشروع وحذف العميل من قائمة العملاء المسجلين تلقائياً!'
+                : 'Project completed and client removed from registered clients automatically!'
               : lang === 'ar'
                 ? 'تم تحديث حالة الطلب بنجاح.'
                 : 'Payment request status updated.') + waNote,
@@ -336,36 +389,130 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
     }
   };
 
+  const openDeliveryModal = (req: PaymentRequestDoc) => {
+    setDeliveryModal({
+      req,
+      deliveryUrl: req.deliveryUrl || '',
+      deliveryNotes: req.deliveryNotes || '',
+    });
+  };
+
+  const handleSaveDelivery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deliveryModal) return;
+    const trimmedUrl = deliveryModal.deliveryUrl.trim();
+    if (trimmedUrl && !trimmedUrl.startsWith('https://') && !trimmedUrl.startsWith('http://')) {
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'يرجى إدخال رابط يبدأ بـ https:// أو http:// (أو تركه فارغاً).'
+            : 'Please enter a URL starting with https:// or http:// (or leave blank).',
+      });
+      return;
+    }
+
+    const {req} = deliveryModal;
+    setSavingDelivery(true);
+    setBusyId(req.id);
+    setFeedback(null);
+    try {
+      const saved = await updatePaymentDeliveryAdmin(req, {
+        deliveryUrl: trimmedUrl,
+        deliveryNotes: deliveryModal.deliveryNotes,
+      });
+      const updatedReq: PaymentRequestDoc = {
+        ...req,
+        status: 'completed',
+        projectStage: 'delivered',
+        deliveryUrl: saved.deliveryUrl,
+        deliveryNotes: saved.deliveryNotes,
+      };
+      setRequests((prev) => prev.map((r) => (r.id === req.id ? updatedReq : r)));
+      setDeliveryModal(null);
+
+      let waNote = '';
+      let shouldOpenComposer = false;
+      if (waSettings.autoSendOnStatusChange && req.status !== 'completed') {
+        if (waConnected) {
+          const baseMsg = renderWhatsAppTemplate(
+            getTemplateByKey(waSettings, 'completed')[lang],
+            updatedReq,
+            lang,
+          );
+          const extra = saved.deliveryUrl
+            ? lang === 'ar'
+              ? `\nرابط الموقع النهائي: ${saved.deliveryUrl}`
+              : `\nFinal website URL: ${saved.deliveryUrl}`
+            : '';
+          const sendRes = await sendWhatsAppBackgroundMessage(
+            updatedReq.clientPhone,
+            `${baseMsg}${extra}`,
+            {name: updatedReq.clientName, source: 'auto'},
+          );
+          if (sendRes.ok) {
+            waNote =
+              lang === 'ar'
+                ? ' — وتم إرسال رسالة التسليم تلقائياً عبر واتساب ✓'
+                : ' — Delivery notice auto-sent on WhatsApp ✓';
+          } else {
+            setWaConnected(false);
+            shouldOpenComposer = true;
+          }
+        } else {
+          shouldOpenComposer = true;
+        }
+      }
+
+      if (req.clientUid) {
+        await deleteUserProfileAdmin(req.clientUid).catch(() => {});
+      }
+
+      setFeedback({
+        type: 'success',
+        text:
+          (lang === 'ar'
+            ? 'تم تسليم المشروع وحفظ بيانات التسليم في بوابة العميل وحذف ملف العميل تلقائياً من قائمة العملاء!'
+            : 'Project delivered! Delivery details are now live in the client portal and client profile auto-removed.') +
+          waNote,
+      });
+
+      if (shouldOpenComposer) {
+        openTemplateComposer(updatedReq, 'completed');
+      }
+    } catch {
+      setFeedback({
+        type: 'error',
+        text:
+          lang === 'ar'
+            ? 'تعذر حفظ بيانات تسليم المشروع.'
+            : 'Failed to save project delivery details.',
+      });
+    } finally {
+      setSavingDelivery(false);
+      setBusyId(null);
+    }
+  };
+
   const handleStageChange = async (req: PaymentRequestDoc, stage: ProjectStage) => {
+    if (stage === 'delivered') {
+      openDeliveryModal(req);
+      return;
+    }
     setBusyId(req.id);
     setFeedback(null);
     try {
       await updatePaymentProjectStageAdmin(req, stage);
-      if (stage === 'delivered' && req.status !== 'completed') {
-        await updatePaymentRequestStatusAdmin({...req, projectStage: stage}, 'completed');
-      }
       setRequests((prev) =>
-        prev.map((r) =>
-          r.id === req.id
-            ? {
-                ...r,
-                projectStage: stage,
-                status: stage === 'delivered' ? 'completed' : r.status,
-              }
-            : r,
-        ),
+        prev.map((r) => (r.id === req.id ? {...r, projectStage: stage} : r)),
       );
       const label = PROJECT_STAGE_OPTIONS.find((s) => s.value === stage)?.[lang] || stage;
       setFeedback({
         type: 'success',
         text:
-          stage === 'delivered'
-            ? lang === 'ar'
-              ? 'تم تسليم المشروع بنجاح وتم إخفاء إشعار تفعيل الباقة من عند العميل فوراً!'
-              : 'Project delivered! The activation banner has been removed live for the client.'
-            : lang === 'ar'
-              ? `تم تحديث مرحلة المشروع إلى "${label}" وتظهر الآن للعميل.`
-              : `Project stage updated to "${label}" live for the client.`,
+          lang === 'ar'
+            ? `تم تحديث مرحلة المشروع إلى "${label}" وتظهر الآن للعميل.`
+            : `Project stage updated to "${label}" live for the client.`,
       });
     } catch {
       setFeedback({
@@ -488,7 +635,8 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                 <input
                   type="checkbox"
                   checked={config.vodafoneEnabled}
-                  onChange={(e) => setConfig({...config, vodafoneEnabled: e.target.checked})}
+                  disabled={savingConfig}
+                  onChange={(e) => void handleTogglePaymentMethod('vodafoneEnabled', e.target.checked)}
                   className="h-4 w-4 accent-[#6366F1]"
                 />
                 <span>{lang === 'ar' ? 'مفعّل' : 'Enabled'}</span>
@@ -540,7 +688,8 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                 <input
                   type="checkbox"
                   checked={config.instapayEnabled}
-                  onChange={(e) => setConfig({...config, instapayEnabled: e.target.checked})}
+                  disabled={savingConfig}
+                  onChange={(e) => void handleTogglePaymentMethod('instapayEnabled', e.target.checked)}
                   className="h-4 w-4 accent-[#6366F1]"
                 />
                 <span>{lang === 'ar' ? 'مفعّل' : 'Enabled'}</span>
@@ -686,7 +835,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => void handleStatusChange(req, 'completed')}
+                        onClick={() => openDeliveryModal(req)}
                         className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/45 bg-emerald-500/12 px-2.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 hover:text-[#F1F5F9] disabled:opacity-50 cursor-pointer"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -810,29 +959,66 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                 </div>
 
                 {(req.status === 'verified' || req.status === 'completed') && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#22D3EE]/25 bg-[#0E1832] px-3.5 py-2.5">
-                    <span className="text-xs font-medium text-[#CBD5E1]">
-                      {lang === 'ar'
-                        ? 'مرحلة تنفيذ المشروع (تظهر مباشرة للعميل):'
-                        : 'Live project stage (visible to client):'}
-                    </span>
-                    <select
-                      disabled={isBusy}
-                      value={
-                        req.projectStage ||
-                        (req.status === 'completed' ? 'delivered' : 'received')
-                      }
-                      onChange={(e) =>
-                        void handleStageChange(req, e.target.value as ProjectStage)
-                      }
-                      className="h-8 rounded-lg border border-[#22D3EE]/40 bg-[#0B1020] px-2.5 text-xs font-semibold text-[#22D3EE] focus:border-[#22D3EE] focus:outline-none disabled:opacity-50"
-                    >
-                      {PROJECT_STAGE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value} className="bg-[#0B1020] text-[#F1F5F9]">
-                          {opt[lang]}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="space-y-2.5 rounded-xl border border-[#22D3EE]/25 bg-[#0E1832] px-3.5 py-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[#CBD5E1]">
+                        {lang === 'ar'
+                          ? 'مرحلة تنفيذ المشروع (تظهر مباشرة للعميل):'
+                          : 'Live project stage (visible to client):'}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          disabled={isBusy}
+                          value={
+                            req.projectStage ||
+                            (req.status === 'completed' ? 'delivered' : 'received')
+                          }
+                          onChange={(e) =>
+                            void handleStageChange(req, e.target.value as ProjectStage)
+                          }
+                          className="h-8 rounded-lg border border-[#22D3EE]/40 bg-[#0B1020] px-2.5 text-xs font-semibold text-[#22D3EE] focus:border-[#22D3EE] focus:outline-none disabled:opacity-50"
+                        >
+                          {PROJECT_STAGE_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value} className="bg-[#0B1020] text-[#F1F5F9]">
+                              {opt[lang]}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => openDeliveryModal(req)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/12 px-2.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          <span>{lang === 'ar' ? 'بيانات التسليم' : 'Delivery Link'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {(req.deliveryUrl || req.deliveryNotes) && (
+                      <div className="space-y-1 border-t border-white/10 pt-2 text-xs">
+                        {req.deliveryUrl && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[#94A3B8]">
+                              {lang === 'ar' ? 'الرابط النهائي:' : 'Live URL:'}
+                            </span>
+                            <a
+                              href={req.deliveryUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              dir="ltr"
+                              className="inline-flex items-center gap-1 truncate font-mono text-[#22D3EE] hover:underline"
+                            >
+                              <span>{req.deliveryUrl}</span>
+                              <ExternalLink className="h-3 w-3 shrink-0" />
+                            </a>
+                          </div>
+                        )}
+                        {req.deliveryNotes && (
+                          <p className="whitespace-pre-line text-[#CBD5E1]">{req.deliveryNotes}</p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1057,6 +1243,111 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
               </div>
             </div>
           </div>
+        </div>
+      )}
+      {deliveryModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#050814]/88 p-3 sm:p-6 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !savingDelivery) setDeliveryModal(null);
+          }}
+        >
+          <form
+            onSubmit={handleSaveDelivery}
+            className="w-full max-w-lg overflow-hidden rounded-2xl border border-emerald-500/40 bg-[#121A33] shadow-2xl shadow-black/70"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-[#6366F1]/20 px-5 py-4">
+              <div>
+                <h3 className="text-base font-bold text-[#F1F5F9]">
+                  {lang === 'ar'
+                    ? `تسليم مشروع ${deliveryModal.req.clientName}`
+                    : `Deliver Project for ${deliveryModal.req.clientName}`}
+                </h3>
+                <p className="mt-0.5 text-xs text-[#94A3B8]">
+                  {lang === 'ar'
+                    ? 'أضف رابط الموقع النهائي وملاحظات التسليم لتظهر مباشرة للعميل داخل بوابته.'
+                    : 'Share the live site URL and handoff notes directly in the client portal.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingDelivery}
+                onClick={() => setDeliveryModal(null)}
+                aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-[#1B2547] hover:text-[#F1F5F9] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-5">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                  {lang === 'ar' ? 'رابط الموقع النهائي (اختياري)' : 'Final Website URL (optional)'}
+                </label>
+                <input
+                  type="url"
+                  dir="ltr"
+                  maxLength={500}
+                  value={deliveryModal.deliveryUrl}
+                  onChange={(e) =>
+                    setDeliveryModal({...deliveryModal, deliveryUrl: e.target.value})
+                  }
+                  placeholder="https://example.com"
+                  className={fieldClass}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                  {lang === 'ar'
+                    ? 'روابط إضافية أو ملاحظات التسليم (اختياري)'
+                    : 'Handoff Links or Notes (optional)'}
+                </label>
+                <textarea
+                  rows={4}
+                  maxLength={1000}
+                  value={deliveryModal.deliveryNotes}
+                  onChange={(e) =>
+                    setDeliveryModal({...deliveryModal, deliveryNotes: e.target.value})
+                  }
+                  placeholder={
+                    lang === 'ar'
+                      ? 'مثال: رابط لوحة التحكم، بيانات الدخول، أو رابط الملفات على Google Drive...'
+                      : 'Example: admin panel link, handoff notes, or Drive folder link...'
+                  }
+                  className={fieldClass}
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                <button
+                  type="submit"
+                  disabled={savingDelivery}
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-xs font-bold text-[#052E16] hover:bg-emerald-400 disabled:opacity-60 cursor-pointer"
+                >
+                  {savingDelivery ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4" />
+                  )}
+                  <span>
+                    {lang === 'ar' ? 'تأكيد التسليم وحفظ البيانات' : 'Confirm Delivery & Save'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={savingDelivery}
+                  onClick={() => setDeliveryModal(null)}
+                  className="h-10 rounded-xl border border-[#6366F1]/30 px-4 text-xs text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+                >
+                  {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
       )}
     </div>

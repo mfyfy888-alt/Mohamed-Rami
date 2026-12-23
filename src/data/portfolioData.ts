@@ -156,10 +156,10 @@ export const SITE_CONFIG = {
     isProfilePhotoPlaceholder: false,
   },
   contact: {
-    whatsappNumberIntl: '201153925722',
-    phoneDisplay: '01153925722',
-    phoneHref: 'tel:01153925722',
-    whatsappBaseUrl: 'https://wa.me/201153925722',
+    whatsappNumberIntl: '201556473465',
+    phoneDisplay: '01556473465',
+    phoneHref: 'tel:01556473465',
+    whatsappBaseUrl: 'https://wa.me/201556473465',
     facebookUrl: 'https://www.facebook.com/profile.php?id=100052471821062',
     defaultWhatsappMessage: {
       ar: 'مرحباً محمد رامي، أتواصل معك بخصوص تطوير موقع إلكتروني.',
@@ -387,8 +387,8 @@ export const UI_TEXT = {
       {
         heading: {ar: '4. التواصل بخصوص الخصوصية', en: '4. Contact Regarding Privacy'},
         body: {
-          ar: 'لأي استفسار حول سياسة الخصوصية، يمكنك التواصل مباشرة عبر واتساب أو الهاتف على الرقم 01153925722.',
-          en: 'If you have any questions about this privacy policy, please contact Mohamed Rami directly via WhatsApp or phone at 01153925722.',
+          ar: 'لأي استفسار حول سياسة الخصوصية، يمكنك التواصل مباشرة عبر واتساب أو الهاتف على الرقم 01556473465.',
+          en: 'If you have any questions about this privacy policy, please contact Mohamed Rami directly via WhatsApp or phone at 01556473465.',
         },
       },
     ],

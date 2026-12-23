@@ -5,6 +5,7 @@ import {
   doc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -146,6 +147,26 @@ export async function fetchClientBookings(uid: string): Promise<BookingDoc[]> {
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
+}
+
+export function subscribeClientBookings(
+  uid: string,
+  onUpdate: (bookings: BookingDoc[]) => void,
+): () => void {
+  if (!uid.trim()) return () => {};
+  const q = query(collection(db, 'bookings'), where('clientUid', '==', uid), limit(30));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapBookingDoc(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+      onUpdate(list);
+    },
+    () => {
+      // Quietly handle transient snapshot errors on client view
+    },
+  );
 }
 
 export async function fetchBookingsAdmin(): Promise<BookingDoc[]> {

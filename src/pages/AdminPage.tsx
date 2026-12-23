@@ -10,7 +10,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import {collection, onSnapshot, query, where} from 'firebase/firestore';
+import {collection, limit, onSnapshot, query, where} from 'firebase/firestore';
 import {
   AlertCircle,
   AlertTriangle,
@@ -54,6 +54,7 @@ import {
   unlockNotificationSound,
 } from '../lib/adminNotifications';
 import {resetAllAdminData} from '../lib/adminReset';
+import {deleteSupportTicketAdmin} from '../lib/supportService';
 import {useLanguage} from '../context/LanguageContext';
 import {useSiteData} from '../context/SiteDataContext';
 import {ProjectEditorModal} from '../components/admin/ProjectEditorModal';
@@ -66,7 +67,6 @@ import {TestimonialsAdminTab} from '../components/admin/TestimonialsAdminTab';
 import {CustomRequestsAdminTab} from '../components/admin/CustomRequestsAdminTab';
 import {BookingsAdminTab} from '../components/admin/BookingsAdminTab';
 import {PromoCodesAdminTab} from '../components/admin/PromoCodesAdminTab';
-import {BlogAdminTab} from '../components/admin/BlogAdminTab';
 import {AnalyticsAdminTab} from '../components/admin/AnalyticsAdminTab';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -78,7 +78,7 @@ export const AdminPage: React.FC = () => {
 
   const [user, setUser] = useState<User | null>(null);
   const [gateStatus, setGateStatus] = useState<AuthGateStatus>('loading');
-  const [activeTab, setActiveTab] = useState<'projects' | 'payments' | 'bookings' | 'promoCodes' | 'blog' | 'analytics' | 'whatsapp' | 'support' | 'customRequests' | 'testimonials' | 'users' | 'packages' | 'settings'>('projects');
+  const [activeTab, setActiveTab] = useState<'projects' | 'payments' | 'bookings' | 'promoCodes' | 'analytics' | 'whatsapp' | 'support' | 'customRequests' | 'testimonials' | 'users' | 'packages' | 'settings'>('projects');
 
   // Login form state
   const [email, setEmail] = useState('');
@@ -230,6 +230,8 @@ export const AdminPage: React.FC = () => {
       prevCounts[key] = count;
     };
 
+    const handledResolved = new Set<string>();
+
     const unsubs = [
       onSnapshot(
         query(collection(db, 'paymentRequests'), where('status', '==', 'pending')),
@@ -239,6 +241,39 @@ export const AdminPage: React.FC = () => {
       onSnapshot(
         query(collection(db, 'supportTickets'), where('status', '==', 'new')),
         (snap) => handleCount('support', snap.size, 'الدعم الفني', 'Support'),
+        () => {},
+      ),
+      onSnapshot(
+        query(
+          collection(db, 'supportReplies'),
+          where('resolutionFeedback', '==', 'resolved'),
+          limit(25),
+        ),
+        (snap) => {
+          snap.docs.forEach((d) => {
+            if (handledResolved.has(d.id)) return;
+            handledResolved.add(d.id);
+            void deleteSupportTicketAdmin(d.id)
+              .then(() => {
+                if (soundEnabledRef.current) playAdminNotificationSound();
+                setLiveToast({
+                  tab: 'support',
+                  text:
+                    langRef.current === 'ar'
+                      ? 'تم حل المشكلة! أكد العميل الحل وتم حذف الطلب تلقائياً من لوحة التحكم.'
+                      : 'Issue resolved! Client confirmed and the ticket was auto-deleted.',
+                });
+                if (toastTimer) window.clearTimeout(toastTimer);
+                toastTimer = window.setTimeout(() => setLiveToast(null), 7500);
+                window.dispatchEvent(
+                  new CustomEvent('mr:support-ticket-auto-deleted', {detail: d.id}),
+                );
+              })
+              .catch(() => {
+                handledResolved.delete(d.id);
+              });
+          });
+        },
         () => {},
       ),
       onSnapshot(
@@ -1021,9 +1056,11 @@ export const AdminPage: React.FC = () => {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#6366F1]/25 bg-[#121A33] px-3 text-xs font-medium text-[#94A3B8] hover:border-red-500/50 hover:text-red-300 cursor-pointer"
+              aria-label={lang === 'ar' ? 'تسجيل الخروج' : 'Sign Out'}
+              title={lang === 'ar' ? 'تسجيل الخروج' : 'Sign Out'}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-950/20 text-xs font-medium text-red-300 transition-colors hover:border-red-400/60 hover:bg-red-950/40 cursor-pointer sm:w-auto sm:px-3"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">
                 {lang === 'ar' ? 'خروج' : 'Sign Out'}
               </span>
@@ -1165,17 +1202,6 @@ export const AdminPage: React.FC = () => {
               }`}
             >
               {lang === 'ar' ? 'أكواد الخصم' : 'Promo Codes'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('blog')}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                activeTab === 'blog'
-                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                  : 'text-[#818CF8] hover:text-[#F1F5F9]'
-              }`}
-            >
-              {lang === 'ar' ? 'المقالات' : 'Blog'}
             </button>
             <button
               type="button"
@@ -1418,8 +1444,6 @@ export const AdminPage: React.FC = () => {
             <BookingsAdminTab />
           ) : activeTab === 'promoCodes' ? (
             <PromoCodesAdminTab />
-          ) : activeTab === 'blog' ? (
-            <BlogAdminTab />
           ) : activeTab === 'analytics' ? (
             <AnalyticsAdminTab />
           ) : activeTab === 'packages' ? (
@@ -1524,8 +1548,8 @@ export const AdminPage: React.FC = () => {
 
             <p className="text-xs leading-relaxed text-[#CBD5E1]">
               {lang === 'ar'
-                ? 'سيتم حذف جميع طلبات الدفع، حالات الباقات، تذاكر الدعم، الطلبات المخصصة، حجوزات المواعيد، أكواد الخصم، التقييمات، المقالات، والإحصائيات.'
-                : 'Deletes all payment requests, package statuses, support tickets, custom requests, call bookings, promo codes, testimonials, blog posts, and analytics.'}
+                ? 'سيتم حذف جميع طلبات الدفع، حالات الباقات، تذاكر الدعم، الطلبات المخصصة، حجوزات المواعيد، أكواد الخصم، التقييمات، والإحصائيات.'
+                : 'Deletes all payment requests, package statuses, support tickets, custom requests, call bookings, promo codes, testimonials, and analytics.'}
             </p>
 
             <label className="flex items-center gap-2 rounded-lg border border-red-500/25 bg-red-950/20 px-3 py-2 text-xs text-red-200 cursor-pointer">

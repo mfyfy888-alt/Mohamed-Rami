@@ -321,6 +321,8 @@ service cloud.firestore {
           'discountAmount',
           'status',
           'projectStage',
+          'deliveryUrl',
+          'deliveryNotes',
           'createdAt',
           'updatedAt'
         ])
@@ -338,6 +340,8 @@ service cloud.firestore {
         && (!('promoCode' in data) || (data.promoCode is string && data.promoCode.size() <= 40))
         && (!('discountAmount' in data) || (data.discountAmount is string && data.discountAmount.size() <= 80))
         && (!('projectStage' in data) || (data.projectStage is string && data.projectStage in ['received', 'design', 'development', 'delivered']))
+        && (!('deliveryUrl' in data) || isValidSafeUrl(data.deliveryUrl, 500))
+        && (!('deliveryNotes' in data) || isOptionalString(data.deliveryNotes, 1000))
         && data.status is string && data.status in ['pending', 'verified', 'rejected', 'completed']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -483,6 +487,8 @@ service cloud.firestore {
           'rating',
           'order',
           'published',
+          'clientUid',
+          'orderId',
           'createdAt',
           'updatedAt'
         ])
@@ -492,6 +498,8 @@ service cloud.firestore {
         && data.rating is number && data.rating >= 1 && data.rating <= 5
         && data.order is number && data.order >= 0 && data.order <= 1000
         && data.published is bool
+        && (!('clientUid' in data) || (data.clientUid is string && data.clientUid.size() >= 1 && data.clientUid.size() <= 128))
+        && (!('orderId' in data) || (data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 80))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -811,7 +819,7 @@ service cloud.firestore {
         && isValidPaymentRequestData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'projectStage', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'projectStage', 'deliveryUrl', 'deliveryNotes', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
     }
@@ -921,7 +929,7 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
     match /supportReplies/{ticketId} {
       allow get: if isValidId(ticketId);
-      allow list: if false;
+      allow list: if isSignedIn() && isAdmin();
 
       allow create: if isValidId(ticketId)
         && isValidSupportReplyData(incoming())
@@ -983,15 +991,36 @@ service cloud.firestore {
     // Public visitors may read published client reviews; only admin writes.
     // -------------------------------------------------------------------------
     match /testimonials/{testimonialId} {
-      allow get: if isValidId(testimonialId) && (existing().published == true || isAdmin());
-      allow list: if existing().published == true || isAdmin();
+      allow get: if isValidId(testimonialId) && (
+        existing().published == true ||
+        isAdmin() ||
+        (isSignedIn() && existing().clientUid == request.auth.uid)
+      );
+      allow list: if existing().published == true || isAdmin() || (isSignedIn() && existing().clientUid == request.auth.uid);
 
       allow create: if isSignedIn()
         && isValidId(testimonialId)
-        && isAdmin()
         && isValidTestimonialData(incoming())
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            incoming().published == false
+            && incoming().order == 0
+            && 'clientUid' in incoming()
+            && incoming().clientUid == request.auth.uid
+            && 'orderId' in incoming()
+            && isValidId(incoming().orderId)
+            && testimonialId == 'rev-order-' + incoming().orderId
+            && exists(/databases/$(database)/documents/paymentRequests/$(incoming().orderId))
+            && get(/databases/$(database)/documents/paymentRequests/$(incoming().orderId)).data.clientUid == request.auth.uid
+            && (
+              get(/databases/$(database)/documents/paymentRequests/$(incoming().orderId)).data.status == 'completed' ||
+              get(/databases/$(database)/documents/paymentRequests/$(incoming().orderId)).data.projectStage == 'delivered'
+            )
+          )
+        );
 
       allow update: if isSignedIn()
         && isValidId(testimonialId)

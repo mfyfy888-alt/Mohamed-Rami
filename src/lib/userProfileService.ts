@@ -2,6 +2,7 @@ import type {User} from 'firebase/auth';
 import {
   Timestamp,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -107,5 +108,16 @@ export async function fetchAllUsersAdmin(): Promise<UserProfileDoc[]> {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function deleteUserProfileAdmin(uid: string): Promise<void> {
+  const cleanUid = uid.trim();
+  if (!cleanUid || !/^[a-zA-Z0-9_\-]+$/.test(cleanUid)) return;
+  const path = `users/${cleanUid}`;
+  try {
+    await deleteDoc(doc(db, 'users', cleanUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

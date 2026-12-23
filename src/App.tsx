@@ -26,8 +26,6 @@ const HomePage = lazy(() => import('./pages/HomePage'));
 const ProjectDetailsPage = lazy(() => import('./pages/ProjectDetailsPage'));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
 const ClientPortalPage = lazy(() => import('./pages/ClientPortalPage'));
-const BlogListPage = lazy(() => import('./pages/BlogListPage'));
-const BlogPostPage = lazy(() => import('./pages/BlogPostPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 
@@ -73,8 +71,6 @@ const AppShell: React.FC = () => {
                   <Route path="/" element={<HomePage />} />
                   <Route path="/projects/:slug" element={<ProjectDetailsPage />} />
                   <Route path="/portal" element={<ClientPortalPage />} />
-                  <Route path="/blog" element={<BlogListPage />} />
-                  <Route path="/blog/:slug" element={<BlogPostPage />} />
                   <Route path="/privacy" element={<PrivacyPage />} />
                   <Route path={ADMIN_PATH} element={<AdminPage />} />
                   <Route path={`${ADMIN_PATH}/*`} element={<AdminPage />} />

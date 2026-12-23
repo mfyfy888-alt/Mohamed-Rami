@@ -21,7 +21,13 @@ const PAYMENT_SETTINGS_CACHE_KEY = 'settings_payment';
 
 export type PaymentMethod = 'vodafone_cash' | 'instapay';
 export type PaymentRequestStatus = 'pending' | 'verified' | 'rejected' | 'completed';
-export type ProjectStage = 'received' | 'design' | 'development' | 'delivered';
+export type ProjectStage = 'received' | 'design' | 'delivered';
+
+function normalizeProjectStage(raw: unknown): ProjectStage | undefined {
+  if (raw === 'received' || raw === 'design' || raw === 'delivered') return raw;
+  if (raw === 'development') return 'design';
+  return undefined;
+}
 
 export interface PaymentSettingsDoc {
   vodafoneEnabled: boolean;
@@ -55,6 +61,8 @@ export interface PaymentRequestDoc extends Omit<PaymentRequestInput, 'receiptIma
   receiptImage?: string;
   status: PaymentRequestStatus;
   projectStage?: ProjectStage;
+  deliveryUrl?: string;
+  deliveryNotes?: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -153,6 +161,35 @@ export async function fetchPaymentSettings(options?: {
       }
     },
     {force: options?.force},
+  );
+}
+
+export function subscribePaymentSettings(
+  onUpdate: (settings: PaymentSettingsDoc | null) => void,
+): () => void {
+  return onSnapshot(
+    doc(db, 'settings', 'payment'),
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      invalidateCache(PAYMENT_SETTINGS_CACHE_KEY);
+      onUpdate({
+        vodafoneEnabled: Boolean(data.vodafoneEnabled),
+        vodafoneNumber: String(data.vodafoneNumber || ''),
+        vodafoneHolder: String(data.vodafoneHolder || ''),
+        instapayEnabled: Boolean(data.instapayEnabled),
+        instapayHandle: String(data.instapayHandle || ''),
+        instapayLink: String(data.instapayLink || ''),
+        instapayHolder: String(data.instapayHolder || ''),
+        updatedAt: (data.updatedAt as Timestamp) ?? null,
+      });
+    },
+    () => {
+      // Gracefully keep current settings on transient snapshot errors
+    },
   );
 }
 
@@ -259,7 +296,7 @@ function mapStatusDoc(id: string, data: Record<string, unknown>): PaymentStatusD
     amount: String(data.amount || ''),
     method: (data.method as PaymentMethod) || 'vodafone_cash',
     status: (data.status as PaymentRequestStatus) || 'pending',
-    projectStage: (data.projectStage as ProjectStage) || undefined,
+    projectStage: normalizeProjectStage(data.projectStage),
     createdAt: (data.createdAt as Timestamp) ?? null,
     updatedAt: (data.updatedAt as Timestamp) ?? null,
   };
@@ -326,7 +363,9 @@ export async function fetchPaymentRequestsAdmin(): Promise<PaymentRequestDoc[]> 
         promoCode: data.promoCode ? String(data.promoCode) : undefined,
         discountAmount: data.discountAmount ? String(data.discountAmount) : undefined,
         status: (data.status as PaymentRequestStatus) || 'pending',
-        projectStage: (data.projectStage as ProjectStage) || undefined,
+        projectStage: normalizeProjectStage(data.projectStage),
+        deliveryUrl: data.deliveryUrl ? String(data.deliveryUrl) : undefined,
+        deliveryNotes: data.deliveryNotes ? String(data.deliveryNotes) : undefined,
         createdAt: (data.createdAt as Timestamp) ?? null,
         updatedAt: (data.updatedAt as Timestamp) ?? null,
       };
@@ -364,7 +403,9 @@ export async function fetchClientPaymentRequests(uid: string): Promise<PaymentRe
         promoCode: data.promoCode ? String(data.promoCode) : undefined,
         discountAmount: data.discountAmount ? String(data.discountAmount) : undefined,
         status: (data.status as PaymentRequestStatus) || 'pending',
-        projectStage: (data.projectStage as ProjectStage) || undefined,
+        projectStage: normalizeProjectStage(data.projectStage),
+        deliveryUrl: data.deliveryUrl ? String(data.deliveryUrl) : undefined,
+        deliveryNotes: data.deliveryNotes ? String(data.deliveryNotes) : undefined,
         createdAt: (data.createdAt as Timestamp) ?? null,
         updatedAt: (data.updatedAt as Timestamp) ?? null,
       };
@@ -377,6 +418,54 @@ export async function fetchClientPaymentRequests(uid: string): Promise<PaymentRe
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
+}
+
+export function subscribeClientPaymentRequests(
+  uid: string,
+  onUpdate: (orders: PaymentRequestDoc[]) => void,
+): () => void {
+  if (!uid.trim()) return () => {};
+  const q = query(
+    collection(db, 'paymentRequests'),
+    where('clientUid', '==', uid),
+    limit(50),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            id: d.id,
+            packageId: String(data.packageId || ''),
+            packageName: (data.packageName as LocalizedText) || {ar: '', en: ''},
+            amount: String(data.amount || ''),
+            method: (data.method as PaymentMethod) || 'vodafone_cash',
+            clientName: String(data.clientName || ''),
+            clientPhone: String(data.clientPhone || ''),
+            senderOrRef: String(data.senderOrRef || ''),
+            notes: String(data.notes || ''),
+            receiptImage: data.receiptImage ? String(data.receiptImage) : undefined,
+            clientUid: data.clientUid ? String(data.clientUid) : undefined,
+            clientEmail: data.clientEmail ? String(data.clientEmail) : undefined,
+            promoCode: data.promoCode ? String(data.promoCode) : undefined,
+            discountAmount: data.discountAmount ? String(data.discountAmount) : undefined,
+            status: (data.status as PaymentRequestStatus) || 'pending',
+            projectStage: normalizeProjectStage(data.projectStage),
+            deliveryUrl: data.deliveryUrl ? String(data.deliveryUrl) : undefined,
+            deliveryNotes: data.deliveryNotes ? String(data.deliveryNotes) : undefined,
+            createdAt: (data.createdAt as Timestamp) ?? null,
+            updatedAt: (data.updatedAt as Timestamp) ?? null,
+          } as PaymentRequestDoc;
+        })
+        .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+      onUpdate(items);
+    },
+    () => {
+      // Quietly ignore transient errors on client listener
+    },
+  );
 }
 
 export async function updatePaymentRequestStatusAdmin(
@@ -465,6 +554,56 @@ export async function updatePaymentProjectStageAdmin(
     }
 
     await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updatePaymentDeliveryAdmin(
+  request: PaymentRequestDoc,
+  delivery: {deliveryUrl: string; deliveryNotes: string},
+): Promise<{deliveryUrl: string; deliveryNotes: string}> {
+  const path = `paymentRequests/${request.id}`;
+  const cleanUrl = sanitizeSafeExternalUrl(delivery.deliveryUrl, 500);
+  const cleanNotes = delivery.deliveryNotes.trim().slice(0, 1000);
+  try {
+    const statusRef = doc(db, 'paymentStatuses', request.id);
+    const statusSnap = await getDoc(statusRef);
+    const batch = writeBatch(db);
+    const now = serverTimestamp();
+
+    batch.update(doc(db, 'paymentRequests', request.id), {
+      deliveryUrl: cleanUrl,
+      deliveryNotes: cleanNotes,
+      status: 'completed',
+      projectStage: 'delivered',
+      updatedAt: now,
+    });
+
+    if (statusSnap.exists()) {
+      batch.update(statusRef, {
+        status: 'completed',
+        projectStage: 'delivered',
+        updatedAt: now,
+      });
+    } else {
+      batch.set(statusRef, {
+        packageId: request.packageId || 'custom',
+        packageName: {
+          ar: request.packageName.ar || 'Package',
+          en: request.packageName.en || 'Package',
+        },
+        amount: request.amount || '',
+        method: request.method,
+        status: 'completed',
+        projectStage: 'delivered',
+        createdAt: request.createdAt ?? now,
+        updatedAt: now,
+      });
+    }
+
+    await batch.commit();
+    return {deliveryUrl: cleanUrl, deliveryNotes: cleanNotes};
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

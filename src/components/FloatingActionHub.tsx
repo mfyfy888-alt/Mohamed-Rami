@@ -155,16 +155,16 @@ export const FloatingActionHub: React.FC = () => {
         </AnimatePresence>
 
         {/* Main Hub Toggle Row with Interactive Pointer / Live Reply Hint */}
-        <div className="flex flex-col-reverse items-end gap-2 sm:flex-row sm:items-center sm:gap-2.5">
+        <div className="flex flex-row items-center gap-2 sm:gap-2.5">
           <AnimatePresence>
             {!menuOpen && !chatOpen && !supportOpen && (
               <motion.button
                 type="button"
-                initial={{opacity: 0, y: 6, scale: 0.9}}
-                animate={{opacity: 1, y: 0, scale: 1}}
-                exit={{opacity: 0, y: 4, scale: 0.9}}
+                initial={{opacity: 0, x: isRTL ? -6 : 6, scale: 0.92}}
+                animate={{opacity: 1, x: 0, scale: 1}}
+                exit={{opacity: 0, x: isRTL ? -4 : 4, scale: 0.92}}
                 transition={{duration: 0.25}}
-                whileHover={{scale: 1.05}}
+                whileHover={{scale: 1.04}}
                 whileTap={{scale: 0.96}}
                 onClick={() => {
                   if (unreadCount > 0) {
@@ -173,19 +173,19 @@ export const FloatingActionHub: React.FC = () => {
                     setMenuOpen(true);
                   }
                 }}
-                className={`group inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold shadow-lg backdrop-blur-md transition-colors whitespace-nowrap cursor-pointer sm:h-9 sm:gap-1.5 sm:px-3.5 sm:text-xs ${
+                className={`group inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-bold leading-none shadow-lg backdrop-blur-md transition-colors whitespace-nowrap cursor-pointer sm:px-3.5 ${
                   unreadCount > 0
                     ? 'border-emerald-400/75 bg-gradient-to-r from-[#07262A] to-[#112A48] text-emerald-200 shadow-emerald-950/60 hover:border-emerald-300'
-                    : 'border-[#22D3EE]/50 bg-[#121A33]/95 text-[#F1F5F9] shadow-black/40 hover:border-[#22D3EE]'
+                    : 'border-[#22D3EE]/55 bg-[#121A33]/95 text-[#F1F5F9] shadow-black/45 hover:border-[#22D3EE]'
                 }`}
               >
                 {unreadCount > 0 ? (
                   <>
-                    <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                    <span>
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400 animate-pulse" />
+                    <span className="max-w-[180px] truncate sm:max-w-none">
                       {lang === 'ar'
-                        ? `رد جديد من الدعم (${unreadCount})`
-                        : `New support reply (${unreadCount})`}
+                        ? `رد جديد (${unreadCount})`
+                        : `New reply (${unreadCount})`}
                     </span>
                   </>
                 ) : (
@@ -195,17 +195,9 @@ export const FloatingActionHub: React.FC = () => {
                       aria-hidden="true"
                       animate={{x: isRTL ? [0, -3, 0] : [0, 3, 0]}}
                       transition={{duration: 1.15, repeat: Infinity, ease: 'easeInOut'}}
-                      className="hidden items-center text-[#22D3EE] sm:flex"
+                      className="flex items-center text-[#22D3EE]"
                     >
                       <PointerArrow className="h-3.5 w-3.5" />
-                    </motion.span>
-                    <motion.span
-                      aria-hidden="true"
-                      animate={{y: [0, 3, 0]}}
-                      transition={{duration: 1.15, repeat: Infinity, ease: 'easeInOut'}}
-                      className="flex items-center text-[#22D3EE] sm:hidden"
-                    >
-                      ↓
                     </motion.span>
                   </>
                 )}

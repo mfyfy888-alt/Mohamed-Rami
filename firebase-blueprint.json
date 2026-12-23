@@ -212,6 +212,8 @@
         "discountAmount": { "type": "string", "maxLength": 80, "description": "Optional formatted discount amount saved." },
         "status": { "type": "string", "enum": ["pending", "verified", "rejected", "completed"] },
         "projectStage": { "type": "string", "enum": ["received", "design", "development", "delivered"] },
+        "deliveryUrl": { "type": "string", "maxLength": 500, "description": "Optional live project URL shared with the client upon delivery." },
+        "deliveryNotes": { "type": "string", "maxLength": 1000, "description": "Optional handoff links or delivery instructions visible in the client portal." },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -345,6 +347,8 @@
         "rating": { "type": "number" },
         "order": { "type": "number" },
         "published": { "type": "boolean" },
+        "clientUid": { "type": "string", "maxLength": 128, "description": "UID of signed-in client who submitted the review." },
+        "orderId": { "type": "string", "maxLength": 80, "description": "Delivered payment request ID associated with the review." },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

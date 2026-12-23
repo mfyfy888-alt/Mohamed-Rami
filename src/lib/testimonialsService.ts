@@ -28,6 +28,8 @@ export interface TestimonialInput {
 
 export interface TestimonialDoc extends TestimonialInput {
   id: string;
+  clientUid?: string;
+  orderId?: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -42,6 +44,8 @@ function mapDoc(id: string, data: Record<string, unknown>): TestimonialDoc {
     rating: Number.isFinite(rawRating) ? Math.min(5, Math.max(1, Math.round(rawRating))) : 5,
     order: typeof data.order === 'number' && Number.isFinite(data.order) ? data.order : 0,
     published: Boolean(data.published),
+    clientUid: data.clientUid ? String(data.clientUid) : undefined,
+    orderId: data.orderId ? String(data.orderId) : undefined,
     createdAt: (data.createdAt as Timestamp) ?? null,
     updatedAt: (data.updatedAt as Timestamp) ?? null,
   };
@@ -136,5 +140,65 @@ export async function deleteTestimonialAdmin(id: string): Promise<void> {
     invalidateCache(TESTIMONIALS_CACHE_KEY);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchClientSubmittedReviews(uid: string): Promise<TestimonialDoc[]> {
+  if (!uid.trim()) return [];
+  try {
+    const q = query(
+      collection(db, 'testimonials'),
+      where('clientUid', '==', uid),
+      limit(30),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapDoc(d.id, d.data() as Record<string, unknown>));
+  } catch {
+    return [];
+  }
+}
+
+export async function submitClientReview(input: {
+  orderId: string;
+  clientUid: string;
+  clientName: string;
+  business: string;
+  quote: string;
+  rating: number;
+}): Promise<TestimonialDoc> {
+  const cleanOrderId = input.orderId.trim();
+  const id = `rev-order-${cleanOrderId}`;
+  const path = `testimonials/${id}`;
+  const cleanName = input.clientName.trim().slice(0, 100);
+  const cleanBusiness = input.business.trim().slice(0, 120);
+  const cleanQuote = input.quote.trim().slice(0, 600);
+  const cleanRating = Math.min(5, Math.max(1, Math.round(input.rating)));
+
+  try {
+    await setDoc(doc(db, 'testimonials', id), {
+      clientName: cleanName,
+      business: cleanBusiness,
+      quote: cleanQuote,
+      rating: cleanRating,
+      order: 0,
+      published: false,
+      clientUid: input.clientUid.trim().slice(0, 128),
+      orderId: cleanOrderId.slice(0, 80),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      id,
+      clientName: cleanName,
+      business: cleanBusiness,
+      quote: cleanQuote,
+      rating: cleanRating,
+      order: 0,
+      published: false,
+      clientUid: input.clientUid,
+      orderId: cleanOrderId,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
   }
 }

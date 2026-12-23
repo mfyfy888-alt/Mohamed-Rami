@@ -1483,7 +1483,7 @@ async function createServer(): Promise<void> {
             '2) التزم باللباقة والاختصار والوضوح (3-5 أسطر كحد أقصى غالباً). استخدم اللهجة العربية الواضحة والاحترافية.',
             '3) لا تذكر أبداً أنك تعتمد على شركة أو نموذج محدد، ولا تذكر باي بال كوسيلة دفع.',
             '4) استخدم معلومات الموقع التالية كمصدر الحقيقة الوحيد للأسعار والخدمات:',
-            safeContext || 'طرق الدفع: فودافون كاش وإنستاباي. واتساب: 01153925722.',
+            safeContext || 'طرق الدفع: فودافون كاش وإنستاباي. واتساب: 01556473465.',
           ].join('\n')
         : [
             'You are the official smart work assistant on the portfolio website of Mohamed Rami (Web Developer).',
@@ -1493,7 +1493,7 @@ async function createServer(): Promise<void> {
             '2) Keep replies concise, helpful, and friendly (around 2-5 short lines).',
             '3) Never claim to be powered by a specific third-party vendor or model, and never mention PayPal as an available payment method.',
             '4) Rely on the following live website context as your source of truth:',
-            safeContext || 'Payment methods: Vodafone Cash & InstaPay. WhatsApp: 01153925722.',
+            safeContext || 'Payment methods: Vodafone Cash & InstaPay. WhatsApp: 01556473465.',
           ].join('\n');
 
     const prompt = historyLines

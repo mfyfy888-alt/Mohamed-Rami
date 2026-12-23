@@ -59,6 +59,23 @@ export const SupportAdminTab: React.FC = () => {
     void loadTickets();
   }, [loadTickets]);
 
+  useEffect(() => {
+    const onAutoDeleted = (evt: Event) => {
+      const deletedId = (evt as CustomEvent<string>).detail;
+      if (!deletedId) return;
+      setTickets((prev) => prev.filter((t) => t.id !== deletedId));
+      setFeedback({
+        type: 'success',
+        text:
+          lang === 'ar'
+            ? 'تم حل المشكلة! أكد العميل الحل وتم حذف التذكرة تلقائياً.'
+            : 'Issue resolved! Client confirmed and ticket was auto-deleted.',
+      });
+    };
+    window.addEventListener('mr:support-ticket-auto-deleted', onAutoDeleted);
+    return () => window.removeEventListener('mr:support-ticket-auto-deleted', onAutoDeleted);
+  }, [lang]);
+
   const counts = useMemo(
     () => ({
       all: tickets.length,

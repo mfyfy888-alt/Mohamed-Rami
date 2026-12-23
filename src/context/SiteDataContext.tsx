@@ -8,6 +8,7 @@ import {
 import {
   DEFAULT_PAYMENT_SETTINGS,
   fetchPaymentSettings,
+  subscribePaymentSettings,
   type PaymentSettingsDoc,
 } from '../lib/paymentService';
 
@@ -72,16 +73,23 @@ export const SiteDataProvider: React.FC<{children: React.ReactNode}> = ({childre
   }, [loadPaymentSettings]);
 
   useEffect(() => {
-    // Use cached one-time reads instead of a global live onSnapshot stream
-    // so 500+ concurrent visitors open zero persistent Firestore listeners.
     void loadSettings(false);
-    void loadPaymentSettings(false);
-  }, [loadSettings, loadPaymentSettings]);
+    // Live listener on the single compact settings/payment doc so toggling
+    // Vodafone Cash or InstaPay reflects instantaneously across the entire site.
+    const unsubPayment = subscribePaymentSettings((remote) => {
+      if (remote) {
+        setPaymentSettings(remote);
+      }
+    });
+    return () => {
+      unsubPayment();
+    };
+  }, [loadSettings]);
 
   const buildDynamicWhatsAppUrl = useCallback(
     (message: string) => {
       const num =
-        settings.contact.whatsappNumberIntl.replace(/[^\d]/g, '') || '201153925722';
+        settings.contact.whatsappNumberIntl.replace(/[^\d]/g, '') || '201556473465';
       return `https://wa.me/${num}?text=${encodeURIComponent(message)}`;
     },
     [settings.contact.whatsappNumberIntl],

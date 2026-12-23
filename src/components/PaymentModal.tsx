@@ -1,4 +1,4 @@
-import React, {useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertCircle,
   Check,
@@ -62,6 +62,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
     availableMethods[0] || 'vodafone_cash',
   );
   const [copiedField, setCopiedField] = useState<string | null>(null);
+
+  // Live sync: if the currently selected payment method is disabled from Admin, switch automatically
+  useEffect(() => {
+    if (availableMethods.length > 0 && !availableMethods.includes(selectedMethod)) {
+      setSelectedMethod(availableMethods[0]);
+      setError(null);
+    }
+  }, [availableMethods, selectedMethod]);
 
   // Form fields
   const [clientName, setClientName] = useState(user?.displayName || '');
@@ -210,6 +218,15 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (availableMethods.length === 0 || !availableMethods.includes(selectedMethod)) {
+      setError(
+        lang === 'ar'
+          ? 'طريقة الدفع المختارة لم تعد مفعّلة حالياً. يرجى اختيار طريقة أخرى أو التواصل عبر واتساب.'
+          : 'The selected payment method is no longer active. Please pick another method or contact us on WhatsApp.',
+      );
+      return;
+    }
 
     if (!clientName.trim()) {
       setError(lang === 'ar' ? 'يرجى إدخال اسمك الكامل.' : 'Please enter your name.');
@@ -410,16 +427,23 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
             </div>
           ) : availableMethods.length === 0 ? (
             <div className="py-6 text-center space-y-4">
-              <p className="text-sm text-[#94A3B8]">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-500/40 bg-amber-500/12 text-amber-300">
+                <AlertCircle className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <p className="mx-auto max-w-md text-sm font-medium leading-relaxed text-[#E2E8F0]">
                 {lang === 'ar'
-                  ? 'بوابات الدفع قيد الإعداد حالياً. يمكنك طلب تفاصيل الدفع مباشرة عبر واتساب.'
-                  : 'Payment methods are currently being configured. Request payment details directly on WhatsApp.'}
+                  ? 'طرق الدفع غير مفعّلة حالياً — تواصل معنا عبر واتساب لإتمام الحجز.'
+                  : 'Payment methods are currently unavailable — contact us on WhatsApp to complete your booking.'}
               </p>
               <a
-                href={requestDetailsWhatsappUrl}
+                href={buildDynamicWhatsAppUrl(
+                  lang === 'ar'
+                    ? `السلام عليكم، أرغب في حجز باقة "${pkg.name.ar}". من فضلك أرسل لي تفاصيل الدفع.`
+                    : `Hello, I would like to book the "${pkg.name.en}" package. Please share payment details.`,
+                )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#25D366] px-6 text-sm font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#25D366] px-6 text-sm font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
               >
                 <WhatsAppIcon className="h-4 w-4" />
                 <span>{lang === 'ar' ? 'اطلب بيانات الدفع واتساب' : 'Request via WhatsApp'}</span>

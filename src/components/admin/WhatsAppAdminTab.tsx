@@ -471,8 +471,8 @@ export const WhatsAppAdminTab: React.FC = () => {
         type: 'error',
         text:
           lang === 'ar'
-            ? 'أدخل رقم واتساب صحيح (مثال: 01153925722 أو 201153925722).'
-            : 'Enter a valid WhatsApp number (e.g. 01153925722 or 201153925722).',
+            ? 'أدخل رقم واتساب صحيح (مثال: 01556473465 أو 201556473465).'
+            : 'Enter a valid WhatsApp number (e.g. 01556473465 or 201556473465).',
       });
       return;
     }
@@ -1222,7 +1222,7 @@ export const WhatsAppAdminTab: React.FC = () => {
                       dir="ltr"
                       value={systemPhoneInput}
                       onChange={(e) => setSystemPhoneInput(e.target.value)}
-                      placeholder="01153925722"
+                      placeholder="01556473465"
                       className="h-10 flex-1 rounded-lg border border-[#6366F1]/30 bg-[#121A33] px-3.5 font-mono text-sm text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#22D3EE] focus:outline-none"
                     />
                     <button

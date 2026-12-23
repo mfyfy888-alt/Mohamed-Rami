@@ -409,21 +409,28 @@ export const TestimonialsAdminTab: React.FC = () => {
                         />
                       ))}
                     </div>
-                    <span
-                      className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
-                        item.published
-                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                          : 'border-[#6366F1]/30 bg-[#0B1020] text-[#94A3B8]'
-                      }`}
-                    >
-                      {item.published
-                        ? lang === 'ar'
-                          ? 'منشور'
-                          : 'Published'
-                        : lang === 'ar'
-                          ? 'مخفي'
-                          : 'Hidden'}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {!item.published && item.orderId && (
+                        <span className="rounded-md border border-amber-500/45 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
+                          {lang === 'ar' ? 'بانتظار المراجعة (عميل)' : 'Pending Client Review'}
+                        </span>
+                      )}
+                      <span
+                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                          item.published
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                            : 'border-[#6366F1]/30 bg-[#0B1020] text-[#94A3B8]'
+                        }`}
+                      >
+                        {item.published
+                          ? lang === 'ar'
+                            ? 'منشور'
+                            : 'Published'
+                          : lang === 'ar'
+                            ? 'مخفي'
+                            : 'Hidden'}
+                      </span>
+                    </div>
                   </div>
                   <p className="text-sm leading-relaxed text-[#E2E8F0]">“{item.quote}”</p>
                   <div>
@@ -439,7 +446,11 @@ export const TestimonialsAdminTab: React.FC = () => {
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleTogglePublished(item)}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-2.5 text-xs text-[#E2E8F0] hover:border-[#22D3EE] disabled:opacity-50 cursor-pointer"
+                    className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold disabled:opacity-50 cursor-pointer ${
+                      item.published
+                        ? 'border-[#6366F1]/25 bg-[#0B1020] text-[#E2E8F0] hover:border-[#22D3EE]'
+                        : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                    }`}
                   >
                     {item.published ? (
                       <EyeOff className="h-3.5 w-3.5 text-[#94A3B8]" />
@@ -452,7 +463,7 @@ export const TestimonialsAdminTab: React.FC = () => {
                           ? 'إخفاء'
                           : 'Hide'
                         : lang === 'ar'
-                          ? 'نشر'
+                          ? 'نشر على الموقع'
                           : 'Publish'}
                     </span>
                   </button>

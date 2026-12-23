@@ -4,11 +4,15 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Loader2,
+  Lock,
   LogIn,
   Package,
   Printer,
+  Send,
   ShieldCheck,
+  Star,
   XCircle,
 } from 'lucide-react';
 import {SITE_CONFIG} from '../data/portfolioData';
@@ -17,23 +21,28 @@ import {useClientAuth} from '../context/ClientAuthContext';
 import {useSiteData} from '../context/SiteDataContext';
 import {useSEO} from '../hooks/useSEO';
 import {
-  fetchClientPaymentRequests,
+  subscribeClientPaymentRequests,
   type PaymentRequestDoc,
   type ProjectStage,
 } from '../lib/paymentService';
 import {
   BOOKING_STATUS_META,
   BOOKING_TOPIC_LABELS,
-  fetchClientBookings,
+  subscribeClientBookings,
   type BookingDoc,
 } from '../lib/bookingsService';
+import {
+  fetchClientSubmittedReviews,
+  submitClientReview,
+  type TestimonialDoc,
+} from '../lib/testimonialsService';
+import {getPackageSupportWindow} from '../lib/packageMeta';
 import {triggerBookingModal} from '../lib/bookingEvents';
 import {WhatsAppIcon} from '../components/SocialIcons';
 
 const PROJECT_STAGES: Array<{key: ProjectStage; ar: string; en: string}> = [
   {key: 'received', ar: 'تم الاستلام', en: 'Received'},
-  {key: 'design', ar: 'جاري التصميم', en: 'Design'},
-  {key: 'development', ar: 'جاري البرمجة', en: 'Development'},
+  {key: 'design', ar: 'جاري التصميم والتنفيذ', en: 'Design & Build'},
   {key: 'delivered', ar: 'تم التسليم', en: 'Delivered'},
 ];
 
@@ -67,6 +76,12 @@ export const ClientPortalPage: React.FC = () => {
 
   const [orders, setOrders] = useState<PaymentRequestDoc[]>([]);
   const [bookings, setBookings] = useState<BookingDoc[]>([]);
+  const [submittedReviews, setSubmittedReviews] = useState<Record<string, TestimonialDoc>>({});
+  const [reviewDrafts, setReviewDrafts] = useState<
+    Record<string, {rating: number; business: string; quote: string}>
+  >({});
+  const [reviewBusyId, setReviewBusyId] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
 
   useSEO({
@@ -86,26 +101,86 @@ export const ClientPortalPage: React.FC = () => {
     if (!user) {
       setOrders([]);
       setBookings([]);
+      setSubmittedReviews({});
+      setLoading(false);
       return;
     }
-    let active = true;
+    let ordersReady = false;
+    let bookingsReady = false;
     setLoading(true);
-    Promise.all([
-      fetchClientPaymentRequests(user.uid).catch(() => [] as PaymentRequestDoc[]),
-      fetchClientBookings(user.uid).catch(() => [] as BookingDoc[]),
-    ])
-      .then(([ordList, bkList]) => {
-        if (!active) return;
-        setOrders(ordList);
-        setBookings(bkList);
+    const finishIfReady = () => {
+      if (ordersReady && bookingsReady) setLoading(false);
+    };
+
+    const unsubOrders = subscribeClientPaymentRequests(user.uid, (ordList) => {
+      setOrders(ordList);
+      ordersReady = true;
+      finishIfReady();
+    });
+    const unsubBookings = subscribeClientBookings(user.uid, (bkList) => {
+      setBookings(bkList);
+      bookingsReady = true;
+      finishIfReady();
+    });
+    fetchClientSubmittedReviews(user.uid)
+      .then((list) => {
+        const map: Record<string, TestimonialDoc> = {};
+        for (const rev of list) {
+          if (rev.orderId) map[rev.orderId] = rev;
+        }
+        setSubmittedReviews(map);
       })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      .catch(() => {});
+    const fallbackTimer = window.setTimeout(() => setLoading(false), 3500);
+
     return () => {
-      active = false;
+      window.clearTimeout(fallbackTimer);
+      unsubOrders();
+      unsubBookings();
     };
   }, [user]);
+
+  const handleReviewSubmit = async (order: PaymentRequestDoc) => {
+    if (!user) return;
+    const draft = reviewDrafts[order.id] || {rating: 5, business: '', quote: ''};
+    if (draft.quote.trim().length < 5) {
+      setReviewError((prev) => ({
+        ...prev,
+        [order.id]:
+          lang === 'ar'
+            ? 'يرجى كتابة رأيك بإيجاز (5 أحرف على الأقل).'
+            : 'Please write a short review (at least 5 characters).',
+      }));
+      return;
+    }
+    setReviewBusyId(order.id);
+    setReviewError((prev) => {
+      const next = {...prev};
+      delete next[order.id];
+      return next;
+    });
+    try {
+      const created = await submitClientReview({
+        orderId: order.id,
+        clientUid: user.uid,
+        clientName: order.clientName || user.displayName || 'Client',
+        business: draft.business,
+        quote: draft.quote,
+        rating: draft.rating,
+      });
+      setSubmittedReviews((prev) => ({...prev, [order.id]: created}));
+    } catch {
+      setReviewError((prev) => ({
+        ...prev,
+        [order.id]:
+          lang === 'ar'
+            ? 'تعذر إرسال التقييم حالياً. حاول مرة أخرى.'
+            : 'Could not submit your review right now. Please try again.',
+      }));
+    } finally {
+      setReviewBusyId(null);
+    }
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -292,42 +367,251 @@ export const ClientPortalPage: React.FC = () => {
                         </div>
 
                         {(order.status === 'verified' || order.status === 'completed') && (
-                          <div className="border-t border-[#6366F1]/18 pt-4">
-                            <p className="mb-2.5 text-xs font-semibold text-[#E2E8F0]">
-                              {lang === 'ar' ? 'مراحل تنفيذ المشروع:' : 'Project Progress:'}
-                            </p>
-                            <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-                              {PROJECT_STAGES.map((st, idx) => {
-                                const done = idx <= stageIdx;
-                                const isCurrent = idx === stageIdx;
-                                return (
-                                  <div key={st.key} className="space-y-1.5">
-                                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#0B1020]">
-                                      <div
-                                        className={`h-full rounded-full transition-all ${
-                                          done
-                                            ? isCurrent
-                                              ? 'w-full bg-gradient-to-r from-[#6366F1] to-[#22D3EE]'
-                                              : 'w-full bg-emerald-400'
-                                            : 'w-0'
+                          <div className="border-t border-[#6366F1]/18 pt-4 space-y-4">
+                            <div>
+                              <p className="mb-2.5 text-xs font-semibold text-[#E2E8F0]">
+                                {lang === 'ar' ? 'مراحل تنفيذ المشروع:' : 'Project Progress:'}
+                              </p>
+                              <div className="grid grid-cols-3 gap-2">
+                                {PROJECT_STAGES.map((st, idx) => {
+                                  const done = idx <= stageIdx;
+                                  const isCurrent = idx === stageIdx;
+                                  return (
+                                    <div key={st.key} className="space-y-1.5">
+                                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#0B1020]">
+                                        <div
+                                          className={`h-full rounded-full transition-all ${
+                                            done
+                                              ? isCurrent
+                                                ? 'w-full bg-gradient-to-r from-[#6366F1] to-[#22D3EE]'
+                                                : 'w-full bg-emerald-400'
+                                              : 'w-0'
+                                          }`}
+                                        />
+                                      </div>
+                                      <p
+                                        className={`text-center text-[10px] font-medium leading-tight sm:text-xs ${
+                                          isCurrent
+                                            ? 'text-[#22D3EE]'
+                                            : done
+                                              ? 'text-emerald-300'
+                                              : 'text-[#64748B]'
                                         }`}
-                                      />
+                                      >
+                                        {st[lang]}
+                                      </p>
                                     </div>
-                                    <p
-                                      className={`text-center text-[10px] font-medium leading-tight sm:text-xs ${
-                                        isCurrent
-                                          ? 'text-[#22D3EE]'
-                                          : done
-                                            ? 'text-emerald-300'
-                                            : 'text-[#64748B]'
-                                      }`}
-                                    >
-                                      {st[lang]}
-                                    </p>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {(() => {
+                              const isDelivered =
+                                stageKey === 'delivered' || order.status === 'completed';
+                              const startMs =
+                                (isDelivered
+                                  ? order.updatedAt?.toMillis?.() ?? order.createdAt?.toMillis?.()
+                                  : order.createdAt?.toMillis?.()) ?? Date.now();
+                              const supportWin = getPackageSupportWindow(order.packageId, startMs);
+
+                              if (!isDelivered) {
+                                return (
+                                  <div className="flex items-center gap-2 rounded-xl border border-[#22D3EE]/30 bg-[#22D3EE]/10 px-3 py-2 text-xs text-[#E0F2FE]">
+                                    <ShieldCheck className="h-4 w-4 shrink-0 text-[#22D3EE]" aria-hidden="true" />
+                                    <span>
+                                      {lang === 'ar'
+                                        ? `يشمل دعم فني للباقة لمدة ${supportWin.totalDays} يوماً يبدأ بعد التسليم`
+                                        : `Includes ${supportWin.totalDays} days of package support starting upon delivery`}
+                                    </span>
                                   </div>
                                 );
-                              })}
-                            </div>
+                              }
+
+                              return (
+                                <div className="space-y-3">
+                                  {(order.deliveryUrl || order.deliveryNotes) && (
+                                    <div className="space-y-2.5 rounded-xl border border-[#22D3EE]/35 bg-gradient-to-br from-[#0F2438] to-[#121A33] p-4">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <p className="text-xs font-bold text-[#F1F5F9]">
+                                          {lang === 'ar' ? 'ملفات ورابط التسليم النهائي' : 'Final Delivery Details'}
+                                        </p>
+                                        {order.deliveryUrl && (
+                                          <a
+                                            href={order.deliveryUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#22D3EE] px-3 text-xs font-bold text-[#06121C] transition-opacity hover:opacity-90"
+                                          >
+                                            <span>{lang === 'ar' ? 'زيارة الموقع النهائي' : 'Open Live Site'}</span>
+                                            <ExternalLink className="h-3.5 w-3.5" />
+                                          </a>
+                                        )}
+                                      </div>
+                                      {order.deliveryNotes && (
+                                        <p className="whitespace-pre-line text-xs leading-relaxed text-[#CBD5E1]">
+                                          {order.deliveryNotes}
+                                        </p>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {supportWin.isExpired ? (
+                                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/12 px-3 py-2.5 text-xs text-amber-200">
+                                      <div className="flex items-center gap-2">
+                                        <Lock className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                                        <span>
+                                          {lang === 'ar'
+                                            ? `انتهت مدة الدعم الفني المجاني للباقة (${supportWin.totalDays} يوماً)`
+                                            : `Free package support window expired (${supportWin.totalDays} days)`}
+                                        </span>
+                                      </div>
+                                      <a
+                                        href={buildDynamicWhatsAppUrl(
+                                          lang === 'ar'
+                                            ? `مرحباً، انتهت مدة الدعم الفني لباقة "${order.packageName.ar}" (رقم الطلب: ${order.id}) وأرغب في تجديد الدعم.`
+                                            : `Hello, my support window for "${order.packageName.en}" (#${order.id}) has expired and I'd like to renew support.`,
+                                        )}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#25D366] px-2.5 text-[11px] font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
+                                      >
+                                        <WhatsAppIcon className="h-3 w-3" />
+                                        <span>{lang === 'ar' ? 'تجديد الدعم' : 'Renew'}</span>
+                                      </a>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-3 py-2 text-xs text-emerald-200">
+                                      <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                                      <span>
+                                        {lang === 'ar'
+                                          ? `الدعم الفني للباقة متاح — متبقي ${supportWin.remainingDays} يوم (من أصل ${supportWin.totalDays} يوم)`
+                                          : `Package support active — ${supportWin.remainingDays} of ${supportWin.totalDays} days remaining`}
+                                      </span>
+                                    </div>
+                                  )}
+
+                                  {(() => {
+                                    const existingRev = submittedReviews[order.id];
+                                    if (existingRev) {
+                                      return (
+                                        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+                                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                                          <span>
+                                            {existingRev.published
+                                              ? lang === 'ar'
+                                                ? 'شكراً لك! تم نشر تقييمك في قسم آراء العملاء.'
+                                                : 'Thank you! Your review is live on our homepage.'
+                                              : lang === 'ar'
+                                                ? 'شكراً لتقييمك! تم استلام رأيك وسيُعرض بعد المراجعة.'
+                                                : 'Thank you! Your review was received and awaits approval.'}
+                                          </span>
+                                        </div>
+                                      );
+                                    }
+
+                                    const draft = reviewDrafts[order.id] || {
+                                      rating: 5,
+                                      business: '',
+                                      quote: '',
+                                    };
+                                    const isSubmittingRev = reviewBusyId === order.id;
+
+                                    return (
+                                      <div className="no-print space-y-3 rounded-xl border border-amber-400/30 bg-[#0B1020]/85 p-4">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <p className="text-xs font-bold text-[#F1F5F9]">
+                                            {lang === 'ar'
+                                              ? 'ما رأيك في تجربتك معنا؟ قيّم مشروعك!'
+                                              : 'How was your experience? Rate your project!'}
+                                          </p>
+                                          <div className="flex items-center gap-0.5">
+                                            {[1, 2, 3, 4, 5].map((star) => (
+                                              <button
+                                                key={star}
+                                                type="button"
+                                                onClick={() =>
+                                                  setReviewDrafts((prev) => ({
+                                                    ...prev,
+                                                    [order.id]: {...draft, rating: star},
+                                                  }))
+                                                }
+                                                aria-label={`${star} stars`}
+                                                className="p-0.5 cursor-pointer"
+                                              >
+                                                <Star
+                                                  className={`h-5 w-5 transition-colors ${
+                                                    star <= draft.rating
+                                                      ? 'fill-amber-400 text-amber-400'
+                                                      : 'text-[#334155] hover:text-amber-300'
+                                                  }`}
+                                                />
+                                              </button>
+                                            ))}
+                                          </div>
+                                        </div>
+
+                                        <input
+                                          type="text"
+                                          maxLength={120}
+                                          value={draft.business}
+                                          onChange={(e) =>
+                                            setReviewDrafts((prev) => ({
+                                              ...prev,
+                                              [order.id]: {...draft, business: e.target.value},
+                                            }))
+                                          }
+                                          placeholder={
+                                            lang === 'ar'
+                                              ? 'اسم مشروعك أو مجالك (اختياري)'
+                                              : 'Your business or role (optional)'
+                                          }
+                                          className="w-full rounded-lg border border-[#6366F1]/25 bg-[#121A33] px-3 py-2 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#22D3EE] focus:outline-none"
+                                        />
+
+                                        <textarea
+                                          rows={2}
+                                          maxLength={600}
+                                          value={draft.quote}
+                                          onChange={(e) =>
+                                            setReviewDrafts((prev) => ({
+                                              ...prev,
+                                              [order.id]: {...draft, quote: e.target.value},
+                                            }))
+                                          }
+                                          placeholder={
+                                            lang === 'ar'
+                                              ? 'اكتب رأيك بصراحة عن التصميم والسرعة والتعامل...'
+                                              : 'Share your honest feedback about the project...'
+                                          }
+                                          className="w-full rounded-lg border border-[#6366F1]/25 bg-[#121A33] px-3 py-2 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#22D3EE] focus:outline-none"
+                                        />
+
+                                        {reviewError[order.id] && (
+                                          <p className="text-[11px] text-red-300">
+                                            {reviewError[order.id]}
+                                          </p>
+                                        )}
+
+                                        <button
+                                          type="button"
+                                          disabled={isSubmittingRev}
+                                          onClick={() => void handleReviewSubmit(order)}
+                                          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg brand-gradient-bg px-4 text-xs font-semibold text-white disabled:opacity-60 cursor-pointer"
+                                        >
+                                          {isSubmittingRev ? (
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                          ) : (
+                                            <Send className="h-3.5 w-3.5" />
+                                          )}
+                                          <span>{lang === 'ar' ? 'إرسال التقييم' : 'Submit Review'}</span>
+                                        </button>
+                                      </div>
+                                    );
+                                  })()}
+                                </div>
+                              );
+                            })()}
                           </div>
                         )}
 

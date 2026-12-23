@@ -331,7 +331,7 @@ export const Navbar: React.FC = () => {
             <nav className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-4">
               {/* Mobile Account Card */}
               {user ? (
-                <div className="mb-1 flex items-center justify-between gap-3 rounded-2xl border border-[#6366F1]/30 bg-[#121A33] p-3">
+                <div className="mb-1 flex flex-col gap-3 rounded-2xl border border-[#6366F1]/30 bg-[#121A33] p-3.5">
                   <div className="flex min-w-0 items-center gap-3">
                     {showAvatar ? (
                       <img
@@ -346,7 +346,7 @@ export const Navbar: React.FC = () => {
                         {userInitial}
                       </span>
                     )}
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold text-[#F1F5F9]">
                         {userDisplayName}
                       </p>
@@ -361,10 +361,10 @@ export const Navbar: React.FC = () => {
                       setMobileOpen(false);
                       void signOutClient();
                     }}
-                    aria-label={lang === 'ar' ? 'تسجيل الخروج' : 'Sign Out'}
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-red-500/35 bg-red-950/35 text-red-300 cursor-pointer"
+                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-red-950/35 px-4 text-xs font-semibold text-red-200 transition-colors hover:bg-red-900/45 active:scale-[0.99] whitespace-nowrap cursor-pointer"
                   >
-                    <LogOut className="h-4 w-4" />
+                    <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{lang === 'ar' ? 'تسجيل الخروج' : 'Sign Out'}</span>
                   </button>
                 </div>
               ) : (

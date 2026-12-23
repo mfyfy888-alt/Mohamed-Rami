@@ -246,7 +246,7 @@ export const SiteSettingsTab: React.FC<SiteSettingsTabProps> = ({
                 onChange={(e) =>
                   setContact({...contact, whatsappNumberIntl: e.target.value.replace(/[^\d]/g, '')})
                 }
-                placeholder="201153925722"
+                placeholder="201556473465"
                 className={fieldClass}
               />
             </div>
@@ -259,7 +259,7 @@ export const SiteSettingsTab: React.FC<SiteSettingsTabProps> = ({
                 dir="ltr"
                 value={contact.phoneDisplay}
                 onChange={(e) => setContact({...contact, phoneDisplay: e.target.value})}
-                placeholder="01153925722"
+                placeholder="01556473465"
                 className={fieldClass}
               />
             </div>

@@ -51,8 +51,7 @@ const METHOD_LABELS: Record<PaymentMethod, {ar: string; en: string}> = {
 
 const PROJECT_STAGES: Array<{key: ProjectStage; ar: string; en: string}> = [
   {key: 'received', ar: 'تم الاستلام', en: 'Received'},
-  {key: 'design', ar: 'جاري التصميم', en: 'Design'},
-  {key: 'development', ar: 'جاري البرمجة', en: 'Development'},
+  {key: 'design', ar: 'جاري التصميم والتنفيذ', en: 'Design & Build'},
   {key: 'delivered', ar: 'تم التسليم', en: 'Delivered'},
 ];
 
@@ -447,7 +446,7 @@ export const PackagesSection: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Live 4-step Project Execution Stepper */}
+                  {/* Live 3-step Project Execution Stepper */}
                   {showProgressBar && (
                     <div className="mt-4 border-t border-white/10 pt-4">
                       <div className="mb-2.5 flex items-center justify-between text-[11px]">
@@ -458,7 +457,7 @@ export const PackagesSection: React.FC = () => {
                           {PROJECT_STAGES[activeStageIdx]?.[lang]}
                         </span>
                       </div>
-                      <div className="grid grid-cols-4 gap-2">
+                      <div className="grid grid-cols-3 gap-2">
                         {PROJECT_STAGES.map((stage, idx) => {
                           const done = idx <= activeStageIdx;
                           const isCurrent = idx === activeStageIdx;
@@ -774,19 +773,44 @@ export const PackagesSection: React.FC = () => {
           </div>
         )}
 
-        <div className="mt-8 flex flex-col items-center gap-3 text-center text-xs text-[#94A3B8]">
+        <div className="mt-10 flex flex-col items-center gap-5 text-center text-xs text-[#94A3B8]">
+          {/* Standout Custom Project Banner CTA */}
           <button
             type="button"
             onClick={() => setCustomModalOpen(true)}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#22D3EE]/35 bg-[#121A33] px-5 text-xs font-semibold text-[#22D3EE] transition-colors hover:border-[#22D3EE] hover:bg-[#1B2547] cursor-pointer"
+            className="group relative w-full max-w-3xl overflow-hidden rounded-2xl bg-gradient-to-r from-[#6366F1] via-[#22D3EE] to-[#6366F1] p-[1.5px] text-start shadow-[0_18px_50px_-18px_rgba(34,211,238,0.45)] transition-all duration-300 hover:scale-[1.01] hover:shadow-[0_22px_60px_-16px_rgba(99,102,241,0.65)] active:scale-[0.99] cursor-pointer"
           >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              {lang === 'ar'
-                ? 'تحتاج مشروع مخصص بمواصفات خاصة؟ اطلبه الآن'
-                : 'Need a custom project with tailored specs? Request it now'}
-            </span>
+            <div className="relative flex flex-col items-center justify-between gap-4 rounded-[14.5px] bg-gradient-to-br from-[#162045] via-[#101830] to-[#0D1F36] px-5 py-5 sm:flex-row sm:px-7 sm:py-6">
+              <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-center sm:gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#6366F1] to-[#22D3EE] text-[#06121C] shadow-lg shadow-[#22D3EE]/30 transition-transform duration-300 group-hover:rotate-6 group-hover:scale-105">
+                  <Sparkles className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <div className="text-center sm:text-start">
+                  <p className="font-display text-base font-extrabold text-[#F8FAFC] sm:text-lg">
+                    {lang === 'ar'
+                      ? 'تحتاج مشروع مخصص بمواصفات خاصة؟'
+                      : 'Need a Custom Project With Tailored Specs?'}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#CBD5E1] sm:text-sm">
+                    {lang === 'ar'
+                      ? 'حدد فكرتك وميزانيتك ومميزاتك الخاصة وسأرسل لك عرض سعر وخطة تنفيذ مناسبة.'
+                      : 'Share your goals, budget, and unique features to receive a tailored proposal and timeline.'}
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-[#22D3EE] via-[#6366F1] to-[#4F46E5] px-5 text-xs font-extrabold text-white shadow-lg shadow-[#6366F1]/40 transition-all duration-300 group-hover:brightness-110 whitespace-nowrap sm:text-sm">
+                <span>{lang === 'ar' ? 'اطلب مشروعك المخصص الآن' : 'Request Custom Project'}</span>
+                <BtnArrow
+                  className={`h-4 w-4 shrink-0 transition-transform duration-300 ${
+                    isRTL ? 'group-hover:-translate-x-1' : 'group-hover:translate-x-1'
+                  }`}
+                  aria-hidden="true"
+                />
+              </span>
+            </div>
           </button>
+
+          <div className="space-y-1.5">
           {enabledMethodNames.length > 0 && (
             <p>
               {lang === 'ar'
@@ -800,6 +824,7 @@ export const PackagesSection: React.FC = () => {
               : 'Prices automatically display in USD ($) in English and Egyptian Pounds (ج.م) when switched to Arabic.'}
           </p>
           <p>{UI_TEXT.packages.priceNote[lang]}</p>
+          </div>
         </div>
       </div>
 

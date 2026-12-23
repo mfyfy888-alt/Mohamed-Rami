@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {Calendar, Loader2, RefreshCw, Trash2} from 'lucide-react';
+import {AlertCircle, Calendar, CheckCircle2, Loader2, RefreshCw, Trash2} from 'lucide-react';
 import {useLanguage} from '../../context/LanguageContext';
 import {useSiteData} from '../../context/SiteDataContext';
 import {
@@ -11,6 +11,10 @@ import {
   type BookingDoc,
   type BookingStatus,
 } from '../../lib/bookingsService';
+import {
+  fetchWhatsAppGatewayStatus,
+  sendWhatsAppBackgroundMessage,
+} from '../../lib/whatsappService';
 import {WhatsAppIcon} from '../SocialIcons';
 
 const STATUS_OPTIONS: BookingStatus[] = ['pending', 'confirmed', 'completed', 'cancelled'];
@@ -23,6 +27,8 @@ export const BookingsAdminTab: React.FC = () => {
   const [filter, setFilter] = useState<'all' | BookingStatus>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [waConnected, setWaConnected] = useState(false);
+  const [feedback, setFeedback] = useState<{type: 'success' | 'info' | 'error'; text: string} | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -40,11 +46,86 @@ export const BookingsAdminTab: React.FC = () => {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    let active = true;
+    fetchWhatsAppGatewayStatus()
+      .then((gw) => {
+        if (active) setWaConnected(gw.status === 'connected');
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const buildBookingMessage = (b: BookingDoc, status: BookingStatus): string => {
+    const topicLabel = BOOKING_TOPIC_LABELS[b.topic][lang];
+    if (status === 'completed') {
+      return lang === 'ar'
+        ? `مرحباً ${b.name}، شكراً لتواصلك في مكالمة (${topicLabel}) يوم ${b.date}. تم تسجيل الموعد كمكتمل — جاهز دائماً لمتابعة تفاصيل مشروعك!`
+        : `Hi ${b.name}, thanks for joining our call (${topicLabel}) on ${b.date}. The appointment is now marked completed — feel free to reach out anytime!`;
+    }
+    return lang === 'ar'
+      ? `مرحباً ${b.name}، تم تأكيد موعد مكالمتك بخصوص (${topicLabel}) يوم ${b.date} الساعة ${b.timeSlot}. في انتظارك!`
+      : `Hi ${b.name}, your call booking regarding (${topicLabel}) on ${b.date} at ${b.timeSlot} is confirmed. Looking forward to speaking with you!`;
+  };
+
   const handleStatusChange = async (id: string, next: BookingStatus) => {
+    const target = bookings.find((b) => b.id === id);
     setBusyId(id);
+    setFeedback(null);
     try {
       await updateBookingStatusAdmin(id, next);
       setBookings((prev) => prev.map((b) => (b.id === id ? {...b, status: next} : b)));
+
+      if (target && (next === 'confirmed' || next === 'completed')) {
+        if (waConnected) {
+          const msg = buildBookingMessage(target, next);
+          const res = await sendWhatsAppBackgroundMessage(target.phone, msg, {
+            name: target.name,
+            source: 'auto',
+          });
+          if (res.ok) {
+            setFeedback({
+              type: 'success',
+              text:
+                lang === 'ar'
+                  ? `تم تحديث حالة الحجز إلى «${BOOKING_STATUS_META[next].ar}» وإرسال إشعار واتساب تلقائياً للعميل ✓`
+                  : `Booking updated to "${BOOKING_STATUS_META[next].en}" and WhatsApp notice sent automatically.`,
+            });
+          } else {
+            setWaConnected(false);
+            setFeedback({
+              type: 'info',
+              text:
+                lang === 'ar'
+                  ? `تم تحديث حالة الحجز — تعذر الإرسال التلقائي، اضغط «تأكيد واتساب» لإبلاغ العميل يدوياً.`
+                  : `Booking updated — auto-send failed. Click WhatsApp to notify the client manually.`,
+            });
+          }
+        } else {
+          setFeedback({
+            type: 'info',
+            text:
+              lang === 'ar'
+                ? `تم تحديث حالة الحجز إلى «${BOOKING_STATUS_META[next].ar}» — بوابة واتساب غير متصلة، اضغط «تأكيد واتساب» للإرسال اليدوي.`
+                : `Booking updated — WhatsApp gateway is disconnected; click WhatsApp to send manually.`,
+          });
+        }
+      } else {
+        setFeedback({
+          type: 'success',
+          text:
+            lang === 'ar'
+              ? `تم تحديث حالة الحجز بنجاح.`
+              : `Booking status updated.`,
+        });
+      }
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: lang === 'ar' ? 'تعذر تحديث حالة الحجز.' : 'Could not update booking status.',
+      });
     } finally {
       setBusyId(null);
     }
@@ -95,6 +176,26 @@ export const BookingsAdminTab: React.FC = () => {
           <span>{lang === 'ar' ? 'تحديث' : 'Refresh'}</span>
         </button>
       </div>
+
+      {feedback && (
+        <div
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs sm:text-sm ${
+            feedback.type === 'success'
+              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+              : feedback.type === 'info'
+                ? 'border-[#22D3EE]/35 bg-[#22D3EE]/10 text-[#E0F2FE]'
+                : 'border-red-500/40 bg-red-950/30 text-red-300'
+          }`}
+        >
+          {feedback.type === 'success' ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+          ) : (
+            <AlertCircle className="h-4 w-4 shrink-0" />
+          )}
+          <span>{feedback.text}</span>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex flex-wrap gap-1.5 rounded-xl border border-[#6366F1]/18 bg-[#121A33] p-1 w-fit">

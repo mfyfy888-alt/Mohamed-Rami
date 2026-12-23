@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {AnimatePresence, motion} from 'framer-motion';
 import {
   AlertCircle,
@@ -8,9 +8,11 @@ import {
   Copy,
   Headphones,
   Loader2,
+  Lock,
   MessageSquareReply,
   Plus,
   Send,
+  ShieldCheck,
   ThumbsDown,
   ThumbsUp,
   Trash2,
@@ -32,6 +34,11 @@ import {
   submitSupportTicket,
   type SupportIssueType,
 } from '../lib/supportService';
+import {
+  subscribeClientPaymentRequests,
+  type PaymentRequestDoc,
+} from '../lib/paymentService';
+import {getPackageSupportWindow} from '../lib/packageMeta';
 import {WhatsAppIcon} from './SocialIcons';
 
 const ISSUE_KEYS: SupportIssueType[] = [
@@ -84,6 +91,8 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
   const [copiedId, setCopiedId] = useState(false);
   const [feedbackBusyId, setFeedbackBusyId] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<Record<string, string>>({});
+  const [justResolvedIds, setJustResolvedIds] = useState<string[]>([]);
+  const [clientOrders, setClientOrders] = useState<PaymentRequestDoc[]>([]);
   const prevOpenRef = useRef(open);
 
   useEffect(() => {
@@ -91,6 +100,85 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
       setName(user.displayName);
     }
   }, [user?.displayName, name]);
+
+  // Load the signed-in client's package orders only while the widget is open (quota-friendly)
+  useEffect(() => {
+    if (!open || !user) {
+      setClientOrders([]);
+      return;
+    }
+    const unsub = subscribeClientPaymentRequests(user.uid, (list) => {
+      setClientOrders(list);
+    });
+    return () => unsub();
+  }, [open, user]);
+
+  const packageSupportSummary = useMemo(() => {
+    const eligible = clientOrders.filter(
+      (o) => o.status === 'verified' || o.status === 'completed',
+    );
+    if (eligible.length === 0) return null;
+
+    let bestActive: {
+      packageName: string;
+      remainingDays: number;
+      totalDays: number;
+      isDelivered: boolean;
+    } | null = null;
+    let latestExpired: {
+      packageName: string;
+      totalDays: number;
+      orderId: string;
+    } | null = null;
+
+    for (const ord of eligible) {
+      const isDelivered = ord.projectStage === 'delivered' || ord.status === 'completed';
+      const totalDays = getPackageSupportWindow(ord.packageId, Date.now()).totalDays;
+      const pkgLabel = ord.packageName[lang];
+
+      if (!isDelivered) {
+        bestActive = {
+          packageName: pkgLabel,
+          remainingDays: totalDays,
+          totalDays,
+          isDelivered: false,
+        };
+        break;
+      }
+
+      const startMs =
+        ord.updatedAt?.toMillis?.() ?? ord.createdAt?.toMillis?.() ?? Date.now();
+      const win = getPackageSupportWindow(ord.packageId, startMs);
+      if (!win.isExpired) {
+        if (!bestActive || win.remainingDays > bestActive.remainingDays) {
+          bestActive = {
+            packageName: pkgLabel,
+            remainingDays: win.remainingDays,
+            totalDays: win.totalDays,
+            isDelivered: true,
+          };
+        }
+      } else if (!latestExpired) {
+        latestExpired = {
+          packageName: pkgLabel,
+          totalDays: win.totalDays,
+          orderId: ord.id,
+        };
+      }
+    }
+
+    if (bestActive) {
+      return {status: 'active' as const, ...bestActive};
+    }
+    if (latestExpired) {
+      return {status: 'expired' as const, ...latestExpired};
+    }
+    return null;
+  }, [clientOrders, lang]);
+
+  const isPackageSupportLocked =
+    packageSupportSummary?.status === 'expired' &&
+    (issueType === 'existing_project' || issueType === 'technical_issue');
 
   // Mark replies as read once the visitor opens the replies view
   useEffect(() => {
@@ -116,6 +204,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
       setMessage('');
       setIssueType('booking_payment');
       setError(null);
+      setJustResolvedIds([]);
       clearResolvedThreads();
       setActiveView('new');
     }
@@ -141,6 +230,15 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (isPackageSupportLocked && packageSupportSummary?.status === 'expired') {
+      setError(
+        lang === 'ar'
+          ? `انتهت مدة الدعم الفني المجاني لباقة "${packageSupportSummary.packageName}" (${packageSupportSummary.totalDays} يوماً). يرجى تجديد الدعم عبر واتساب.`
+          : `Free technical support for "${packageSupportSummary.packageName}" (${packageSupportSummary.totalDays} days) has ended. Please renew via WhatsApp.`,
+      );
+      return;
+    }
 
     if (name.trim().length < 2) {
       setError(lang === 'ar' ? 'يرجى كتابة الاسم بشكل صحيح.' : 'Please enter your name.');
@@ -207,8 +305,14 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
       return next;
     });
     try {
+      if (feedback === 'resolved') {
+        setJustResolvedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      }
       await submitSupportResolutionFeedback(id, replyCount, feedback);
     } catch {
+      if (feedback === 'resolved') {
+        setJustResolvedIds((prev) => prev.filter((item) => item !== id));
+      }
       setFeedbackError((prev) => ({
         ...prev,
         [id]:
@@ -464,7 +568,11 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                                     : `Hello, regarding support ticket (${thread.id}) — the issue still needs follow-up.`,
                                 );
 
-                                if (hasAnsweredCurrent && thread.resolutionFeedback === 'resolved') {
+                                const isConfirmedResolved =
+                                  justResolvedIds.includes(thread.id) ||
+                                  (hasAnsweredCurrent && thread.resolutionFeedback === 'resolved');
+
+                                if (isConfirmedResolved) {
                                   return (
                                     <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-200">
                                       <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
@@ -678,6 +786,49 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                   </div>
                 ) : (
                   <form onSubmit={handleSubmit} className="space-y-4">
+                    {packageSupportSummary?.status === 'active' && (
+                      <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-3 py-2.5 text-xs text-emerald-200">
+                        <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                        <span>
+                          {packageSupportSummary.isDelivered
+                            ? lang === 'ar'
+                              ? `دعم باقة "${packageSupportSummary.packageName}" متاح — متبقي ${packageSupportSummary.remainingDays} يوم (من أصل ${packageSupportSummary.totalDays})`
+                              : `"${packageSupportSummary.packageName}" support active — ${packageSupportSummary.remainingDays}/${packageSupportSummary.totalDays} days left`
+                            : lang === 'ar'
+                              ? `دعم باقة "${packageSupportSummary.packageName}" مفعّل (${packageSupportSummary.totalDays} يوماً بعد التسليم)`
+                              : `"${packageSupportSummary.packageName}" includes ${packageSupportSummary.totalDays} days post-launch support`}
+                        </span>
+                      </div>
+                    )}
+
+                    {packageSupportSummary?.status === 'expired' && (
+                      <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/12 px-3.5 py-3 text-xs text-amber-200">
+                        <div className="flex items-start gap-2">
+                          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                          <span className="leading-relaxed">
+                            {lang === 'ar'
+                              ? `انتهت مدة الدعم الفني المجاني لباقة "${packageSupportSummary.packageName}" (${packageSupportSummary.totalDays} يوماً). تم إغلاق دعم الباقة تلقائياً — يمكنك تجديد الدعم عبر واتساب.`
+                              : `Free technical support for "${packageSupportSummary.packageName}" (${packageSupportSummary.totalDays} days) has ended and is now closed. Renew support via WhatsApp.`}
+                          </span>
+                        </div>
+                        <a
+                          href={buildDynamicWhatsAppUrl(
+                            lang === 'ar'
+                              ? `مرحباً، انتهت مدة الدعم الفني لباقة "${packageSupportSummary.packageName}" (رقم الطلب: ${packageSupportSummary.orderId}) وأرغب في تجديد الدعم الفني.`
+                              : `Hello, my support window for "${packageSupportSummary.packageName}" (#${packageSupportSummary.orderId}) has expired and I'd like to renew support.`,
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-[11px] font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
+                        >
+                          <WhatsAppIcon className="h-3.5 w-3.5" />
+                          <span>
+                            {lang === 'ar' ? 'تجديد الدعم عبر واتساب' : 'Renew support on WhatsApp'}
+                          </span>
+                        </a>
+                      </div>
+                    )}
+
                     <div>
                       <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
                         {lang === 'ar' ? 'الاسم بالكامل *' : 'Full Name *'}
@@ -750,15 +901,25 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
 
                     <button
                       type="submit"
-                      disabled={submitting}
-                      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-semibold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/25 disabled:opacity-60 cursor-pointer"
+                      disabled={submitting || isPackageSupportLocked}
+                      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-semibold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/25 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
                       {submitting ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : isPackageSupportLocked ? (
+                        <Lock className="h-4 w-4" />
                       ) : (
                         <Send className="h-4 w-4" />
                       )}
-                      <span>{lang === 'ar' ? 'إرسال للدعم الفني' : 'Send to Support'}</span>
+                      <span>
+                        {isPackageSupportLocked
+                          ? lang === 'ar'
+                            ? 'دعم الباقة مغلق (انتهت المدة)'
+                            : 'Package Support Closed'
+                          : lang === 'ar'
+                            ? 'إرسال للدعم الفني'
+                            : 'Send to Support'}
+                      </span>
                     </button>
                   </form>
                 )}
