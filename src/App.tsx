@@ -17,6 +17,7 @@ import {LottieOrbitBadge} from './components/motion/LottieVisual';
 import {LogoIntroSplash} from './components/LogoIntroSplash';
 import {WelcomeBanner} from './components/WelcomeBanner';
 import {SupportReplyBanner} from './components/SupportReplyBanner';
+import {DeliveryNotificationBanner} from './components/DeliveryNotificationBanner';
 import {SignOutToast} from './components/SignOutToast';
 import {ScrollProgressRail} from './components/motion/ScrollProgressRail';
 import {SupportRepliesProvider} from './context/SupportRepliesContext';
@@ -55,6 +56,7 @@ const AppShell: React.FC = () => {
       {!isAdminRoute && <LogoIntroSplash />}
       <div className="flex min-h-screen flex-col bg-[#0B1020] text-[#F1F5F9]">
         {!isAdminRoute && <SupportReplyBanner />}
+        {!isAdminRoute && <DeliveryNotificationBanner />}
         {!isAdminRoute && <WelcomeBanner />}
         {!isAdminRoute && <Navbar />}
         <main className="flex-1">

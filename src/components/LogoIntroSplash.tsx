@@ -60,10 +60,10 @@ export const LogoIntroSplash: React.FC = () => {
     };
   }, [phase]);
 
-  // Auto-open gracefully if visitor doesn't click/scroll first
+  // Auto-open quickly if visitor doesn't click/scroll first
   useEffect(() => {
     if (phase !== 'idle') return;
-    const delay = prefersReducedMotion ? 320 : 2800;
+    const delay = prefersReducedMotion ? 220 : 950;
     const timer = window.setTimeout(openCurtains, delay);
     return () => window.clearTimeout(timer);
   }, [phase, prefersReducedMotion, openCurtains]);
@@ -71,7 +71,7 @@ export const LogoIntroSplash: React.FC = () => {
   // Finish & unmount after the split animation completes
   useEffect(() => {
     if (phase !== 'splitting') return;
-    const exitDuration = prefersReducedMotion ? 300 : 1050;
+    const exitDuration = prefersReducedMotion ? 220 : 580;
     const timer = window.setTimeout(() => {
       setPhase('done');
     }, exitDuration);
@@ -108,8 +108,8 @@ export const LogoIntroSplash: React.FC = () => {
 
   const isSplitting = phase === 'splitting';
   const doorTransition = prefersReducedMotion
-    ? {duration: 0.28, ease: 'easeOut' as const}
-    : {duration: 0.92, delay: 0.1, ease: [0.77, 0, 0.175, 1] as const};
+    ? {duration: 0.2, ease: 'easeOut' as const}
+    : {duration: 0.52, delay: 0.04, ease: [0.77, 0, 0.175, 1] as const};
 
   return (
     <div
@@ -197,7 +197,7 @@ export const LogoIntroSplash: React.FC = () => {
             initial={{opacity: 0, scaleY: 0.2}}
             animate={{opacity: [0, 1, 0], scaleY: [0.2, 1, 1.1]}}
             exit={{opacity: 0}}
-            transition={{duration: 0.45, ease: [0.16, 1, 0.3, 1]}}
+            transition={{duration: 0.3, ease: [0.16, 1, 0.3, 1]}}
             className="pointer-events-none absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 bg-gradient-to-b from-transparent via-[#22D3EE] to-transparent shadow-[0_0_32px_6px_rgba(34,211,238,0.65)]"
           />
         )}
@@ -208,10 +208,10 @@ export const LogoIntroSplash: React.FC = () => {
         <motion.div
           animate={
             isSplitting
-              ? {opacity: 0, scale: prefersReducedMotion ? 1 : 1.18, filter: 'blur(8px)'}
+              ? {opacity: 0, scale: prefersReducedMotion ? 1 : 1.15, filter: 'blur(6px)'}
               : {opacity: 1, scale: 1, filter: 'blur(0px)'}
           }
-          transition={{duration: prefersReducedMotion ? 0.2 : 0.38, ease: [0.16, 1, 0.3, 1]}}
+          transition={{duration: prefersReducedMotion ? 0.15 : 0.24, ease: [0.16, 1, 0.3, 1]}}
           style={
             prefersReducedMotion
               ? undefined
@@ -230,7 +230,7 @@ export const LogoIntroSplash: React.FC = () => {
           <motion.div
             initial={prefersReducedMotion ? false : {scale: 0.78, opacity: 0}}
             animate={{scale: 1, opacity: 1}}
-            transition={{duration: 0.55, ease: [0.16, 1, 0.3, 1]}}
+            transition={{duration: 0.35, ease: [0.16, 1, 0.3, 1]}}
             className="relative flex h-28 w-28 items-center justify-center sm:h-32 sm:w-32"
           >
             <motion.span
@@ -264,7 +264,7 @@ export const LogoIntroSplash: React.FC = () => {
           <motion.div
             initial={prefersReducedMotion ? false : {opacity: 0, y: 12}}
             animate={{opacity: 1, y: 0}}
-            transition={{duration: 0.5, delay: 0.14, ease: [0.16, 1, 0.3, 1]}}
+            transition={{duration: 0.32, delay: 0.06, ease: [0.16, 1, 0.3, 1]}}
             className="relative space-y-1.5"
           >
             <h1 className="font-display text-3xl font-extrabold tracking-tight brand-gradient-text sm:text-4xl">
@@ -279,7 +279,7 @@ export const LogoIntroSplash: React.FC = () => {
           <motion.div
             initial={prefersReducedMotion ? false : {opacity: 0, y: 8}}
             animate={{opacity: 1, y: 0}}
-            transition={{duration: 0.45, delay: 0.28}}
+            transition={{duration: 0.28, delay: 0.12}}
             className="relative mt-2 flex flex-col items-center gap-2.5"
           >
             <div className="h-[2px] w-40 overflow-hidden rounded-full bg-[#1E293B]">
@@ -287,7 +287,7 @@ export const LogoIntroSplash: React.FC = () => {
                 initial={{scaleX: 0}}
                 animate={{scaleX: 1}}
                 transition={{
-                  duration: prefersReducedMotion ? 0.3 : 2.6,
+                  duration: prefersReducedMotion ? 0.2 : 0.88,
                   ease: [0.22, 1, 0.36, 1],
                 }}
                 style={{transformOrigin: 'center'}}

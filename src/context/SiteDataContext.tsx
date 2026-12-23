@@ -75,7 +75,7 @@ export const SiteDataProvider: React.FC<{children: React.ReactNode}> = ({childre
   useEffect(() => {
     void loadSettings(false);
     // Live listener on the single compact settings/payment doc so toggling
-    // Vodafone Cash or InstaPay reflects instantaneously across the entire site.
+    // Vodafone Cash, Etisalat Cash, or InstaPay reflects instantaneously across the entire site.
     const unsubPayment = subscribePaymentSettings((remote) => {
       if (remote) {
         setPaymentSettings(remote);

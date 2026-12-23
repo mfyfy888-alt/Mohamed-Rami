@@ -359,9 +359,13 @@ export const ClientPortalPage: React.FC = () => {
                             <p className="text-[11px] text-[#94A3B8]">
                               {order.method === 'instapay'
                                 ? 'InstaPay'
-                                : lang === 'ar'
-                                  ? 'فودافون كاش'
-                                  : 'Vodafone Cash'}
+                                : order.method === 'etisalat_cash'
+                                  ? lang === 'ar'
+                                    ? 'اتصالات كاش'
+                                    : 'Etisalat Cash'
+                                  : lang === 'ar'
+                                    ? 'فودافون كاش'
+                                    : 'Vodafone Cash'}
                             </p>
                           </div>
                         </div>

@@ -239,14 +239,15 @@ export async function submitSupportTicket(input: SupportTicketInput): Promise<st
 
 export function subscribeSupportReply(
   ticketId: string,
-  onUpdate: (reply: SupportReplyDoc | null) => void,
+  onUpdate: (reply: SupportReplyDoc | null, meta?: {fromCache: boolean}) => void,
 ): Unsubscribe {
   const ref = doc(db, 'supportReplies', ticketId);
   return onSnapshot(
     ref,
     (snap) => {
+      const meta = {fromCache: snap.metadata.fromCache};
       if (!snap.exists()) {
-        onUpdate(null);
+        onUpdate(null, meta);
         return;
       }
       const data = snap.data() as Record<string, unknown>;
@@ -255,18 +256,21 @@ export function subscribeSupportReply(
         rawFeedback === 'resolved' || rawFeedback === 'not_resolved'
           ? rawFeedback
           : 'pending';
-      onUpdate({
-        id: snap.id,
-        issueType: (data.issueType as SupportIssueType) || 'other',
-        status: (data.status as SupportTicketStatus) || 'new',
-        adminReply: typeof data.adminReply === 'string' ? data.adminReply : '',
-        replyCount: typeof data.replyCount === 'number' ? data.replyCount : 0,
-        resolutionFeedback,
-        resolutionReplyCount:
-          typeof data.resolutionReplyCount === 'number' ? data.resolutionReplyCount : 0,
-        createdAt: (data.createdAt as Timestamp) ?? null,
-        updatedAt: (data.updatedAt as Timestamp) ?? null,
-      });
+      onUpdate(
+        {
+          id: snap.id,
+          issueType: (data.issueType as SupportIssueType) || 'other',
+          status: (data.status as SupportTicketStatus) || 'new',
+          adminReply: typeof data.adminReply === 'string' ? data.adminReply : '',
+          replyCount: typeof data.replyCount === 'number' ? data.replyCount : 0,
+          resolutionFeedback,
+          resolutionReplyCount:
+            typeof data.resolutionReplyCount === 'number' ? data.resolutionReplyCount : 0,
+          createdAt: (data.createdAt as Timestamp) ?? null,
+          updatedAt: (data.updatedAt as Timestamp) ?? null,
+        },
+        meta,
+      );
     },
     () => {
       // Quietly ignore transient network/permission errors on client mirror

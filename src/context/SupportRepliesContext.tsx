@@ -138,7 +138,8 @@ export const SupportRepliesProvider: React.FC<{children: React.ReactNode}> = ({c
     const ids = idsKey.split(',').filter(Boolean);
 
     const unsubs = ids.map((id) =>
-      subscribeSupportReply(id, (docData) => {
+      subscribeSupportReply(id, (docData, meta) => {
+        const wasInit = initializedRef.current[id];
         if (!docData) {
           setReplyMap((prev) => {
             if (!(id in prev)) return prev;
@@ -146,11 +147,21 @@ export const SupportRepliesProvider: React.FC<{children: React.ReactNode}> = ({c
             delete next[id];
             return next;
           });
+          // Only prune from localStorage once confirmed missing on the server (or previously seen)
+          if (wasInit || !meta?.fromCache) {
+            delete prevCountsRef.current[id];
+            delete initializedRef.current[id];
+            removeSavedClientTicketLocal(id);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(
+                new CustomEvent('mr:support-reply-cleared', {detail: id}),
+              );
+            }
+          }
           return;
         }
 
         const prevCount = prevCountsRef.current[id] ?? 0;
-        const wasInit = initializedRef.current[id];
         prevCountsRef.current[id] = docData.replyCount;
         initializedRef.current[id] = true;
 

@@ -138,6 +138,7 @@ export const TEMPLATE_VARIABLES = [
 
 const METHOD_NAMES: Record<PaymentMethod, LocalizedText> = {
   vodafone_cash: {ar: 'فودافون كاش', en: 'Vodafone Cash'},
+  etisalat_cash: {ar: 'اتصالات كاش', en: 'Etisalat Cash'},
   instapay: {ar: 'إنستاباي', en: 'InstaPay'},
 };
 

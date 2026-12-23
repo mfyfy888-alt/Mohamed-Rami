@@ -59,13 +59,22 @@ export const Navbar: React.FC = () => {
 
   useEffect(() => {
     if (!accountOpen) return;
-    const onClickOutside = (e: MouseEvent) => {
+    const onClickOutside = (e: MouseEvent | TouchEvent) => {
       if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
         setAccountOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAccountOpen(false);
+    };
     document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    document.addEventListener('touchstart', onClickOutside);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onClickOutside);
+      document.removeEventListener('touchstart', onClickOutside);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [accountOpen]);
 
   const scrollToElement = (hash: string) => {
@@ -172,12 +181,12 @@ export const Navbar: React.FC = () => {
         {/* Zone 3: Language switcher + Top Gmail Sign-In / Account + Contact + Mobile menu */}
         <div className="flex items-center gap-1.5 shrink-0 sm:gap-2.5">
           {user ? (
-            <div ref={accountRef} className="relative">
+            <div ref={accountRef} className="sm:relative">
               <button
                 type="button"
                 onClick={() => setAccountOpen((prev) => !prev)}
                 aria-expanded={accountOpen}
-                className="inline-flex h-9 items-center gap-2 rounded-full border border-[#6366F1]/35 bg-[#121A33] ps-1.5 pe-2.5 text-xs font-semibold text-[#F1F5F9] transition-colors hover:border-[#22D3EE] cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#6366F1]/35 bg-[#121A33] ps-1.5 pe-2 text-xs font-semibold text-[#F1F5F9] transition-colors hover:border-[#22D3EE] cursor-pointer sm:gap-2 sm:pe-2.5"
               >
                 {showAvatar ? (
                   <img
@@ -203,9 +212,9 @@ export const Navbar: React.FC = () => {
                     animate={{opacity: 1, y: 0, scale: 1}}
                     exit={{opacity: 0, y: 4, scale: 0.97}}
                     transition={{duration: 0.16}}
-                    className="absolute end-0 mt-2 w-60 overflow-hidden rounded-2xl border border-[#6366F1]/35 bg-[#121A33] p-2 shadow-2xl shadow-black/60 backdrop-blur-xl"
+                    className="absolute inset-x-4 top-full z-50 mt-2 w-auto overflow-hidden rounded-2xl border border-[#6366F1]/35 bg-[#121A33]/95 p-3 shadow-2xl shadow-black/60 backdrop-blur-xl sm:inset-x-auto sm:end-0 sm:mt-2.5 sm:w-64 sm:p-2.5"
                   >
-                    <div className="border-b border-[#6366F1]/20 px-3 py-2.5">
+                    <div className="mb-1.5 border-b border-[#6366F1]/20 px-3 py-2.5">
                       <p className="truncate text-sm font-bold text-[#F1F5F9]">
                         {userDisplayName}
                       </p>
@@ -213,39 +222,43 @@ export const Navbar: React.FC = () => {
                         {user.email}
                       </p>
                     </div>
-                    <Link
-                      to="/portal"
-                      onClick={() => setAccountOpen(false)}
-                      className="mt-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-[#22D3EE] transition-colors hover:bg-[#1B2547]"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <UserCheck className="h-3.5 w-3.5" />
-                        <span>{lang === 'ar' ? 'بوابتي وطلباتي' : 'Client Portal'}</span>
-                      </span>
-                      <NavArrow className="h-3.5 w-3.5" />
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAccountOpen(false);
-                        handleAnchorClick('packages');
-                      }}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#1B2547] hover:text-[#22D3EE] cursor-pointer"
-                    >
-                      <span>{UI_TEXT.nav.packages[lang]}</span>
-                      <NavArrow className="h-3.5 w-3.5 text-[#64748B]" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAccountOpen(false);
-                        void signOutClient();
-                      }}
-                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-red-300 transition-colors hover:bg-red-950/40 cursor-pointer"
-                    >
-                      <LogOut className="h-3.5 w-3.5" />
-                      <span>{lang === 'ar' ? 'تسجيل الخروج' : 'Sign Out'}</span>
-                    </button>
+                    <div className="space-y-1">
+                      <Link
+                        to="/portal"
+                        onClick={() => setAccountOpen(false)}
+                        className="flex h-11 w-full items-center justify-between rounded-xl px-3.5 text-xs font-semibold text-[#22D3EE] transition-colors hover:bg-[#1B2547] sm:h-9 sm:px-3"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <UserCheck className="h-3.5 w-3.5 shrink-0" />
+                          <span>{lang === 'ar' ? 'بوابتي وطلباتي' : 'Client Portal'}</span>
+                        </span>
+                        <NavArrow className="h-3.5 w-3.5 shrink-0" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          handleAnchorClick('packages');
+                        }}
+                        className="flex h-11 w-full items-center justify-between rounded-xl px-3.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#1B2547] hover:text-[#22D3EE] cursor-pointer sm:h-9 sm:px-3"
+                      >
+                        <span>{UI_TEXT.nav.packages[lang]}</span>
+                        <NavArrow className="h-3.5 w-3.5 shrink-0 text-[#64748B]" />
+                      </button>
+                    </div>
+                    <div className="mt-2 border-t border-[#6366F1]/20 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          void signOutClient();
+                        }}
+                        className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-500/35 bg-red-950/35 px-4 text-xs font-semibold text-red-200 transition-colors hover:bg-red-900/45 active:scale-[0.99] cursor-pointer sm:h-9 sm:justify-start sm:border-transparent sm:bg-transparent sm:px-3 sm:text-red-300"
+                      >
+                        <LogOut className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
+                        <span>{lang === 'ar' ? 'تسجيل الخروج' : 'Sign Out'}</span>
+                      </button>
+                    </div>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -331,7 +344,7 @@ export const Navbar: React.FC = () => {
             <nav className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-4">
               {/* Mobile Account Card */}
               {user ? (
-                <div className="mb-1 flex flex-col gap-3 rounded-2xl border border-[#6366F1]/30 bg-[#121A33] p-3.5">
+                <div className="mb-1 flex flex-col gap-3.5 rounded-2xl border border-[#6366F1]/30 bg-[#121A33] p-4">
                   <div className="flex min-w-0 items-center gap-3">
                     {showAvatar ? (
                       <img
@@ -355,17 +368,19 @@ export const Navbar: React.FC = () => {
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileOpen(false);
-                      void signOutClient();
-                    }}
-                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-red-950/35 px-4 text-xs font-semibold text-red-200 transition-colors hover:bg-red-900/45 active:scale-[0.99] whitespace-nowrap cursor-pointer"
-                  >
-                    <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{lang === 'ar' ? 'تسجيل الخروج' : 'Sign Out'}</span>
-                  </button>
+                  <div className="border-t border-[#6366F1]/20 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileOpen(false);
+                        void signOutClient();
+                      }}
+                      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-red-950/35 px-4 text-xs font-semibold text-red-200 transition-colors hover:bg-red-900/45 active:scale-[0.99] whitespace-nowrap cursor-pointer"
+                    >
+                      <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{lang === 'ar' ? 'تسجيل الخروج' : 'Sign Out'}</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <button

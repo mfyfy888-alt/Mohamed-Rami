@@ -54,6 +54,7 @@ interface PaymentAdminTabProps {
 
 const METHOD_META: Record<PaymentMethod, {ar: string; en: string; color: string}> = {
   vodafone_cash: {ar: 'فودافون كاش', en: 'Vodafone Cash', color: 'text-red-400'},
+  etisalat_cash: {ar: 'اتصالات كاش', en: 'Etisalat Cash', color: 'text-emerald-400'},
   instapay: {ar: 'إنستاباي', en: 'InstaPay', color: 'text-[#A78BFA]'},
 };
 
@@ -98,6 +99,9 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
     vodafoneEnabled: initialSettings.vodafoneEnabled,
     vodafoneNumber: initialSettings.vodafoneNumber,
     vodafoneHolder: initialSettings.vodafoneHolder,
+    etisalatEnabled: initialSettings.etisalatEnabled,
+    etisalatNumber: initialSettings.etisalatNumber,
+    etisalatHolder: initialSettings.etisalatHolder,
     instapayEnabled: initialSettings.instapayEnabled,
     instapayHandle: initialSettings.instapayHandle,
     instapayLink: initialSettings.instapayLink,
@@ -217,7 +221,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
   };
 
   const handleTogglePaymentMethod = async (
-    field: 'vodafoneEnabled' | 'instapayEnabled',
+    field: 'vodafoneEnabled' | 'etisalatEnabled' | 'instapayEnabled',
     enabled: boolean,
   ) => {
     const nextConfig = {...config, [field]: enabled};
@@ -232,9 +236,13 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
           ? lang === 'ar'
             ? 'فودافون كاش'
             : 'Vodafone Cash'
-          : lang === 'ar'
-            ? 'إنستاباي'
-            : 'InstaPay';
+          : field === 'etisalatEnabled'
+            ? lang === 'ar'
+              ? 'اتصالات كاش'
+              : 'Etisalat Cash'
+            : lang === 'ar'
+              ? 'إنستاباي'
+              : 'InstaPay';
       setFeedback({
         type: 'success',
         text:
@@ -472,8 +480,8 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
         type: 'success',
         text:
           (lang === 'ar'
-            ? 'تم تسليم المشروع وحفظ بيانات التسليم في بوابة العميل وحذف ملف العميل تلقائياً من قائمة العملاء!'
-            : 'Project delivered! Delivery details are now live in the client portal and client profile auto-removed.') +
+            ? 'تم تسليم المشروع وإرسال إشعار فوري للعميل على الموقع وحفظ بيانات التسليم في بوابته وحذف ملفه تلقائياً من قائمة العملاء!'
+            : 'Project delivered! A live alert was sent to the client on the website, delivery details are in their portal, and the client profile was auto-removed.') +
           waNote,
       });
 
@@ -668,6 +676,59 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                   maxLength={100}
                   value={config.vodafoneHolder}
                   onChange={(e) => setConfig({...config, vodafoneHolder: e.target.value})}
+                  placeholder="Mohamed Rami"
+                  className={fieldClass}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Etisalat Cash */}
+          <div className="theme-card rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <Smartphone className="h-5 w-5 text-emerald-400" />
+                <h3 className="text-base font-bold text-[#F1F5F9]">
+                  {lang === 'ar' ? 'اتصالات كاش (Etisalat Cash)' : 'Etisalat Cash'}
+                </h3>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs text-[#E2E8F0] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.etisalatEnabled}
+                  disabled={savingConfig}
+                  onChange={(e) => void handleTogglePaymentMethod('etisalatEnabled', e.target.checked)}
+                  className="h-4 w-4 accent-[#6366F1]"
+                />
+                <span>{lang === 'ar' ? 'مفعّل' : 'Enabled'}</span>
+              </label>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                  {lang === 'ar' ? 'رقم محفظة اتصالات كاش' : 'Wallet Number'}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  maxLength={20}
+                  value={config.etisalatNumber}
+                  onChange={(e) =>
+                    setConfig({...config, etisalatNumber: e.target.value.replace(/[^0-9+]/g, '')})
+                  }
+                  placeholder="011XXXXXXXX"
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                  {lang === 'ar' ? 'اسم صاحب المحفظة' : 'Account Holder Name'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={config.etisalatHolder}
+                  onChange={(e) => setConfig({...config, etisalatHolder: e.target.value})}
                   placeholder="Mohamed Rami"
                   className={fieldClass}
                 />

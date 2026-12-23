@@ -103,6 +103,13 @@ export function buildContextString({settings, paymentSettings, lang}: ChatSiteCo
         : `Vodafone Cash (${paymentSettings.vodafoneNumber || settings.contact.phoneDisplay})`,
     );
   }
+  if (paymentSettings.etisalatEnabled) {
+    payMethods.push(
+      lang === 'ar'
+        ? `اتصالات كاش (${paymentSettings.etisalatNumber || 'متاح عند الطلب'})`
+        : `Etisalat Cash (${paymentSettings.etisalatNumber || 'available on request'})`,
+    );
+  }
   if (paymentSettings.instapayEnabled) {
     payMethods.push(
       lang === 'ar'
@@ -114,7 +121,7 @@ export function buildContextString({settings, paymentSettings, lang}: ChatSiteCo
   return [
     `Developer: Mohamed Rami (محمد رامي)`,
     `WhatsApp / Phone: ${settings.contact.phoneDisplay} (wa.me/${settings.contact.whatsappNumberIntl})`,
-    `Accepted Payments ONLY: ${payMethods.join(', ') || 'Vodafone Cash & InstaPay'}`,
+    `Accepted Payments ONLY: ${payMethods.join(', ') || 'Vodafone Cash, Etisalat Cash & InstaPay'}`,
     `Services:\n${summarizeServices(settings.services, lang)}`,
     `Packages:\n${summarizePackages(settings.packages, lang)}`,
     `Support: Visitors can open the side "Support / الدعم الفني" button to submit a ticket directly to the admin dashboard or message WhatsApp.`,
@@ -135,6 +142,13 @@ export function getInstantPromptAnswer(id: string, ctx: ChatSiteContext): string
           lang === 'ar'
             ? `• فودافون كاش${paymentSettings.vodafoneNumber ? `: ${paymentSettings.vodafoneNumber}` : ''}`
             : `• Vodafone Cash${paymentSettings.vodafoneNumber ? `: ${paymentSettings.vodafoneNumber}` : ''}`,
+        );
+      }
+      if (paymentSettings.etisalatEnabled) {
+        lines.push(
+          lang === 'ar'
+            ? `• اتصالات كاش${paymentSettings.etisalatNumber ? `: ${paymentSettings.etisalatNumber}` : ''}`
+            : `• Etisalat Cash${paymentSettings.etisalatNumber ? `: ${paymentSettings.etisalatNumber}` : ''}`,
         );
       }
       if (paymentSettings.instapayEnabled) {
@@ -176,21 +190,21 @@ function computeWorkScopedFallback(text: string, ctx: ChatSiteContext): string {
   // Check clear off-topic greetings vs work intents
   if (/(^(مرحبا|اهلا|أهلا|السلام عليكم|هاي|هلو|hi|hello|hey)\b)/.test(q) && q.length < 32) {
     return lang === 'ar'
-      ? 'أهلاً بك في مساعد محمد رامي! اسألني عن الباقات والأسعار، طرق الدفع (فودافون كاش / إنستاباي)، مدة التنفيذ، أو الدعم الفني.'
-      : 'Welcome to Mohamed Rami’s assistant! Ask me about packages, pricing, payment methods (Vodafone Cash / InstaPay), timelines, or support.';
+      ? 'أهلاً بك في مساعد محمد رامي! اسألني عن الباقات والأسعار، طرق الدفع (فودافون كاش / اتصالات كاش / إنستاباي)، مدة التنفيذ، أو الدعم الفني.'
+      : 'Welcome to Mohamed Rami’s assistant! Ask me about packages, pricing, payment methods (Vodafone Cash / Etisalat Cash / InstaPay), timelines, or support.';
   }
 
   if (/باي بال|paypal/.test(q)) {
     return lang === 'ar'
-      ? 'الدفع عبر باي بال غير متاح حالياً. الطرق المعتمدة هي فودافون كاش وإنستاباي (InstaPay) فقط.'
-      : 'PayPal is not available. Accepted payment methods are Vodafone Cash and InstaPay only.';
+      ? 'الدفع عبر باي بال غير متاح حالياً. الطرق المعتمدة هي فودافون كاش، اتصالات كاش، وإنستاباي (InstaPay) فقط.'
+      : 'PayPal is not available. Accepted payment methods are Vodafone Cash, Etisalat Cash, and InstaPay only.';
   }
 
   if (/(باقه|باقة|باقات|سعر|اسعار|أسعار|تكلفة|تكلفه|بكام|كام|خصم|عروض|package|price|pricing|cost|discount|offer)/.test(q)) {
     return getInstantPromptAnswer('packages', ctx);
   }
 
-  if (/(دفع|تحويل|فودافون|انستا|إنستا|instapay|vodafone|pay|payment|حجز|احجز|book)/.test(q)) {
+  if (/(دفع|تحويل|فودافون|اتصالات|انستا|إنستا|instapay|vodafone|etisalat|pay|payment|حجز|احجز|book)/.test(q)) {
     return getInstantPromptAnswer('payments', ctx);
   }
 
@@ -228,8 +242,8 @@ export async function askWorkAssistant(
   // Immediate local refusal check for PayPal removal consistency
   if (/باي بال|paypal/i.test(clean)) {
     return ctx.lang === 'ar'
-      ? 'الدفع عبر باي بال غير متاح حالياً. الطرق المعتمدة هي فودافون كاش وإنستاباي (InstaPay) فقط.'
-      : 'PayPal is not available. Accepted payment methods are Vodafone Cash and InstaPay only.';
+      ? 'الدفع عبر باي بال غير متاح حالياً. الطرق المعتمدة هي فودافون كاش، اتصالات كاش، وإنستاباي (InstaPay) فقط.'
+      : 'PayPal is not available. Accepted payment methods are Vodafone Cash, Etisalat Cash, and InstaPay only.';
   }
 
   try {

@@ -92,6 +92,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
   const [feedbackBusyId, setFeedbackBusyId] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<Record<string, string>>({});
   const [justResolvedIds, setJustResolvedIds] = useState<string[]>([]);
+  const [clearedNotice, setClearedNotice] = useState<string | null>(null);
   const [clientOrders, setClientOrders] = useState<PaymentRequestDoc[]>([]);
   const prevOpenRef = useRef(open);
 
@@ -204,12 +205,44 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
       setMessage('');
       setIssueType('booking_payment');
       setError(null);
+      setClearedNotice(null);
       setJustResolvedIds([]);
       clearResolvedThreads();
       setActiveView('new');
     }
     prevOpenRef.current = open;
   }, [open, clearResolvedThreads, setActiveView]);
+
+  // Keep replies tab & resolved IDs synced automatically when tickets are deleted from the dashboard
+  useEffect(() => {
+    const existingIds = new Set(threads.map((t) => t.id));
+    setJustResolvedIds((prev) => {
+      const next = prev.filter((id) => existingIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+    if (threads.length === 0 && activeView === 'replies') {
+      setActiveView('new');
+    }
+  }, [threads, activeView, setActiveView]);
+
+  useEffect(() => {
+    let timer: number | undefined;
+    const onCleared = () => {
+      if (!open) return;
+      setClearedNotice(
+        lang === 'ar'
+          ? 'تم إغلاق التذكرة وتحديث الردود تلقائياً ✓'
+          : 'Ticket closed and replies refreshed automatically ✓',
+      );
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => setClearedNotice(null), 4000);
+    };
+    window.addEventListener('mr:support-reply-cleared', onCleared);
+    return () => {
+      window.removeEventListener('mr:support-reply-cleared', onCleared);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [open, lang]);
 
   useEffect(() => {
     if (!open) return;
@@ -474,7 +507,16 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
               </div>
 
               {/* Body */}
-              <div className="flex-1 overflow-y-auto px-5 py-5">
+              <div className="flex-1 overflow-y-auto px-5 py-5 space-y-3.5">
+                {clearedNotice && (
+                  <div
+                    role="status"
+                    className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-3.5 py-2.5 text-xs font-semibold text-emerald-200"
+                  >
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                    <span>{clearedNotice}</span>
+                  </div>
+                )}
                 {activeView === 'replies' && threads.length > 0 ? (
                   <div className="space-y-3.5">
                     {threads.map((thread) => {

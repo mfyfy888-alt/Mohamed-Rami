@@ -81,6 +81,53 @@ const GUIDE_DATA: Record<
     accentClass: 'text-red-400',
     iconBgClass: 'border-red-500/30 bg-red-500/10',
   },
+  etisalat_cash: {
+    label: {ar: 'اتصالات كاش', en: 'Etisalat Cash'},
+    badge: {ar: 'محفظة e& السريعة', en: 'Fast e& Wallet'},
+    subtitle: {
+      ar: 'حوّل بسهولة من محفظة اتصالات كاش (e& Cash) أو أي محفظة مصرية أخرى بدون حساب بنكي.',
+      en: 'Transfer easily from your Etisalat Cash (e& Cash) wallet or any Egyptian mobile wallet.',
+    },
+    steps: [
+      {
+        title: {ar: 'اختر الباقة واضغط «ادفع واحجز الباقة»', en: 'Choose a package & click Pay & Book'},
+        body: {
+          ar: 'من قسم الباقات، افتح نافذة الدفع للباقة المناسبة واختر تبويب «اتصالات كاش».',
+          en: 'From the Packages section, open checkout for your selected tier and pick Etisalat Cash.',
+        },
+      },
+      {
+        title: {ar: 'انسخ رقم المحفظة وحوّل المبلغ', en: 'Copy the wallet number & transfer'},
+        body: {
+          ar: 'اطلب *777# أو استخدم تطبيق My e& Egypt لتحويل المبلغ المتفق عليه إلى رقم المحفظة الظاهر.',
+          en: 'Dial *777# or use the My e& Egypt app to send the agreed amount to the displayed wallet number.',
+        },
+      },
+      {
+        title: {
+          ar: 'أرفق اسكرين التحويل وأرسل التأكيد',
+          en: 'Attach screenshot & submit confirmation',
+        },
+        body: {
+          ar: 'أدخل اسمك ورقم هاتفك ورقم العملية، ثم أرفق صورة (اسكرين شوت) رسالة التحويل واضغط «إرسال تأكيد الدفع».',
+          en: 'Enter your name, phone, and transaction ID, attach a screenshot of the confirmation SMS, and submit.',
+        },
+      },
+      {
+        title: {ar: 'تفعيل الباقة لحظياً', en: 'Live package activation'},
+        body: {
+          ar: 'بمجرد مراجعة التحويل، تتحول باقتك تلقائياً إلى حالة «مفعّلة» وتتابع التنفيذ مباشرة من بوابتك.',
+          en: 'Once verified, your package activates in real time and you can track delivery right inside your portal.',
+        },
+      },
+    ],
+    tip: {
+      ar: 'تأكد من صحة رقم المحفظة قبل تأكيد الرقم السري، واحتفظ بصورة رسالة تأكيد التحويل.',
+      en: 'Double-check the wallet number before confirming your PIN and save the confirmation screenshot.',
+    },
+    accentClass: 'text-emerald-400',
+    iconBgClass: 'border-emerald-500/30 bg-emerald-500/10',
+  },
   instapay: {
     label: {ar: 'إنستاباي', en: 'InstaPay'},
     badge: {ar: 'تحويل بنكي فوري', en: 'Instant Bank Transfer'},
@@ -155,12 +202,14 @@ export const PaymentGuideModal: React.FC<PaymentGuideModalProps> = ({onClose}) =
   };
 
   const guide = GUIDE_DATA[activeMethod];
-  const methods: PaymentMethod[] = ['vodafone_cash', 'instapay'];
+  const methods: PaymentMethod[] = ['vodafone_cash', 'etisalat_cash', 'instapay'];
 
   const activeHandleValue =
     activeMethod === 'vodafone_cash'
       ? paymentSettings.vodafoneNumber
-      : paymentSettings.instapayHandle;
+      : activeMethod === 'etisalat_cash'
+        ? paymentSettings.etisalatNumber
+        : paymentSettings.instapayHandle;
 
   const helpWhatsappUrl = buildDynamicWhatsAppUrl(
     lang === 'ar'
@@ -190,8 +239,8 @@ export const PaymentGuideModal: React.FC<PaymentGuideModalProps> = ({onClose}) =
             </h2>
             <p className="mt-1 text-xs text-[#94A3B8]">
               {lang === 'ar'
-                ? 'شرح خطوة بخطوة للدفع عبر فودافون كاش وإنستاباي.'
-                : 'Step-by-step instructions for Vodafone Cash and InstaPay.'}
+                ? 'شرح خطوة بخطوة للدفع عبر فودافون كاش واتصالات كاش وإنستاباي.'
+                : 'Step-by-step instructions for Vodafone Cash, Etisalat Cash, and InstaPay.'}
             </p>
           </div>
           <button
@@ -207,11 +256,11 @@ export const PaymentGuideModal: React.FC<PaymentGuideModalProps> = ({onClose}) =
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
           {/* Method tabs */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             {methods.map((method) => {
               const item = GUIDE_DATA[method];
               const isSelected = activeMethod === method;
-              const Icon = method === 'vodafone_cash' ? Smartphone : Wallet;
+              const Icon = method === 'instapay' ? Wallet : Smartphone;
               return (
                 <button
                   key={method}

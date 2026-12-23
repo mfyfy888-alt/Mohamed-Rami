@@ -19,7 +19,7 @@ import {cachedFetch, invalidateCache} from './readCache';
 
 const PAYMENT_SETTINGS_CACHE_KEY = 'settings_payment';
 
-export type PaymentMethod = 'vodafone_cash' | 'instapay';
+export type PaymentMethod = 'vodafone_cash' | 'etisalat_cash' | 'instapay';
 export type PaymentRequestStatus = 'pending' | 'verified' | 'rejected' | 'completed';
 export type ProjectStage = 'received' | 'design' | 'delivered';
 
@@ -33,6 +33,9 @@ export interface PaymentSettingsDoc {
   vodafoneEnabled: boolean;
   vodafoneNumber: string;
   vodafoneHolder: string;
+  etisalatEnabled: boolean;
+  etisalatNumber: string;
+  etisalatHolder: string;
   instapayEnabled: boolean;
   instapayHandle: string;
   instapayLink: string;
@@ -118,6 +121,9 @@ export const DEFAULT_PAYMENT_SETTINGS: PaymentSettingsDoc = {
   vodafoneEnabled: true,
   vodafoneNumber: SITE_CONFIG.contact.phoneDisplay,
   vodafoneHolder: 'Mohamed Rami',
+  etisalatEnabled: false,
+  etisalatNumber: '',
+  etisalatHolder: 'Mohamed Rami',
   instapayEnabled: true,
   instapayHandle: '',
   instapayLink: '',
@@ -150,6 +156,9 @@ export async function fetchPaymentSettings(options?: {
           vodafoneEnabled: Boolean(data.vodafoneEnabled),
           vodafoneNumber: String(data.vodafoneNumber || ''),
           vodafoneHolder: String(data.vodafoneHolder || ''),
+          etisalatEnabled: Boolean(data.etisalatEnabled),
+          etisalatNumber: String(data.etisalatNumber || ''),
+          etisalatHolder: String(data.etisalatHolder || ''),
           instapayEnabled: Boolean(data.instapayEnabled),
           instapayHandle: String(data.instapayHandle || ''),
           instapayLink: String(data.instapayLink || ''),
@@ -180,6 +189,9 @@ export function subscribePaymentSettings(
         vodafoneEnabled: Boolean(data.vodafoneEnabled),
         vodafoneNumber: String(data.vodafoneNumber || ''),
         vodafoneHolder: String(data.vodafoneHolder || ''),
+        etisalatEnabled: Boolean(data.etisalatEnabled),
+        etisalatNumber: String(data.etisalatNumber || ''),
+        etisalatHolder: String(data.etisalatHolder || ''),
         instapayEnabled: Boolean(data.instapayEnabled),
         instapayHandle: String(data.instapayHandle || ''),
         instapayLink: String(data.instapayLink || ''),
@@ -202,6 +214,9 @@ export async function savePaymentSettingsAdmin(
       vodafoneEnabled: Boolean(settings.vodafoneEnabled),
       vodafoneNumber: sanitizePhoneDigits(settings.vodafoneNumber, 20),
       vodafoneHolder: settings.vodafoneHolder.trim().slice(0, 100),
+      etisalatEnabled: Boolean(settings.etisalatEnabled),
+      etisalatNumber: sanitizePhoneDigits(settings.etisalatNumber, 20),
+      etisalatHolder: settings.etisalatHolder.trim().slice(0, 100),
       instapayEnabled: Boolean(settings.instapayEnabled),
       instapayHandle: settings.instapayHandle.trim().slice(0, 120),
       instapayLink: sanitizeSafeExternalUrl(settings.instapayLink, 300),

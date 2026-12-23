@@ -235,6 +235,9 @@ service cloud.firestore {
           'vodafoneEnabled',
           'vodafoneNumber',
           'vodafoneHolder',
+          'etisalatEnabled',
+          'etisalatNumber',
+          'etisalatHolder',
           'instapayEnabled',
           'instapayHandle',
           'instapayLink',
@@ -246,6 +249,9 @@ service cloud.firestore {
         && data.vodafoneNumber.size() <= 20
         && data.vodafoneNumber.matches('^[0-9+]*$')
         && isOptionalString(data.vodafoneHolder, 100)
+        && (!('etisalatEnabled' in data) || data.etisalatEnabled is bool)
+        && (!('etisalatNumber' in data) || (data.etisalatNumber is string && data.etisalatNumber.size() <= 20 && data.etisalatNumber.matches('^[0-9+]*$')))
+        && (!('etisalatHolder' in data) || isOptionalString(data.etisalatHolder, 100))
         && data.instapayEnabled is bool
         && isOptionalString(data.instapayHandle, 120)
         && isValidSafeUrl(data.instapayLink, 300)
@@ -329,7 +335,7 @@ service cloud.firestore {
         && data.packageId is string && data.packageId.size() >= 1 && data.packageId.size() <= 80
         && isLocalizedPair(data.packageName, 1, 120)
         && isOptionalString(data.amount, 80)
-        && data.method is string && data.method in ['vodafone_cash', 'instapay']
+        && data.method is string && data.method in ['vodafone_cash', 'etisalat_cash', 'instapay']
         && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
         && data.clientPhone is string && data.clientPhone.size() >= 6 && data.clientPhone.size() <= 30
         && data.senderOrRef is string && data.senderOrRef.size() >= 1 && data.senderOrRef.size() <= 160
@@ -401,7 +407,7 @@ service cloud.firestore {
         && data.packageId is string && data.packageId.size() >= 1 && data.packageId.size() <= 80
         && isLocalizedPair(data.packageName, 1, 120)
         && isOptionalString(data.amount, 80)
-        && data.method is string && data.method in ['vodafone_cash', 'instapay']
+        && data.method is string && data.method in ['vodafone_cash', 'etisalat_cash', 'instapay']
         && (!('projectStage' in data) || (data.projectStage is string && data.projectStage in ['received', 'design', 'development', 'delivered']))
         && data.status is string && data.status in ['pending', 'verified', 'rejected', 'completed']
         && data.createdAt is timestamp
@@ -756,6 +762,9 @@ service cloud.firestore {
               'vodafoneEnabled',
               'vodafoneNumber',
               'vodafoneHolder',
+              'etisalatEnabled',
+              'etisalatNumber',
+              'etisalatHolder',
               'instapayEnabled',
               'instapayHandle',
               'instapayLink',
@@ -766,6 +775,9 @@ service cloud.firestore {
               'vodafoneEnabled',
               'vodafoneNumber',
               'vodafoneHolder',
+              'etisalatEnabled',
+              'etisalatNumber',
+              'etisalatHolder',
               'instapayEnabled',
               'instapayHandle',
               'instapayLink',

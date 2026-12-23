@@ -43,6 +43,7 @@ interface PaymentModalProps {
 
 const METHOD_LABELS: Record<PaymentMethod, {ar: string; en: string}> = {
   vodafone_cash: {ar: 'فودافون كاش', en: 'Vodafone Cash'},
+  etisalat_cash: {ar: 'اتصالات كاش', en: 'Etisalat Cash'},
   instapay: {ar: 'إنستاباي', en: 'InstaPay'},
 };
 
@@ -54,6 +55,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
   const availableMethods = useMemo<PaymentMethod[]>(() => {
     const list: PaymentMethod[] = [];
     if (paymentSettings.vodafoneEnabled) list.push('vodafone_cash');
+    if (paymentSettings.etisalatEnabled) list.push('etisalat_cash');
     if (paymentSettings.instapayEnabled) list.push('instapay');
     return list;
   }, [paymentSettings]);
@@ -456,10 +458,20 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
                 <p className="mb-2.5 text-xs font-medium text-[#94A3B8]">
                   {lang === 'ar' ? 'اختر طريقة الدفع المناسبة:' : 'Select a payment method:'}
                 </p>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div
+                  className={`grid grid-cols-1 gap-2.5 ${
+                    availableMethods.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                  }`}
+                >
                   {availableMethods.map((method) => {
                     const active = selectedMethod === method;
-                    const Icon = method === 'vodafone_cash' ? Smartphone : Wallet;
+                    const Icon = method === 'instapay' ? Wallet : Smartphone;
+                    const iconColor =
+                      method === 'vodafone_cash'
+                        ? 'text-red-400'
+                        : method === 'etisalat_cash'
+                          ? 'text-emerald-400'
+                          : 'text-[#A78BFA]';
                     return (
                       <button
                         key={method}
@@ -475,12 +487,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
                         }`}
                       >
                         <Icon
-                          className={`h-4 w-4 shrink-0 ${
-                            method === 'vodafone_cash' ? 'text-red-400' : 'text-[#A78BFA]'
-                          }`}
+                          className={`h-4 w-4 shrink-0 ${iconColor}`}
                           aria-hidden="true"
                         />
-                        <span>{METHOD_LABELS[method][lang]}</span>
+                        <span className="truncate">{METHOD_LABELS[method][lang]}</span>
                       </button>
                     );
                   })}
@@ -545,6 +555,77 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
                           {lang === 'ar'
                             ? 'رقم محفظة فودافون كاش غير مضاف بعد. اطلبه مباشرة عبر واتساب.'
                             : 'Vodafone Cash number is not configured yet. Request it directly via WhatsApp.'}
+                        </p>
+                        <a
+                          href={requestDetailsWhatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#25D366] px-4 text-xs font-semibold text-[#052E16]"
+                        >
+                          <WhatsAppIcon className="h-3.5 w-3.5" />
+                          <span>{lang === 'ar' ? 'اطلب الرقم عبر واتساب' : 'Ask on WhatsApp'}</span>
+                        </a>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {selectedMethod === 'etisalat_cash' && (
+                  <>
+                    <p className="text-sm font-semibold text-[#F1F5F9]">
+                      {lang === 'ar'
+                        ? 'التحويل عبر محفظة اتصالات كاش'
+                        : 'Transfer via Etisalat Cash'}
+                    </p>
+                    {paymentSettings.etisalatNumber ? (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/25 bg-[#121A33] px-4 py-3">
+                          <div>
+                            <p className="text-xs text-[#94A3B8]">
+                              {lang === 'ar' ? 'رقم المحفظة' : 'Wallet Number'}
+                            </p>
+                            <p
+                              dir="ltr"
+                              className="mt-0.5 text-lg font-bold tracking-wider text-[#F1F5F9] tabular-nums"
+                            >
+                              {paymentSettings.etisalatNumber}
+                            </p>
+                            {paymentSettings.etisalatHolder && (
+                              <p className="mt-0.5 text-xs text-[#94A3B8]">
+                                {paymentSettings.etisalatHolder}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(paymentSettings.etisalatNumber, 'et')}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#6366F1]/35 bg-[#1B2547] px-3 text-xs font-semibold text-[#F1F5F9] hover:border-[#22D3EE] cursor-pointer"
+                          >
+                            {copiedField === 'et' ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                <span>{lang === 'ar' ? 'تم النسخ' : 'Copied'}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                <span>{lang === 'ar' ? 'نسخ الرقم' : 'Copy'}</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <p className="text-xs leading-relaxed text-[#94A3B8]">
+                          {lang === 'ar'
+                            ? 'اطلب *777# أو استخدم تطبيق My e& Egypt لتحويل المبلغ المتفق عليه إلى الرقم أعلاه، ثم أدخل الرقم المحوّل منه أو رقم العملية بالأسفل لتأكيد الحجز.'
+                            : 'Dial *777# or use the My e& Egypt app to transfer the agreed amount to the number above, then enter your sender number or transaction ID below to confirm.'}
+                        </p>
+                      </>
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="text-xs text-[#94A3B8]">
+                          {lang === 'ar'
+                            ? 'رقم محفظة اتصالات كاش غير مضاف بعد. اطلبه مباشرة عبر واتساب.'
+                            : 'Etisalat Cash number is not configured yet. Request it directly via WhatsApp.'}
                         </p>
                         <a
                           href={requestDetailsWhatsappUrl}
@@ -704,7 +785,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
                     placeholder={
                       selectedMethod === 'instapay'
                         ? 'name@instapay / REF-...'
-                        : '010XXXXXXXX'
+                        : selectedMethod === 'etisalat_cash'
+                          ? '011XXXXXXXX'
+                          : '010XXXXXXXX'
                     }
                     className={fieldClass}
                   />
