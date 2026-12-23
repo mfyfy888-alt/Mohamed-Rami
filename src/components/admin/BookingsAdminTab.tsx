@@ -16,10 +16,16 @@ import {
   sendWhatsAppBackgroundMessage,
 } from '../../lib/whatsappService';
 import {WhatsAppIcon} from '../SocialIcons';
+import {logTeamAction, type TeamActor} from '../../lib/teamService';
 
 const STATUS_OPTIONS: BookingStatus[] = ['pending', 'confirmed', 'completed', 'cancelled'];
 
-export const BookingsAdminTab: React.FC = () => {
+interface BookingsAdminTabProps {
+  teamActor?: TeamActor | null;
+}
+
+export const BookingsAdminTab: React.FC<BookingsAdminTabProps> = ({teamActor}) => {
+  const canDelete = !teamActor || teamActor.role === 'owner';
   const {lang} = useLanguage();
   const {buildDynamicWhatsAppUrl} = useSiteData();
   const [bookings, setBookings] = useState<BookingDoc[]>([]);
@@ -77,6 +83,11 @@ export const BookingsAdminTab: React.FC = () => {
     try {
       await updateBookingStatusAdmin(id, next);
       setBookings((prev) => prev.map((b) => (b.id === id ? {...b, status: next} : b)));
+      void logTeamAction(
+        teamActor,
+        `تحديث حجز مكالمة → ${BOOKING_STATUS_META[next].ar}`,
+        target?.name || id,
+      );
 
       if (target && (next === 'confirmed' || next === 'completed')) {
         if (waConnected) {
@@ -273,7 +284,7 @@ export const BookingsAdminTab: React.FC = () => {
                     <span>{lang === 'ar' ? 'تأكيد واتساب' : 'WhatsApp'}</span>
                   </a>
 
-                  {confirmDeleteId === b.id ? (
+                  {canDelete && (confirmDeleteId === b.id ? (
                     <button
                       type="button"
                       onClick={() => void handleDelete(b.id)}
@@ -290,7 +301,7 @@ export const BookingsAdminTab: React.FC = () => {
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
-                  )}
+                  ))}
                 </div>
               </div>
             );

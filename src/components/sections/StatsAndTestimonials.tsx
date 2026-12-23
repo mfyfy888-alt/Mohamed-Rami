@@ -1,32 +1,15 @@
-import React, {useEffect, useState} from 'react';
+import React from 'react';
 import {BadgeCheck, Globe2, Headphones, Layers3, Quote, Smartphone, Star} from 'lucide-react';
 import {UI_TEXT} from '../../data/portfolioData';
 import {useLanguage} from '../../context/LanguageContext';
-import {fetchPublishedProjects} from '../../lib/portfolioService';
-import {
-  fetchPublishedTestimonials,
-  type TestimonialDoc,
-} from '../../lib/testimonialsService';
+import {useSiteData} from '../../context/SiteDataContext';
 import {Reveal} from '../Reveal';
 import {AnimatedCounter} from '../motion/AnimatedCounter';
 
 export const StatsSection: React.FC = () => {
   const {lang} = useLanguage();
-  const [projectCount, setProjectCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    fetchPublishedProjects()
-      .then((list) => {
-        if (active) setProjectCount(list.length);
-      })
-      .catch(() => {
-        if (active) setProjectCount(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const {projects, projectsLoaded} = useSiteData();
+  const projectCount = projectsLoaded ? projects.length : null;
 
   const stats = [
     {
@@ -110,22 +93,7 @@ export const StatsSection: React.FC = () => {
 
 export const TestimonialsSection: React.FC = () => {
   const {lang} = useLanguage();
-  const [items, setItems] = useState<TestimonialDoc[]>([]);
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    fetchPublishedTestimonials()
-      .then((list) => {
-        if (active) setItems(list);
-      })
-      .finally(() => {
-        if (active) setLoaded(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const {testimonials: items, testimonialsLoaded: loaded} = useSiteData();
 
   if (!loaded || items.length === 0) {
     return null;

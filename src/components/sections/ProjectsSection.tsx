@@ -1,10 +1,11 @@
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {Link} from 'react-router-dom';
 import {ArrowLeft, ArrowRight, Box, ExternalLink, Eye, LayoutGrid} from 'lucide-react';
 import {UI_TEXT, type ProjectCategory} from '../../data/portfolioData';
-import {fetchPublishedProjects, type FirestoreProject} from '../../lib/portfolioService';
+import {type FirestoreProject} from '../../lib/portfolioService';
 import {trackAnalyticsEvent} from '../../lib/analyticsService';
 import {useLanguage} from '../../context/LanguageContext';
+import {useSiteData} from '../../context/SiteDataContext';
 import {TechItemBadge} from '../TechIcon';
 import {Reveal} from '../Reveal';
 import {TiltCard} from '../motion/TiltCard';
@@ -18,34 +19,12 @@ const CATEGORIES: ProjectCategory[] = ['all', 'restaurants', 'business', 'dashbo
 
 export const ProjectsSection: React.FC = () => {
   const {lang, isRTL} = useLanguage();
+  const {projects, projectsLoaded, projectsError: error} = useSiteData();
   const [activeCategory, setActiveCategory] = useState<ProjectCategory>('all');
   const [viewMode, setViewMode] = useState<'grid' | '3d'>('grid');
-  const [projects, setProjects] = useState<FirestoreProject[]>([]);
   const [previewProject, setPreviewProject] = useState<FirestoreProject | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const loading = !projectsLoaded;
   const ArrowIcon = isRTL ? ArrowLeft : ArrowRight;
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(false);
-
-    fetchPublishedProjects()
-      .then((data) => {
-        if (active) setProjects(data);
-      })
-      .catch(() => {
-        if (active) setError(true);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const filtered =
     activeCategory === 'all'

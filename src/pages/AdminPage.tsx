@@ -68,6 +68,14 @@ import {CustomRequestsAdminTab} from '../components/admin/CustomRequestsAdminTab
 import {BookingsAdminTab} from '../components/admin/BookingsAdminTab';
 import {PromoCodesAdminTab} from '../components/admin/PromoCodesAdminTab';
 import {AnalyticsAdminTab} from '../components/admin/AnalyticsAdminTab';
+import {TeamAdminTab} from '../components/admin/TeamAdminTab';
+import {
+  ROLE_META,
+  logTeamAction,
+  resolveTeamAccess,
+  type AdminTabKey,
+  type TeamActor,
+} from '../lib/teamService';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 type AuthGateStatus = 'loading' | 'signed-out' | 'unverified' | 'denied' | 'authorized';
@@ -78,7 +86,11 @@ export const AdminPage: React.FC = () => {
 
   const [user, setUser] = useState<User | null>(null);
   const [gateStatus, setGateStatus] = useState<AuthGateStatus>('loading');
-  const [activeTab, setActiveTab] = useState<'projects' | 'payments' | 'bookings' | 'promoCodes' | 'analytics' | 'whatsapp' | 'support' | 'customRequests' | 'testimonials' | 'users' | 'packages' | 'settings'>('projects');
+  const [teamActor, setTeamActor] = useState<TeamActor | null>(null);
+  const [accessInactive, setAccessInactive] = useState(false);
+  const [activeTab, setActiveTab] = useState<AdminTabKey>('projects');
+  const roleMeta = teamActor ? ROLE_META[teamActor.role] : null;
+  const canTab = (tab: AdminTabKey) => Boolean(roleMeta?.allowedTabs.includes(tab));
 
   // Login form state
   const [email, setEmail] = useState('');
@@ -148,22 +160,44 @@ export const AdminPage: React.FC = () => {
     }
 
     setLoadingProjects(true);
+    setAccessInactive(false);
     try {
-      const list = await fetchAllProjectsAdmin();
-      setProjects(list);
+      const access = await resolveTeamAccess(firebaseUser);
+      if (!access.authorized || !access.actor) {
+        setTeamActor(null);
+        setAccessInactive(Boolean(access.inactive));
+        setProjects([]);
+        setGateStatus('denied');
+        return;
+      }
+
+      setTeamActor(access.actor);
+      const allowed = ROLE_META[access.actor.role].allowedTabs;
+      setActiveTab((prev) => (allowed.includes(prev) ? prev : allowed[0]));
+
+      if (allowed.includes('projects')) {
+        try {
+          const list = await fetchAllProjectsAdmin();
+          setProjects(list);
+        } catch {
+          setFeedback({
+            type: 'error',
+            text:
+              langRef.current === 'ar'
+                ? 'تعذر تحميل المشاريع من Firestore.'
+                : 'Could not load projects from Firestore.',
+          });
+        }
+      } else {
+        setProjects([]);
+      }
       setGateStatus('authorized');
     } catch (err) {
       if (isPermissionDeniedError(err)) {
+        setTeamActor(null);
         setGateStatus('denied');
       } else {
-        setGateStatus('authorized');
-        setFeedback({
-          type: 'error',
-          text:
-            langRef.current === 'ar'
-              ? 'تعذر تحميل المشاريع من Firestore.'
-              : 'Could not load projects from Firestore.',
-        });
+        setGateStatus('denied');
       }
     } finally {
       setLoadingProjects(false);
@@ -174,6 +208,8 @@ export const AdminPage: React.FC = () => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       if (!firebaseUser) {
+        setTeamActor(null);
+        setAccessInactive(false);
         setProjects([]);
         setGateStatus('signed-out');
         return;
@@ -196,13 +232,14 @@ export const AdminPage: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [deleteTarget, resetOpen, resetting]);
 
-  // Real-time authenticated admin listeners for live notifications + sound + tab badges
+  // Real-time role-scoped authenticated listeners for live notifications + sound + tab badges
   useEffect(() => {
-    if (gateStatus !== 'authorized') {
+    if (gateStatus !== 'authorized' || !teamActor) {
       setBadges({payments: 0, support: 0, customRequests: 0, bookings: 0});
       return;
     }
 
+    const allowed = ROLE_META[teamActor.role].allowedTabs;
     const initialized: Record<string, boolean> = {};
     const prevCounts: Record<string, number> = {};
     let toastTimer: number | null = null;
@@ -231,68 +268,86 @@ export const AdminPage: React.FC = () => {
     };
 
     const handledResolved = new Set<string>();
+    const unsubs: Array<() => void> = [];
 
-    const unsubs = [
-      onSnapshot(
-        query(collection(db, 'paymentRequests'), where('status', '==', 'pending')),
-        (snap) => handleCount('payments', snap.size, 'بوابات الدفع', 'Payments'),
-        () => {},
-      ),
-      onSnapshot(
-        query(collection(db, 'supportTickets'), where('status', '==', 'new')),
-        (snap) => handleCount('support', snap.size, 'الدعم الفني', 'Support'),
-        () => {},
-      ),
-      onSnapshot(
-        query(
-          collection(db, 'supportReplies'),
-          where('resolutionFeedback', '==', 'resolved'),
-          limit(25),
+    if (allowed.includes('payments')) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'paymentRequests'), where('status', '==', 'pending')),
+          (snap) => handleCount('payments', snap.size, 'بوابات الدفع', 'Payments'),
+          () => {},
         ),
-        (snap) => {
-          snap.docs.forEach((d) => {
-            if (handledResolved.has(d.id)) return;
-            handledResolved.add(d.id);
-            void deleteSupportTicketAdmin(d.id)
-              .then(() => {
-                if (soundEnabledRef.current) playAdminNotificationSound();
-                setLiveToast({
-                  tab: 'support',
-                  text:
-                    langRef.current === 'ar'
-                      ? 'تم حل المشكلة! أكد العميل الحل وتم حذف الطلب تلقائياً من لوحة التحكم.'
-                      : 'Issue resolved! Client confirmed and the ticket was auto-deleted.',
+      );
+    }
+
+    if (allowed.includes('support')) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'supportTickets'), where('status', '==', 'new')),
+          (snap) => handleCount('support', snap.size, 'الدعم الفني', 'Support'),
+          () => {},
+        ),
+        onSnapshot(
+          query(
+            collection(db, 'supportReplies'),
+            where('resolutionFeedback', '==', 'resolved'),
+            limit(25),
+          ),
+          (snap) => {
+            snap.docs.forEach((d) => {
+              if (handledResolved.has(d.id)) return;
+              handledResolved.add(d.id);
+              void deleteSupportTicketAdmin(d.id)
+                .then(() => {
+                  if (soundEnabledRef.current) playAdminNotificationSound();
+                  setLiveToast({
+                    tab: 'support',
+                    text:
+                      langRef.current === 'ar'
+                        ? 'تم حل المشكلة! أكد العميل الحل وتم حذف الطلب تلقائياً من لوحة التحكم.'
+                        : 'Issue resolved! Client confirmed and the ticket was auto-deleted.',
+                  });
+                  if (toastTimer) window.clearTimeout(toastTimer);
+                  toastTimer = window.setTimeout(() => setLiveToast(null), 7500);
+                  window.dispatchEvent(
+                    new CustomEvent('mr:support-ticket-auto-deleted', {detail: d.id}),
+                  );
+                })
+                .catch(() => {
+                  handledResolved.delete(d.id);
                 });
-                if (toastTimer) window.clearTimeout(toastTimer);
-                toastTimer = window.setTimeout(() => setLiveToast(null), 7500);
-                window.dispatchEvent(
-                  new CustomEvent('mr:support-ticket-auto-deleted', {detail: d.id}),
-                );
-              })
-              .catch(() => {
-                handledResolved.delete(d.id);
-              });
-          });
-        },
-        () => {},
-      ),
-      onSnapshot(
-        query(collection(db, 'customRequests'), where('status', '==', 'new')),
-        (snap) => handleCount('customRequests', snap.size, 'طلبات مخصصة', 'Custom Requests'),
-        () => {},
-      ),
-      onSnapshot(
-        query(collection(db, 'bookings'), where('status', '==', 'pending')),
-        (snap) => handleCount('bookings', snap.size, 'حجوزات المواعيد', 'Bookings'),
-        () => {},
-      ),
-    ];
+            });
+          },
+          () => {},
+        ),
+      );
+    }
+
+    if (allowed.includes('customRequests')) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'customRequests'), where('status', '==', 'new')),
+          (snap) => handleCount('customRequests', snap.size, 'طلبات مخصصة', 'Custom Requests'),
+          () => {},
+        ),
+      );
+    }
+
+    if (allowed.includes('bookings')) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'bookings'), where('status', '==', 'pending')),
+          (snap) => handleCount('bookings', snap.size, 'حجوزات المواعيد', 'Bookings'),
+          () => {},
+        ),
+      );
+    }
 
     return () => {
       if (toastTimer) window.clearTimeout(toastTimer);
       unsubs.forEach((u) => u());
     };
-  }, [gateStatus]);
+  }, [gateStatus, teamActor]);
 
   const getAuthErrorCode = (err: unknown): string => {
     if (err && typeof err === 'object' && 'code' in err && typeof err.code === 'string') {
@@ -531,6 +586,11 @@ export const AdminPage: React.FC = () => {
       await createProjectAdmin(projectId, data);
     }
     await refreshProjects();
+    void logTeamAction(
+      teamActor,
+      isNew ? 'إضافة مشروع جديد' : 'تعديل مشروع',
+      data.name.ar || data.slug,
+    );
     setFeedback({
       type: 'success',
       text: isNew
@@ -573,6 +633,11 @@ export const AdminPage: React.FC = () => {
         proj.createdAt,
       );
       await refreshProjects();
+      void logTeamAction(
+        teamActor,
+        !proj.published ? 'نشر مشروع على الموقع' : 'تحويل مشروع لمسودة',
+        proj.name.ar || proj.slug,
+      );
       setFeedback({
         type: 'success',
         text: !proj.published
@@ -622,8 +687,10 @@ export const AdminPage: React.FC = () => {
     if (!deleteTarget) return;
     try {
       await deleteProjectAdmin(deleteTarget.id);
+      const deletedName = deleteTarget.name.ar || deleteTarget.slug;
       setDeleteTarget(null);
       await refreshProjects();
+      void logTeamAction(teamActor, 'حذف مشروع نهائياً', deletedName);
       setFeedback({
         type: 'success',
         text: lang === 'ar' ? 'تم حذف المشروع نهائياً.' : 'Project deleted permanently.',
@@ -728,7 +795,7 @@ export const AdminPage: React.FC = () => {
                   {lang === 'ar' ? 'لوحة الإدارة' : 'Admin Dashboard'}
                 </h1>
                 <p className="text-xs text-[#94A3B8]">
-                  {lang === 'ar' ? 'دخول المالك فقط' : 'Authorized owner sign-in'}
+                  {lang === 'ar' ? 'دخول المالك وفريق العمل' : 'Owner & team sign-in'}
                 </p>
               </div>
             </div>
@@ -938,9 +1005,13 @@ export const AdminPage: React.FC = () => {
             {lang === 'ar' ? 'وصول غير مصرح به' : 'Access Denied'}
           </h1>
           <p className="text-sm text-[#94A3B8]">
-            {lang === 'ar'
-              ? 'هذا الحساب غير مصرح له بإدارة الموقع. يقتصر الدخول على حساب المالك فقط.'
-              : 'This account is not authorized to access the admin dashboard. Only the site owner account is permitted.'}
+            {accessInactive
+              ? lang === 'ar'
+                ? 'تم إيقاف هذا الحساب مؤقتاً من قِبل المالك. تواصل مع المالك لإعادة تفعيل صلاحياتك.'
+                : 'This team account is currently paused by the owner. Contact the owner to reactivate access.'
+              : lang === 'ar'
+                ? 'هذا الحساب غير مصرح له بإدارة الموقع. يقتصر الدخول على المالك وأعضاء الفريق المضافين.'
+                : 'This account is not authorized to access the admin dashboard. Only the owner and invited team members are permitted.'}
           </p>
           {user?.email && (
             <p
@@ -985,6 +1056,13 @@ export const AdminPage: React.FC = () => {
             <span className="hidden text-xs text-[#94A3B8] whitespace-nowrap sm:inline">
               {lang === 'ar' ? 'لوحة الإدارة' : 'Admin'}
             </span>
+            {teamActor && roleMeta && (
+              <span
+                className={`hidden rounded-md border px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap md:inline ${roleMeta.badgeClass}`}
+              >
+                {teamActor.name} · {roleMeta[lang === 'ar' ? 'shortAr' : 'shortEn']}
+              </span>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -1022,22 +1100,24 @@ export const AdminPage: React.FC = () => {
                 </span>
               )}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setResetConfirmText('');
-                setResetIncludeProjects(false);
-                setResetOpen(true);
-              }}
-              title={lang === 'ar' ? 'تصفير البيانات بالكامل' : 'Reset All Data'}
-              aria-label={lang === 'ar' ? 'تصفير البيانات بالكامل' : 'Reset All Data'}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-500/35 bg-red-950/25 px-2.5 text-xs font-medium text-red-300 hover:bg-red-950/45 cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden md:inline">
-                {lang === 'ar' ? 'تصفير' : 'Reset'}
-              </span>
-            </button>
+            {roleMeta?.canResetData && (
+              <button
+                type="button"
+                onClick={() => {
+                  setResetConfirmText('');
+                  setResetIncludeProjects(false);
+                  setResetOpen(true);
+                }}
+                title={lang === 'ar' ? 'تصفير البيانات بالكامل' : 'Reset All Data'}
+                aria-label={lang === 'ar' ? 'تصفير البيانات بالكامل' : 'Reset All Data'}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-500/35 bg-red-950/25 px-2.5 text-xs font-medium text-red-300 hover:bg-red-950/45 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden md:inline">
+                  {lang === 'ar' ? 'تصفير' : 'Reset'}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleLang}
@@ -1073,158 +1153,195 @@ export const AdminPage: React.FC = () => {
         {/* Workspace tabs */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex w-full max-w-full flex-nowrap gap-1 overflow-x-auto rounded-lg border border-[#6366F1]/18 bg-[#121A33] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:w-auto sm:flex-wrap">
-            <button
-              type="button"
-              onClick={() => setActiveTab('projects')}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                activeTab === 'projects'
-                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                  : 'text-[#94A3B8] hover:text-[#818CF8]'
-              }`}
-            >
-              {lang === 'ar' ? `المشاريع (${projects.length})` : `Projects (${projects.length})`}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('payments')}
-              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                activeTab === 'payments'
-                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                  : 'text-[#94A3B8] hover:text-[#818CF8]'
-              }`}
-            >
-              <span>{lang === 'ar' ? 'بوابات الدفع' : 'Payments'}</span>
-              {badges.payments > 0 && (
-                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
-                  {badges.payments}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('whatsapp')}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                activeTab === 'whatsapp'
-                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                  : 'text-[#94A3B8] hover:text-[#818CF8]'
-              }`}
-            >
-              {lang === 'ar' ? 'رسائل واتساب' : 'WhatsApp'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('support')}
-              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                activeTab === 'support'
-                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                  : 'text-[#94A3B8] hover:text-[#22D3EE]'
-              }`}
-            >
-              <span>{lang === 'ar' ? 'الدعم الفني' : 'Support'}</span>
-              {badges.support > 0 && (
-                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
-                  {badges.support}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('customRequests')}
-              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                activeTab === 'customRequests'
-                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                  : 'text-[#94A3B8] hover:text-[#22D3EE]'
-              }`}
-            >
-              <span>{lang === 'ar' ? 'طلبات مخصصة' : 'Custom Requests'}</span>
-              {badges.customRequests > 0 && (
-                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
-                  {badges.customRequests}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('testimonials')}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                activeTab === 'testimonials'
-                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                  : 'text-[#94A3B8] hover:text-amber-300'
-              }`}
-            >
-              {lang === 'ar' ? 'آراء العملاء' : 'Testimonials'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('users')}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                activeTab === 'users'
-                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                  : 'text-[#94A3B8] hover:text-[#818CF8]'
-              }`}
-            >
-              {lang === 'ar' ? 'العملاء المسجلون' : 'Clients'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('packages')}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                activeTab === 'packages'
-                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                  : 'text-[#22D3EE] hover:text-[#F1F5F9]'
-              }`}
-            >
-              {lang === 'ar' ? 'الباقات والخصومات' : 'Packages & Discounts'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('bookings')}
-              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                activeTab === 'bookings'
-                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                  : 'text-[#22D3EE] hover:text-[#F1F5F9]'
-              }`}
-            >
-              <span>{lang === 'ar' ? 'حجوزات المواعيد' : 'Bookings'}</span>
-              {badges.bookings > 0 && (
-                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
-                  {badges.bookings}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('promoCodes')}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                activeTab === 'promoCodes'
-                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                  : 'text-emerald-300 hover:text-[#F1F5F9]'
-              }`}
-            >
-              {lang === 'ar' ? 'أكواد الخصم' : 'Promo Codes'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('analytics')}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                activeTab === 'analytics'
-                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                  : 'text-[#22D3EE] hover:text-[#F1F5F9]'
-              }`}
-            >
-              {lang === 'ar' ? 'التحليلات' : 'Analytics'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('settings')}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                activeTab === 'settings'
-                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                  : 'text-[#94A3B8] hover:text-[#818CF8]'
-              }`}
-            >
-              {lang === 'ar' ? 'إعدادات الموقع' : 'Site Settings'}
-            </button>
+            {canTab('projects') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('projects')}
+                className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'projects'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-[#94A3B8] hover:text-[#818CF8]'
+                }`}
+              >
+                {lang === 'ar' ? `المشاريع (${projects.length})` : `Projects (${projects.length})`}
+              </button>
+            )}
+            {canTab('payments') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('payments')}
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'payments'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-[#94A3B8] hover:text-[#818CF8]'
+                }`}
+              >
+                <span>{lang === 'ar' ? 'بوابات الدفع' : 'Payments'}</span>
+                {badges.payments > 0 && (
+                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                    {badges.payments}
+                  </span>
+                )}
+              </button>
+            )}
+            {canTab('whatsapp') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('whatsapp')}
+                className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'whatsapp'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-[#94A3B8] hover:text-[#818CF8]'
+                }`}
+              >
+                {lang === 'ar' ? 'رسائل واتساب' : 'WhatsApp'}
+              </button>
+            )}
+            {canTab('support') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('support')}
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'support'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-[#94A3B8] hover:text-[#22D3EE]'
+                }`}
+              >
+                <span>{lang === 'ar' ? 'الدعم الفني' : 'Support'}</span>
+                {badges.support > 0 && (
+                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                    {badges.support}
+                  </span>
+                )}
+              </button>
+            )}
+            {canTab('customRequests') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('customRequests')}
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'customRequests'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-[#94A3B8] hover:text-[#22D3EE]'
+                }`}
+              >
+                <span>{lang === 'ar' ? 'طلبات مخصصة' : 'Custom Requests'}</span>
+                {badges.customRequests > 0 && (
+                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                    {badges.customRequests}
+                  </span>
+                )}
+              </button>
+            )}
+            {canTab('testimonials') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('testimonials')}
+                className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'testimonials'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-[#94A3B8] hover:text-amber-300'
+                }`}
+              >
+                {lang === 'ar' ? 'آراء العملاء' : 'Testimonials'}
+              </button>
+            )}
+            {canTab('users') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('users')}
+                className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'users'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-[#94A3B8] hover:text-[#818CF8]'
+                }`}
+              >
+                {lang === 'ar' ? 'العملاء المسجلون' : 'Clients'}
+              </button>
+            )}
+            {canTab('packages') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('packages')}
+                className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'packages'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-[#22D3EE] hover:text-[#F1F5F9]'
+                }`}
+              >
+                {lang === 'ar' ? 'الباقات والخصومات' : 'Packages & Discounts'}
+              </button>
+            )}
+            {canTab('bookings') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('bookings')}
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'bookings'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-[#22D3EE] hover:text-[#F1F5F9]'
+                }`}
+              >
+                <span>{lang === 'ar' ? 'حجوزات المواعيد' : 'Bookings'}</span>
+                {badges.bookings > 0 && (
+                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                    {badges.bookings}
+                  </span>
+                )}
+              </button>
+            )}
+            {canTab('promoCodes') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('promoCodes')}
+                className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'promoCodes'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-emerald-300 hover:text-[#F1F5F9]'
+                }`}
+              >
+                {lang === 'ar' ? 'أكواد الخصم' : 'Promo Codes'}
+              </button>
+            )}
+            {canTab('analytics') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('analytics')}
+                className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'analytics'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-[#22D3EE] hover:text-[#F1F5F9]'
+                }`}
+              >
+                {lang === 'ar' ? 'التحليلات' : 'Analytics'}
+              </button>
+            )}
+            {canTab('team') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('team')}
+                className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'team'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-[#22D3EE] hover:text-[#F1F5F9]'
+                }`}
+              >
+                {lang === 'ar' ? 'الفريق والصلاحيات' : 'Team & Roles'}
+              </button>
+            )}
+            {canTab('settings') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('settings')}
+                className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'settings'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-[#94A3B8] hover:text-[#818CF8]'
+                }`}
+              >
+                {lang === 'ar' ? 'إعدادات الموقع' : 'Site Settings'}
+              </button>
+            )}
           </div>
 
           {activeTab === 'projects' && (
@@ -1412,14 +1529,16 @@ export const AdminPage: React.FC = () => {
                         <span>{lang === 'ar' ? 'تعديل' : 'Edit'}</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(proj)}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-500/30 bg-[#0B1020] text-red-400 hover:bg-red-950/30 cursor-pointer"
-                        aria-label={lang === 'ar' ? 'حذف' : 'Delete'}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {roleMeta?.canDeleteProjects && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(proj)}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-500/30 bg-[#0B1020] text-red-400 hover:bg-red-950/30 cursor-pointer"
+                          aria-label={lang === 'ar' ? 'حذف' : 'Delete'}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1429,23 +1548,26 @@ export const AdminPage: React.FC = () => {
             <PaymentAdminTab
               initialSettings={paymentSettings}
               onSettingsSaved={reloadPaymentSettings}
+              teamActor={teamActor}
             />
           ) : activeTab === 'whatsapp' ? (
             <WhatsAppAdminTab />
           ) : activeTab === 'support' ? (
-            <SupportAdminTab />
+            <SupportAdminTab teamActor={teamActor} />
           ) : activeTab === 'customRequests' ? (
-            <CustomRequestsAdminTab />
+            <CustomRequestsAdminTab teamActor={teamActor} />
           ) : activeTab === 'testimonials' ? (
             <TestimonialsAdminTab />
           ) : activeTab === 'users' ? (
             <UsersAdminTab />
           ) : activeTab === 'bookings' ? (
-            <BookingsAdminTab />
+            <BookingsAdminTab teamActor={teamActor} />
           ) : activeTab === 'promoCodes' ? (
             <PromoCodesAdminTab />
           ) : activeTab === 'analytics' ? (
             <AnalyticsAdminTab />
+          ) : activeTab === 'team' ? (
+            <TeamAdminTab />
           ) : activeTab === 'packages' ? (
             <SiteSettingsTab
               key="tab-packages"

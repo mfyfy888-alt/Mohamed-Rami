@@ -22,9 +22,14 @@ import {
   type SupportTicketStatus,
 } from '../../lib/supportService';
 import {buildWhatsAppUrl} from '../../lib/whatsappService';
+import {logTeamAction, type TeamActor} from '../../lib/teamService';
 import {WhatsAppIcon} from '../SocialIcons';
 
-export const SupportAdminTab: React.FC = () => {
+interface SupportAdminTabProps {
+  teamActor?: TeamActor | null;
+}
+
+export const SupportAdminTab: React.FC<SupportAdminTabProps> = ({teamActor}) => {
   const {lang} = useLanguage();
   const [tickets, setTickets] = useState<SupportTicketDoc[]>([]);
   const [loading, setLoading] = useState(true);
@@ -97,6 +102,7 @@ export const SupportAdminTab: React.FC = () => {
     try {
       await updateSupportTicketStatusAdmin(ticket.id, status);
       setTickets((prev) => prev.map((t) => (t.id === ticket.id ? {...t, status} : t)));
+      void logTeamAction(teamActor, `تغيير حالة تذكرة دعم → ${SUPPORT_STATUS_META[status]?.ar || status}`, ticket.name);
       setFeedback({
         type: 'success',
         text: lang === 'ar' ? 'تم تحديث حالة التذكرة.' : 'Ticket status updated.',
@@ -148,6 +154,7 @@ export const SupportAdminTab: React.FC = () => {
       );
       setReplyDrafts((prev) => ({...prev, [ticket.id]: ''}));
       setOpenReplyId(null);
+      void logTeamAction(teamActor, 'رد على تذكرة دعم فني', ticket.name);
       setFeedback({
         type: 'success',
         text:
@@ -175,6 +182,7 @@ export const SupportAdminTab: React.FC = () => {
       await deleteSupportTicketAdmin(id);
       setTickets((prev) => prev.filter((t) => t.id !== id));
       setConfirmDeleteId(null);
+      void logTeamAction(teamActor, 'حذف تذكرة دعم فني', id);
       setFeedback({
         type: 'success',
         text: lang === 'ar' ? 'تم حذف تذكرة الدعم.' : 'Support ticket deleted.',

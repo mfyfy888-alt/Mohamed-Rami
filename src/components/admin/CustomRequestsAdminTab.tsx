@@ -18,10 +18,16 @@ import {
 } from '../../lib/customRequestsService';
 import {buildWhatsAppUrl} from '../../lib/whatsappService';
 import {WhatsAppIcon} from '../SocialIcons';
+import {logTeamAction, type TeamActor} from '../../lib/teamService';
 
 const STATUS_LIST: CustomRequestStatus[] = ['new', 'contacted', 'in_progress', 'closed'];
 
-export const CustomRequestsAdminTab: React.FC = () => {
+interface CustomRequestsAdminTabProps {
+  teamActor?: TeamActor | null;
+}
+
+export const CustomRequestsAdminTab: React.FC<CustomRequestsAdminTabProps> = ({teamActor}) => {
+  const canDelete = !teamActor || teamActor.role === 'owner';
   const {lang} = useLanguage();
   const [requests, setRequests] = useState<CustomRequestDoc[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,6 +81,11 @@ export const CustomRequestsAdminTab: React.FC = () => {
     try {
       await updateCustomRequestStatusAdmin(req.id, status);
       setRequests((prev) => prev.map((r) => (r.id === req.id ? {...r, status} : r)));
+      void logTeamAction(
+        teamActor,
+        `تحديث طلب مخصص → ${CUSTOM_REQUEST_STATUS_META[status]?.ar || status}`,
+        req.name,
+      );
       setFeedback({
         type: 'success',
         text: lang === 'ar' ? 'تم تحديث حالة الطلب.' : 'Request status updated.',
@@ -260,7 +271,7 @@ export const CustomRequestsAdminTab: React.FC = () => {
                       <span>{lang === 'ar' ? 'رد واتساب' : 'Reply'}</span>
                     </a>
 
-                    {confirmDeleteId === req.id ? (
+                    {canDelete && (confirmDeleteId === req.id ? (
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
@@ -287,7 +298,7 @@ export const CustomRequestsAdminTab: React.FC = () => {
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
-                    )}
+                    ))}
                   </div>
                 </div>
 

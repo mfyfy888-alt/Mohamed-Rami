@@ -440,60 +440,98 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["type", "label", "count", "updatedAt"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Invited studio team member authorized to access role-scoped admin dashboard sections.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 180 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "role": { "type": "string", "enum": ["manager", "support", "developer"] },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "phone", "role", "active", "notes", "createdAt", "updatedAt"]
+    },
+    "TeamLog": {
+      "title": "TeamLog",
+      "description": "Immutable activity audit entry recording actions taken by team members inside /admin.",
+      "type": "object",
+      "properties": {
+        "actorEmail": { "type": "string", "format": "email", "minLength": 5, "maxLength": 180 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["owner", "manager", "support", "developer"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "target": { "type": "string", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorEmail", "actorName", "actorRole", "action", "target", "createdAt"]
     }
   },
   "firestore": {
     "/projects/{projectId}": {
       "schema": { "$ref": "#/entities/Project" },
-      "description": "Portfolio projects. Public visitors may read only documents with published == true. Only verified admin may list drafts, create, update, or delete."
+      "description": "Portfolio projects. Public visitors may read only documents with published == true. Only verified owner, manager, or developer may list drafts, create, or update; owner only may delete."
     },
     "/settings/{settingsId}": {
       "schema": { "$ref": "#/entities/SiteSettings" },
-      "description": "Singleton documents at /settings/site and /settings/payment (publicly readable) plus admin-only /settings/whatsapp. Writable only by verified admin."
+      "description": "Singleton documents at /settings/site and /settings/payment (publicly readable) plus owner-only /settings/whatsapp. Writable only by verified owner."
     },
     "/paymentRequests/{requestId}": {
       "schema": { "$ref": "#/entities/PaymentRequest" },
-      "description": "Client payment confirmations containing PII. Only signed-in clients may CREATE validated pending requests; only verified admin may read, list, update status, or delete."
+      "description": "Client payment confirmations containing PII. Only signed-in clients may CREATE validated pending requests; owner/manager/support/developer read with role-scoped update permissions; owner only deletes."
     },
     "/paymentStatuses/{requestId}": {
       "schema": { "$ref": "#/entities/PaymentStatus" },
-      "description": "PII-free status mirror for live client order tracking by exact requestId. List queries are forbidden; only verified admin may update or delete."
+      "description": "PII-free status mirror for live client order tracking by exact requestId. List queries are forbidden; role-scoped updates for owner/manager/developer; owner only deletes."
     },
     "/supportTickets/{ticketId}": {
       "schema": { "$ref": "#/entities/SupportTicket" },
-      "description": "Public technical support tickets containing PII. Visitors may create validated new tickets atomically paired with /supportReplies/{ticketId}; only verified admin may read, list, update status/reply, or delete."
+      "description": "Public technical support tickets containing PII. Visitors may create validated new tickets atomically paired with /supportReplies/{ticketId}; owner/manager/support read, reply, update, or resolve-delete."
     },
     "/supportReplies/{ticketId}": {
       "schema": { "$ref": "#/entities/SupportReply" },
-      "description": "PII-free mirror for real-time admin support replies fetched by exact unguessable ticketId. List queries are forbidden; only verified admin may update or delete."
+      "description": "PII-free mirror for real-time admin support replies fetched by exact unguessable ticketId. List queries for owner/manager/support."
     },
     "/testimonials/{testimonialId}": {
       "schema": { "$ref": "#/entities/Testimonial" },
-      "description": "Client reviews. Public visitors may read only published == true; only verified admin may create, update, or delete."
+      "description": "Client reviews. Public visitors may read only published == true; owner/manager manage all; owner only deletes."
     },
     "/customRequests/{requestId}": {
       "schema": { "$ref": "#/entities/CustomRequest" },
-      "description": "Custom project requests containing PII. Visitors may create validated new requests; only verified admin may read, list, update status, or delete."
+      "description": "Custom project requests containing PII. Visitors may create validated new requests; owner/manager/support read and update status; owner only deletes."
     },
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Signed-in client profiles. Users may read/write only their own profile; only verified admin may list or delete all client profiles."
+      "description": "Signed-in client profiles. Users may read/write only their own profile; owner/manager may list profiles; owner only deletes."
     },
     "/bookings/{bookingId}": {
       "schema": { "$ref": "#/entities/Booking" },
-      "description": "Consultation call bookings. Clients read their own via clientUid; admin manages all."
+      "description": "Consultation call bookings. Clients read their own via clientUid; owner/manager/support manage bookings; owner only deletes."
     },
     "/promoCodes/{codeId}": {
       "schema": { "$ref": "#/entities/PromoCode" },
-      "description": "Discount coupons. Public may GET a single entered code; admin lists and manages all."
+      "description": "Discount coupons. Public may GET a single entered code; owner lists and manages all."
     },
     "/blogPosts/{postId}": {
       "schema": { "$ref": "#/entities/BlogPost" },
-      "description": "Bilingual technical blog posts. Public reads published posts; admin manages all."
+      "description": "Bilingual technical blog posts. Public reads published posts; owner manages all."
     },
     "/analyticsStats/{statId}": {
       "schema": { "$ref": "#/entities/AnalyticsStat" },
-      "description": "Compact event counters incremented on discrete actions. Admin lists all."
+      "description": "Compact event counters incremented on discrete actions. Owner lists all."
+    },
+    "/teamMembers/{memberEmail}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Agency team members indexed by lowercase verified email. Owner manages all; members may read only their own doc."
+    },
+    "/teamLogs/{logId}": {
+      "schema": { "$ref": "#/entities/TeamLog" },
+      "description": "Immutable team activity audit log. Active team members may create entries for themselves; owner reads and deletes."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminMarker" },

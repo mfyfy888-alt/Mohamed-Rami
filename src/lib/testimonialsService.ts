@@ -5,12 +5,14 @@ import {
   doc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import {OperationType, db, handleFirestoreError} from './firebase';
 import {cachedFetch, invalidateCache} from './readCache';
@@ -73,6 +75,29 @@ export async function fetchPublishedTestimonials(options?: {
       }
     },
     {force: options?.force},
+  );
+}
+
+export function subscribePublishedTestimonials(
+  onUpdate: (items: TestimonialDoc[]) => void,
+): Unsubscribe {
+  const q = query(
+    collection(db, 'testimonials'),
+    where('published', '==', true),
+    limit(24),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      invalidateCache(TESTIMONIALS_CACHE_KEY);
+      const list = snap.docs
+        .map((d) => mapDoc(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => a.order - b.order);
+      onUpdate(list);
+    },
+    () => {
+      // Gracefully keep current list on transient snapshot errors
+    },
   );
 }
 

@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import {
   ArrowLeft,
@@ -14,7 +14,6 @@ import {
   UI_TEXT,
   type ProjectGalleryItem,
 } from '../data/portfolioData';
-import {fetchPublishedProjectBySlug, type FirestoreProject} from '../lib/portfolioService';
 import {trackAnalyticsEvent} from '../lib/analyticsService';
 import {useLanguage} from '../context/LanguageContext';
 import {useSiteData} from '../context/SiteDataContext';
@@ -27,41 +26,24 @@ import {Reveal} from '../components/Reveal';
 export const ProjectDetailsPage: React.FC = () => {
   const {slug} = useParams<{slug: string}>();
   const {lang, isRTL} = useLanguage();
-  const {buildDynamicWhatsAppUrl} = useSiteData();
-  const [project, setProject] = useState<FirestoreProject | null>(null);
-  const [loading, setLoading] = useState(true);
+  const {projects, projectsLoaded, buildDynamicWhatsAppUrl} = useSiteData();
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
   const [lightboxItem, setLightboxItem] = useState<ProjectGalleryItem | null>(null);
+  const trackedSlugRef = useRef<string | null>(null);
   const BackArrow = isRTL ? ArrowRight : ArrowLeft;
 
+  const project = useMemo(
+    () => (slug ? projects.find((p) => p.slug === slug) ?? null : null),
+    [projects, slug],
+  );
+  const loading = Boolean(slug) && !projectsLoaded;
+
   useEffect(() => {
-    let active = true;
-    if (!slug) {
-      setLoading(false);
-      return;
+    if (project && trackedSlugRef.current !== project.slug) {
+      trackedSlugRef.current = project.slug;
+      trackAnalyticsEvent('project_view', project.slug, project.name.ar || project.name.en, true);
     }
-
-    setLoading(true);
-    fetchPublishedProjectBySlug(slug)
-      .then((found) => {
-        if (active) {
-          setProject(found);
-          if (found) {
-            trackAnalyticsEvent('project_view', found.slug, found.name.ar || found.name.en, true);
-          }
-        }
-      })
-      .catch(() => {
-        if (active) setProject(null);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [slug]);
+  }, [project]);
 
   const projectJsonLd = project
     ? {

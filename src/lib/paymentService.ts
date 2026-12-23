@@ -577,30 +577,37 @@ export async function updatePaymentProjectStageAdmin(
 export async function updatePaymentDeliveryAdmin(
   request: PaymentRequestDoc,
   delivery: {deliveryUrl: string; deliveryNotes: string},
+  options?: {preserveStatus?: boolean},
 ): Promise<{deliveryUrl: string; deliveryNotes: string}> {
   const path = `paymentRequests/${request.id}`;
   const cleanUrl = sanitizeSafeExternalUrl(delivery.deliveryUrl, 500);
   const cleanNotes = delivery.deliveryNotes.trim().slice(0, 1000);
+  const preserveStatus = Boolean(options?.preserveStatus);
   try {
     const statusRef = doc(db, 'paymentStatuses', request.id);
     const statusSnap = await getDoc(statusRef);
     const batch = writeBatch(db);
     const now = serverTimestamp();
 
-    batch.update(doc(db, 'paymentRequests', request.id), {
+    const reqPatch: Record<string, unknown> = {
       deliveryUrl: cleanUrl,
       deliveryNotes: cleanNotes,
-      status: 'completed',
       projectStage: 'delivered',
       updatedAt: now,
-    });
+    };
+    const statusPatch: Record<string, unknown> = {
+      projectStage: 'delivered',
+      updatedAt: now,
+    };
+    if (!preserveStatus) {
+      reqPatch.status = 'completed';
+      statusPatch.status = 'completed';
+    }
+
+    batch.update(doc(db, 'paymentRequests', request.id), reqPatch);
 
     if (statusSnap.exists()) {
-      batch.update(statusRef, {
-        status: 'completed',
-        projectStage: 'delivered',
-        updatedAt: now,
-      });
+      batch.update(statusRef, statusPatch);
     } else {
       batch.set(statusRef, {
         packageId: request.packageId || 'custom',

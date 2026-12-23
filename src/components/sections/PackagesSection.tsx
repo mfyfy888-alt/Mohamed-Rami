@@ -68,6 +68,13 @@ export const PackagesSection: React.FC = () => {
   const {user, openAuthModal} = useClientAuth();
   const [searchParams] = useSearchParams();
   const [selectedPkg, setSelectedPkg] = useState<PackageItem | null>(null);
+  const activeSelectedPkg = useMemo(
+    () =>
+      selectedPkg
+        ? settings.packages.find((p) => p.id === selectedPkg.id) || selectedPkg
+        : null,
+    [selectedPkg, settings.packages],
+  );
   const [guideOpen, setGuideOpen] = useState(false);
   const [customModalOpen, setCustomModalOpen] = useState(false);
   const [comparisonOpen, setComparisonOpen] = useState(false);
@@ -832,22 +839,22 @@ export const PackagesSection: React.FC = () => {
         </div>
       </div>
 
-      {user && selectedPkg && (
+      {user && activeSelectedPkg && (
         <PaymentModal
-          pkg={selectedPkg}
+          pkg={activeSelectedPkg}
           onClose={() => setSelectedPkg(null)}
           onSubmitted={(requestId) => {
-            const orig = selectedPkg.showPrice
-              ? formatPackagePrice(selectedPkg.price, lang)
+            const orig = activeSelectedPkg.showPrice
+              ? formatPackagePrice(activeSelectedPkg.price, lang)
               : '';
             const disc =
-              selectedPkg.showPrice && selectedPkg.discountEnabled
-                ? formatPackagePrice(selectedPkg.discountPrice, lang)
+              activeSelectedPkg.showPrice && activeSelectedPkg.discountEnabled
+                ? formatPackagePrice(activeSelectedPkg.discountPrice, lang)
                 : '';
             setTrackedIds((prev) => Array.from(new Set([requestId, ...prev])).slice(0, 3));
             setBookingConfirmation({
               requestId,
-              packageName: selectedPkg.name[lang],
+              packageName: activeSelectedPkg.name[lang],
               amount: disc || orig,
             });
           }}

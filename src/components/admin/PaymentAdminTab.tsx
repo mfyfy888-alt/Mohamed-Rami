@@ -46,10 +46,12 @@ import {
   type WhatsAppSettingsDoc,
   type WhatsAppTemplateKey,
 } from '../../lib/whatsappService';
+import {ROLE_META, logTeamAction, type TeamActor} from '../../lib/teamService';
 
 interface PaymentAdminTabProps {
   initialSettings: PaymentSettingsDoc;
   onSettingsSaved: () => Promise<void>;
+  teamActor?: TeamActor | null;
 }
 
 const METHOD_META: Record<PaymentMethod, {ar: string; en: string; color: string}> = {
@@ -90,9 +92,17 @@ const PROJECT_STAGE_OPTIONS: Array<{value: ProjectStage; ar: string; en: string}
 export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
   initialSettings,
   onSettingsSaved,
+  teamActor,
 }) => {
   const {lang} = useLanguage();
-  const [subTab, setSubTab] = useState<'requests' | 'config'>('config');
+  const perms = teamActor ? ROLE_META[teamActor.role] : ROLE_META.owner;
+  const canManageConfig = perms.canManagePaymentConfig;
+  const canVerify = perms.canVerifyPayments;
+  const canDeliver = perms.canUpdateDelivery;
+  const canDelete = !teamActor || teamActor.role === 'owner';
+  const [subTab, setSubTab] = useState<'requests' | 'config'>(
+    canManageConfig ? 'config' : 'requests',
+  );
 
   // Config state
   const [config, setConfig] = useState<Omit<PaymentSettingsDoc, 'updatedAt'>>({
@@ -155,7 +165,9 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
     const loadWa = async () => {
       try {
         const [tpl, gw] = await Promise.all([
-          fetchWhatsAppSettingsAdmin().catch(() => DEFAULT_WHATSAPP_SETTINGS),
+          canManageConfig
+            ? fetchWhatsAppSettingsAdmin().catch(() => DEFAULT_WHATSAPP_SETTINGS)
+            : Promise.resolve(DEFAULT_WHATSAPP_SETTINGS),
           fetchWhatsAppGatewayStatus(),
         ]);
         if (!active) return;
@@ -169,7 +181,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [canManageConfig]);
 
   const loadRequests = useCallback(async () => {
     setLoadingRequests(true);
@@ -325,6 +337,11 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
       await updatePaymentRequestStatusAdmin(req, status);
       const updatedReq: PaymentRequestDoc = {...req, status};
       setRequests((prev) => prev.map((r) => (r.id === req.id ? updatedReq : r)));
+      void logTeamAction(
+        teamActor,
+        `تحديث حالة طلب → ${STATUS_META[status].ar}`,
+        req.clientName,
+      );
 
       let waNote = '';
       let shouldOpenComposer = false;
@@ -425,19 +442,28 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
     setBusyId(req.id);
     setFeedback(null);
     try {
-      const saved = await updatePaymentDeliveryAdmin(req, {
-        deliveryUrl: trimmedUrl,
-        deliveryNotes: deliveryModal.deliveryNotes,
-      });
+      const saved = await updatePaymentDeliveryAdmin(
+        req,
+        {
+          deliveryUrl: trimmedUrl,
+          deliveryNotes: deliveryModal.deliveryNotes,
+        },
+        {preserveStatus: !canVerify},
+      );
       const updatedReq: PaymentRequestDoc = {
         ...req,
-        status: 'completed',
+        status: canVerify ? 'completed' : req.status,
         projectStage: 'delivered',
         deliveryUrl: saved.deliveryUrl,
         deliveryNotes: saved.deliveryNotes,
       };
       setRequests((prev) => prev.map((r) => (r.id === req.id ? updatedReq : r)));
       setDeliveryModal(null);
+      void logTeamAction(
+        teamActor,
+        canVerify ? 'تسليم المشروع وإغلاق الطلب' : 'رفع بيانات تسليم المشروع',
+        req.clientName,
+      );
 
       let waNote = '';
       let shouldOpenComposer = false;
@@ -472,7 +498,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
         }
       }
 
-      if (req.clientUid) {
+      if (canVerify && req.clientUid) {
         await deleteUserProfileAdmin(req.clientUid).catch(() => {});
       }
 
@@ -515,6 +541,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
         prev.map((r) => (r.id === req.id ? {...r, projectStage: stage} : r)),
       );
       const label = PROJECT_STAGE_OPTIONS.find((s) => s.value === stage)?.[lang] || stage;
+      void logTeamAction(teamActor, `تحديث مرحلة المشروع → ${label}`, req.clientName);
       setFeedback({
         type: 'success',
         text:
@@ -565,20 +592,22 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex gap-1 rounded-lg border border-[#6366F1]/18 bg-[#121A33] p-1">
-          <button
-            type="button"
-            onClick={() => {
-              setSubTab('config');
-              setFeedback(null);
-            }}
-            className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
-              subTab === 'config'
-                ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                : 'text-[#94A3B8] hover:text-[#818CF8]'
-            }`}
-          >
-            {lang === 'ar' ? 'إعدادات الدفع' : 'Payment Settings'}
-          </button>
+          {canManageConfig && (
+            <button
+              type="button"
+              onClick={() => {
+                setSubTab('config');
+                setFeedback(null);
+              }}
+              className={`h-9 rounded-md px-4 text-xs font-medium transition-colors cursor-pointer ${
+                subTab === 'config'
+                  ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                  : 'text-[#94A3B8] hover:text-[#818CF8]'
+              }`}
+            >
+              {lang === 'ar' ? 'إعدادات الدفع' : 'Payment Settings'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -892,7 +921,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                       <MessageSquare className="h-3.5 w-3.5" />
                       <span>{lang === 'ar' ? 'قالب جاهز' : 'Template'}</span>
                     </button>
-                    {req.status === 'verified' && (
+                    {canDeliver && req.status === 'verified' && (
                       <button
                         type="button"
                         disabled={isBusy}
@@ -905,7 +934,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                         </span>
                       </button>
                     )}
-                    {req.status !== 'verified' && (
+                    {canVerify && req.status !== 'verified' && (
                       <button
                         type="button"
                         disabled={isBusy}
@@ -924,7 +953,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                         </span>
                       </button>
                     )}
-                    {req.status !== 'rejected' && req.status !== 'completed' && (
+                    {canVerify && req.status !== 'rejected' && req.status !== 'completed' && (
                       <button
                         type="button"
                         disabled={isBusy}
@@ -935,7 +964,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                         <span>{lang === 'ar' ? 'رفض' : 'Reject'}</span>
                       </button>
                     )}
-                    {confirmDeleteId === req.id ? (
+                    {canDelete && (confirmDeleteId === req.id ? (
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
@@ -962,7 +991,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
-                    )}
+                    ))}
                   </div>
                 </div>
 
@@ -1029,7 +1058,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                       </span>
                       <div className="flex flex-wrap items-center gap-2">
                         <select
-                          disabled={isBusy}
+                          disabled={isBusy || !canDeliver}
                           value={
                             req.projectStage ||
                             (req.status === 'completed' ? 'delivered' : 'received')
@@ -1045,14 +1074,16 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
                             </option>
                           ))}
                         </select>
-                        <button
-                          type="button"
-                          onClick={() => openDeliveryModal(req)}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/12 px-2.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
-                        >
-                          <ExternalLink className="h-3 w-3" />
-                          <span>{lang === 'ar' ? 'بيانات التسليم' : 'Delivery Link'}</span>
-                        </button>
+                        {canDeliver && (
+                          <button
+                            type="button"
+                            onClick={() => openDeliveryModal(req)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/12 px-2.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            <span>{lang === 'ar' ? 'بيانات التسليم' : 'Delivery Link'}</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 

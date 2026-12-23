@@ -27,14 +27,51 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isValidEmailKey(key) {
+      return key is string
+        && key.size() >= 5
+        && key.size() <= 180
+        && key.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isOwner() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'mfyfy888@gmail.com';
+    }
+
+    function teamMemberPath() {
+      return /databases/$(database)/documents/teamMembers/$(request.auth.token.email.lower());
+    }
+
+    function hasActiveTeamDoc() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && exists(teamMemberPath())
+        && get(teamMemberPath()).data.active == true;
+    }
+
+    function isTeamWithRole(roles) {
+      return isOwner()
+        || (
+          isSignedIn()
+          && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          && ('manager' in roles)
+        )
+        || (hasActiveTeamDoc() && (get(teamMemberPath()).data.role in roles));
+    }
+
     function isAdmin() {
-      return isSignedIn() && (
-        (
-          request.auth.token.email_verified == true &&
-          request.auth.token.email == 'mfyfy888@gmail.com'
-        ) ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return isOwner()
+        || (
+          isSignedIn()
+          && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        )
+        || hasActiveTeamDoc();
     }
 
     function isLocalizedPair(obj, minLen, maxLen) {
@@ -665,14 +702,70 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidTeamMemberData(data) {
+      return data.keys().hasAll([
+          'email',
+          'name',
+          'phone',
+          'role',
+          'active',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'email',
+          'name',
+          'phone',
+          'role',
+          'active',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidEmailKey(data.email)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && isOptionalString(data.phone, 30)
+        && data.role is string && data.role in ['manager', 'support', 'developer']
+        && data.active is bool
+        && isOptionalString(data.notes, 240)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeamLogData(data) {
+      return data.keys().hasAll([
+          'actorEmail',
+          'actorName',
+          'actorRole',
+          'action',
+          'target',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'actorEmail',
+          'actorName',
+          'actorRole',
+          'action',
+          'target',
+          'createdAt'
+        ])
+        && isValidEmailKey(data.actorEmail)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.actorRole is string && data.actorRole in ['owner', 'manager', 'support', 'developer']
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && isOptionalString(data.target, 180)
+        && data.createdAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // /projects/{projectId}
     // Public visitors may read/list ONLY published projects.
     // Verified admin may read drafts, create, update, reorder, and delete.
     // -------------------------------------------------------------------------
     match /projects/{projectId} {
-      allow get: if isValidId(projectId) && (existing().published == true || isAdmin());
-      allow list: if existing().published == true || isAdmin();
+      allow get: if isValidId(projectId) && (existing().published == true || isTeamWithRole(['manager', 'developer']));
+      allow list: if existing().published == true || isTeamWithRole(['manager', 'developer']);
 
       allow create: if isSignedIn()
         && isValidId(projectId)
@@ -680,7 +773,7 @@ service cloud.firestore {
         && isValidProjectData(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && isAdmin();
+        && isTeamWithRole(['manager', 'developer']);
 
       allow update: if isSignedIn()
         && isValidId(projectId)
@@ -688,7 +781,7 @@ service cloud.firestore {
         && isValidProjectData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && isAdmin()
+        && isTeamWithRole(['manager', 'developer'])
         && (
           incoming().diff(existing()).affectedKeys().hasOnly([
             'slug',
@@ -714,7 +807,7 @@ service cloud.firestore {
           ])
         );
 
-      allow delete: if isSignedIn() && isValidId(projectId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(projectId) && isOwner();
     }
 
     // -------------------------------------------------------------------------
@@ -725,13 +818,13 @@ service cloud.firestore {
     match /settings/{settingsId} {
       allow get: if isValidId(settingsId) && (
         settingsId in ['site', 'payment'] ||
-        (settingsId == 'whatsapp' && isAdmin())
+        (settingsId == 'whatsapp' && isOwner())
       );
       allow list: if false;
 
       allow create: if isSignedIn()
         && isValidId(settingsId)
-        && isAdmin()
+        && isOwner()
         && incoming().updatedAt == request.time
         && (
           (settingsId == 'site' && isValidSiteSettingsData(incoming())) ||
@@ -741,7 +834,7 @@ service cloud.firestore {
 
       allow update: if isSignedIn()
         && isValidId(settingsId)
-        && isAdmin()
+        && isOwner()
         && incoming().updatedAt == request.time
         && (
           (
@@ -827,13 +920,22 @@ service cloud.firestore {
 
       allow update: if isSignedIn()
         && isValidId(requestId)
-        && isAdmin()
         && isValidPaymentRequestData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'projectStage', 'deliveryUrl', 'deliveryNotes', 'updatedAt']);
+        && (
+          (
+            isTeamWithRole(['manager'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'projectStage', 'deliveryUrl', 'deliveryNotes', 'updatedAt'])
+          ) ||
+          (
+            isTeamWithRole(['developer'])
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['projectStage', 'deliveryUrl', 'deliveryNotes', 'updatedAt'])
+          )
+        );
 
-      allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(requestId) && isOwner();
     }
 
     // -------------------------------------------------------------------------
@@ -854,18 +956,27 @@ service cloud.firestore {
             && incoming().createdAt == request.time
             && existsAfter(/databases/$(database)/documents/paymentRequests/$(requestId))
           ) ||
-          isAdmin()
+          isTeamWithRole(['manager'])
         );
 
       allow update: if isSignedIn()
         && isValidId(requestId)
-        && isAdmin()
         && isValidPaymentStatusData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'projectStage', 'updatedAt']);
+        && (
+          (
+            isTeamWithRole(['manager'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'projectStage', 'updatedAt'])
+          ) ||
+          (
+            isTeamWithRole(['developer'])
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['projectStage', 'updatedAt'])
+          )
+        );
 
-      allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(requestId) && isOwner();
     }
 
     // -------------------------------------------------------------------------
@@ -873,8 +984,8 @@ service cloud.firestore {
     // Authenticated clients store only their own profile; admin may list all.
     // -------------------------------------------------------------------------
     match /users/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isTeamWithRole(['manager']));
+      allow list: if isTeamWithRole(['manager']);
 
       allow create: if isSignedIn()
         && isValidId(uid)
@@ -901,7 +1012,7 @@ service cloud.firestore {
           'lastLoginAt'
         ]);
 
-      allow delete: if isSignedIn() && isValidId(uid) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(uid) && isTeamWithRole(['manager']);
     }
 
     // -------------------------------------------------------------------------
@@ -910,8 +1021,8 @@ service cloud.firestore {
     // Only verified admin may read, list, update status, or delete (PII protection).
     // -------------------------------------------------------------------------
     match /supportTickets/{ticketId} {
-      allow get: if isValidId(ticketId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(ticketId) && isTeamWithRole(['manager', 'support']);
+      allow list: if isTeamWithRole(['manager', 'support']);
 
       allow create: if isValidId(ticketId)
         && isValidSupportTicketData(incoming())
@@ -924,24 +1035,24 @@ service cloud.firestore {
 
       allow update: if isSignedIn()
         && isValidId(ticketId)
-        && isAdmin()
+        && isTeamWithRole(['manager', 'support'])
         && isValidSupportTicketData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'replyCount', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(ticketId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(ticketId) && isTeamWithRole(['manager', 'support']);
     }
 
     // -------------------------------------------------------------------------
     // /supportReplies/{ticketId}
     // PII-free mirror so visitors can receive real-time admin replies inside
     // the Support widget using their exact unguessable ticketId. List queries
-    // are strictly blocked.
+    // are restricted to owner/manager/support.
     // -------------------------------------------------------------------------
     match /supportReplies/{ticketId} {
       allow get: if isValidId(ticketId);
-      allow list: if isSignedIn() && isAdmin();
+      allow list: if isSignedIn() && isTeamWithRole(['manager', 'support']);
 
       allow create: if isValidId(ticketId)
         && isValidSupportReplyData(incoming())
@@ -956,7 +1067,7 @@ service cloud.firestore {
             && incoming().createdAt == request.time
             && existsAfter(/databases/$(database)/documents/supportTickets/$(ticketId))
           ) ||
-          isAdmin()
+          isTeamWithRole(['manager', 'support'])
         );
 
       allow update: if isValidId(ticketId)
@@ -966,7 +1077,7 @@ service cloud.firestore {
         && (
           (
             isSignedIn()
-            && isAdmin()
+            && isTeamWithRole(['manager', 'support'])
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status',
               'adminReply',
@@ -995,7 +1106,7 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isSignedIn() && isValidId(ticketId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(ticketId) && isTeamWithRole(['manager', 'support']);
     }
 
     // -------------------------------------------------------------------------
@@ -1005,10 +1116,10 @@ service cloud.firestore {
     match /testimonials/{testimonialId} {
       allow get: if isValidId(testimonialId) && (
         existing().published == true ||
-        isAdmin() ||
+        isTeamWithRole(['manager']) ||
         (isSignedIn() && existing().clientUid == request.auth.uid)
       );
-      allow list: if existing().published == true || isAdmin() || (isSignedIn() && existing().clientUid == request.auth.uid);
+      allow list: if existing().published == true || isTeamWithRole(['manager']) || (isSignedIn() && existing().clientUid == request.auth.uid);
 
       allow create: if isSignedIn()
         && isValidId(testimonialId)
@@ -1016,7 +1127,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          isAdmin() ||
+          isTeamWithRole(['manager']) ||
           (
             incoming().published == false
             && incoming().order == 0
@@ -1036,7 +1147,7 @@ service cloud.firestore {
 
       allow update: if isSignedIn()
         && isValidId(testimonialId)
-        && isAdmin()
+        && isTeamWithRole(['manager'])
         && isValidTestimonialData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
@@ -1050,17 +1161,17 @@ service cloud.firestore {
           'updatedAt'
         ]);
 
-      allow delete: if isSignedIn() && isValidId(testimonialId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(testimonialId) && isOwner();
     }
 
     // -------------------------------------------------------------------------
     // /customRequests/{requestId}
     // Public visitors may submit validated new custom project requests.
-    // Only verified admin may read, list, update status, or delete (PII protection).
+    // Owner/manager/support may read and update status; owner only deletes.
     // -------------------------------------------------------------------------
     match /customRequests/{requestId} {
-      allow get: if isValidId(requestId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(requestId) && isTeamWithRole(['manager', 'support']);
+      allow list: if isTeamWithRole(['manager', 'support']);
 
       allow create: if isValidId(requestId)
         && isValidCustomRequestData(incoming())
@@ -1070,23 +1181,23 @@ service cloud.firestore {
 
       allow update: if isSignedIn()
         && isValidId(requestId)
-        && isAdmin()
+        && isTeamWithRole(['manager', 'support'])
         && isValidCustomRequestData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(requestId) && isOwner();
     }
 
     // -------------------------------------------------------------------------
     // /bookings/{bookingId}
     // Visitors may book consultation slots; signed-in clients see their own;
-    // verified admin sees and manages all bookings.
+    // owner/manager/support see and update bookings; owner only deletes.
     // -------------------------------------------------------------------------
     match /bookings/{bookingId} {
-      allow get: if isValidId(bookingId) && (isAdmin() || (isSignedIn() && existing().clientUid == request.auth.uid));
-      allow list: if isAdmin() || (isSignedIn() && existing().clientUid == request.auth.uid);
+      allow get: if isValidId(bookingId) && (isTeamWithRole(['manager', 'support']) || (isSignedIn() && existing().clientUid == request.auth.uid));
+      allow list: if isTeamWithRole(['manager', 'support']) || (isSignedIn() && existing().clientUid == request.auth.uid);
 
       allow create: if isValidId(bookingId)
         && isValidBookingData(incoming())
@@ -1098,28 +1209,28 @@ service cloud.firestore {
 
       allow update: if isSignedIn()
         && isValidId(bookingId)
-        && isAdmin()
+        && isTeamWithRole(['manager', 'support'])
         && isValidBookingData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(bookingId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(bookingId) && isOwner();
     }
 
     // -------------------------------------------------------------------------
     // /promoCodes/{codeId}
     // Public may GET a single entered code (non-PII) to validate it;
-    // only verified admin may list, create, edit, or delete codes.
+    // only verified owner may list, create, edit, or delete codes.
     // Signed-in users may atomically increment usedCount by exactly 1 on active codes.
     // -------------------------------------------------------------------------
     match /promoCodes/{codeId} {
       allow get: if isValidId(codeId);
-      allow list: if isAdmin();
+      allow list: if isOwner();
 
       allow create: if isSignedIn()
         && isValidId(codeId)
-        && isAdmin()
+        && isOwner()
         && isValidPromoCodeData(incoming())
         && incoming().code == codeId
         && incoming().createdAt == request.time
@@ -1130,7 +1241,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isAdmin() ||
+          isOwner() ||
           (
             isSignedIn()
             && existing().active == true
@@ -1139,27 +1250,27 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isSignedIn() && isValidId(codeId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(codeId) && isOwner();
     }
 
     // -------------------------------------------------------------------------
     // /blogPosts/{postId}
-    // Public visitors read published articles; only verified admin manages all.
+    // Public visitors read published articles; only verified owner manages all.
     // -------------------------------------------------------------------------
     match /blogPosts/{postId} {
-      allow get: if isValidId(postId) && (existing().published == true || isAdmin());
-      allow list: if existing().published == true || isAdmin();
+      allow get: if isValidId(postId) && (existing().published == true || isOwner());
+      allow list: if existing().published == true || isOwner();
 
       allow create: if isSignedIn()
         && isValidId(postId)
-        && isAdmin()
+        && isOwner()
         && isValidBlogPostData(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
       allow update: if isSignedIn()
         && isValidId(postId)
-        && isAdmin()
+        && isOwner()
         && isValidBlogPostData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
@@ -1176,16 +1287,16 @@ service cloud.firestore {
           'updatedAt'
         ]);
 
-      allow delete: if isSignedIn() && isValidId(postId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(postId) && isOwner();
     }
 
     // -------------------------------------------------------------------------
     // /analyticsStats/{statId}
-    // Bounded anonymous event counters (increment by 1 only). Admin lists all.
+    // Bounded anonymous event counters (increment by 1 only). Owner lists all.
     // -------------------------------------------------------------------------
     match /analyticsStats/{statId} {
       allow get: if isValidId(statId);
-      allow list: if isAdmin();
+      allow list: if isOwner();
 
       allow create: if isValidId(statId)
         && isValidAnalyticsStatData(incoming())
@@ -1199,7 +1310,72 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'label', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(statId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(statId) && isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // /teamMembers/{memberEmail}
+    // Indexed strictly by lowercase verified email. Owner manages all;
+    // members may GET only their own document to read role/status.
+    // -------------------------------------------------------------------------
+    match /teamMembers/{memberEmail} {
+      allow get: if isSignedIn()
+        && request.auth.token.email_verified == true
+        && isValidEmailKey(memberEmail)
+        && (isOwner() || request.auth.token.email.lower() == memberEmail);
+      allow list: if isOwner();
+
+      allow create: if isSignedIn()
+        && isOwner()
+        && isValidEmailKey(memberEmail)
+        && isValidTeamMemberData(incoming())
+        && incoming().email == memberEmail
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isOwner()
+        && isValidEmailKey(memberEmail)
+        && isValidTeamMemberData(incoming())
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'phone',
+          'role',
+          'active',
+          'notes',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isOwner() && isValidEmailKey(memberEmail);
+    }
+
+    // -------------------------------------------------------------------------
+    // /teamLogs/{logId}
+    // Immutable team activity audit trail. Active team members append their own
+    // entries; only verified owner reads or clears logs.
+    // -------------------------------------------------------------------------
+    match /teamLogs/{logId} {
+      allow get: if isValidId(logId) && isOwner();
+      allow list: if isOwner();
+
+      allow create: if isSignedIn()
+        && isValidId(logId)
+        && isAdmin()
+        && isValidTeamLogData(incoming())
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && incoming().actorEmail == request.auth.token.email.lower()
+        && (
+          isOwner() ||
+          (hasActiveTeamDoc() && incoming().actorRole == get(teamMemberPath()).data.role)
+        )
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(logId) && isOwner();
     }
 
     // -------------------------------------------------------------------------

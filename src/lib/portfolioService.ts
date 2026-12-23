@@ -6,12 +6,14 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
   where,
   writeBatch,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import {
   FAQ_ITEMS,
@@ -293,6 +295,60 @@ export async function fetchSiteSettings(options?: {
       }
     },
     {force: options?.force},
+  );
+}
+
+export function subscribePublishedProjects(
+  onUpdate: (projects: FirestoreProject[]) => void,
+  onError?: () => void,
+): Unsubscribe {
+  const q = query(
+    collection(db, 'projects'),
+    where('published', '==', true),
+    limit(50),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      invalidateCache(PROJECTS_CACHE_KEY);
+      const list = snap.docs
+        .map((d) => mapDocToProject(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => a.order - b.order);
+      onUpdate(list);
+    },
+    () => {
+      onError?.();
+    },
+  );
+}
+
+export function subscribeSiteSettings(
+  onUpdate: (settings: SiteSettingsDoc | null) => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'settings', 'site'),
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      invalidateCache(SITE_SETTINGS_CACHE_KEY);
+      onUpdate({
+        contact: (data.contact as ContactSettings) || DEFAULT_SITE_SETTINGS.contact,
+        services: Array.isArray(data.services)
+          ? (data.services as ServiceItem[])
+          : DEFAULT_SITE_SETTINGS.services,
+        packages: Array.isArray(data.packages)
+          ? (data.packages as PackageItem[])
+          : DEFAULT_SITE_SETTINGS.packages,
+        faq: Array.isArray(data.faq) ? (data.faq as FaqItem[]) : DEFAULT_SITE_SETTINGS.faq,
+        updatedAt: (data.updatedAt as Timestamp) ?? null,
+      });
+    },
+    () => {
+      // Gracefully keep current settings on transient snapshot errors
+    },
   );
 }
 
