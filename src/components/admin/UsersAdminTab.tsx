@@ -11,6 +11,8 @@ import {
   Search,
   Users,
 } from 'lucide-react';
+import {collection, limit, onSnapshot, orderBy, query} from 'firebase/firestore';
+import {db} from '../../lib/firebase';
 import {fetchAllUsersAdmin, type UserProfileDoc} from '../../lib/userProfileService';
 
 function formatArabicDate(ts?: {toDate?: () => Date} | null): string {
@@ -46,8 +48,25 @@ export const UsersAdminTab: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void loadUsers();
-  }, [loadUsers]);
+    setLoading(true);
+    const unsub = onSnapshot(
+      query(collection(db, 'users'), orderBy('lastLoginAt', 'desc'), limit(200)),
+      (snap) => {
+        setUsers(
+          snap.docs.map((d) => ({
+            uid: d.id,
+            ...(d.data() as Omit<UserProfileDoc, 'uid'>),
+          })),
+        );
+        setError(null);
+        setLoading(false);
+      },
+      () => {
+        setLoading(false);
+      },
+    );
+    return unsub;
+  }, []);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

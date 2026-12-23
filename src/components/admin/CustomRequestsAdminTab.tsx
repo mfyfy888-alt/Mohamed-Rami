@@ -7,6 +7,8 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import {collection, limit, onSnapshot, orderBy, query} from 'firebase/firestore';
+import {db} from '../../lib/firebase';
 import {useLanguage} from '../../context/LanguageContext';
 import {
   CUSTOM_REQUEST_STATUS_META,
@@ -27,7 +29,7 @@ interface CustomRequestsAdminTabProps {
 }
 
 export const CustomRequestsAdminTab: React.FC<CustomRequestsAdminTabProps> = ({teamActor}) => {
-  const canDelete = !teamActor || teamActor.role === 'owner';
+  const canDelete = true;
   const {lang} = useLanguage();
   const [requests, setRequests] = useState<CustomRequestDoc[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,8 +58,24 @@ export const CustomRequestsAdminTab: React.FC<CustomRequestsAdminTabProps> = ({t
   }, [lang]);
 
   useEffect(() => {
-    void loadRequests();
-  }, [loadRequests]);
+    setLoading(true);
+    const unsub = onSnapshot(
+      query(collection(db, 'customRequests'), orderBy('createdAt', 'desc'), limit(150)),
+      (snap) => {
+        setRequests(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<CustomRequestDoc, 'id'>),
+          })),
+        );
+        setLoading(false);
+      },
+      () => {
+        setLoading(false);
+      },
+    );
+    return unsub;
+  }, []);
 
   const counts = useMemo(
     () => ({

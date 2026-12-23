@@ -133,7 +133,7 @@
       "properties": {
         "contact": {
           "type": "object",
-          "description": "Public contact links: whatsappNumberIntl, phoneDisplay, facebookUrl, defaultWhatsappMessage."
+          "description": "Public contact links: whatsappNumberIntl, phoneDisplay, optional supportWhatsappNumberIntl, optional supportPhoneDisplay, facebookUrl, defaultWhatsappMessage."
         },
         "services": {
           "type": "array",

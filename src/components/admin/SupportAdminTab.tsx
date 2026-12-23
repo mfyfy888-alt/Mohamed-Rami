@@ -10,6 +10,8 @@ import {
   Send,
   Trash2,
 } from 'lucide-react';
+import {collection, limit, onSnapshot, orderBy, query} from 'firebase/firestore';
+import {db} from '../../lib/firebase';
 import {useLanguage} from '../../context/LanguageContext';
 import {
   ISSUE_TYPE_LABELS,
@@ -61,8 +63,24 @@ export const SupportAdminTab: React.FC<SupportAdminTabProps> = ({teamActor}) => 
   }, [lang]);
 
   useEffect(() => {
-    void loadTickets();
-  }, [loadTickets]);
+    setLoading(true);
+    const unsub = onSnapshot(
+      query(collection(db, 'supportTickets'), orderBy('createdAt', 'desc'), limit(150)),
+      (snap) => {
+        setTickets(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<SupportTicketDoc, 'id'>),
+          })),
+        );
+        setLoading(false);
+      },
+      () => {
+        setLoading(false);
+      },
+    );
+    return unsub;
+  }, []);
 
   useEffect(() => {
     const onAutoDeleted = (evt: Event) => {

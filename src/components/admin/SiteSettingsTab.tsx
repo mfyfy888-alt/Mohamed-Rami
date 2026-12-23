@@ -265,6 +265,62 @@ export const SiteSettingsTab: React.FC<SiteSettingsTabProps> = ({
             </div>
           </div>
 
+          <div className="rounded-xl border border-[#25D366]/25 bg-[#25D366]/5 p-4 space-y-3">
+            <div>
+              <h3 className="text-xs font-bold text-[#25D366]">
+                {lang === 'ar'
+                  ? 'رقم واتساب بيزنس الخاص بالدعم الفني (اختياري)'
+                  : 'Dedicated Support WhatsApp Business Number (optional)'}
+              </h3>
+              <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+                {lang === 'ar'
+                  ? 'أي عميل يضغط على واتساب داخل زر الدعم الفني أو تجديد دعم الباقة هيتوجّه مباشرة للرقم ده فوراً بدون ريفرش. لو سبته فاضي هيستخدم رقم التواصل الأساسي تلقائياً.'
+                  : 'Clients clicking WhatsApp inside Support or support-renewal buttons go straight to this number live with no refresh. Leave empty to use the main number.'}
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#E2E8F0]">
+                  {lang === 'ar'
+                    ? 'رقم واتساب بيزنس للدعم (دولي بدون +)'
+                    : 'Support WhatsApp Business (intl, no +)'}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={contact.supportWhatsappNumberIntl || ''}
+                  onChange={(e) => {
+                    setDirty(true);
+                    setContact({
+                      ...contact,
+                      supportWhatsappNumberIntl: e.target.value.replace(/[^\d]/g, ''),
+                    });
+                  }}
+                  placeholder="201xxxxxxxxx"
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#E2E8F0]">
+                  {lang === 'ar'
+                    ? 'رقم الدعم المعروض للعميل'
+                    : 'Support Display Phone'}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={contact.supportPhoneDisplay || ''}
+                  onChange={(e) => {
+                    setDirty(true);
+                    setContact({...contact, supportPhoneDisplay: e.target.value});
+                  }}
+                  placeholder="01xxxxxxxxx"
+                  className={fieldClass}
+                />
+              </div>
+            </div>
+          </div>
+
           <div>
             <label className="mb-1.5 block text-xs font-medium text-[#E2E8F0]">
               {lang === 'ar' ? 'رابط صفحة فيسبوك' : 'Facebook URL'}

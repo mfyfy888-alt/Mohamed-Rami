@@ -61,7 +61,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
   hideTrigger = false,
 }) => {
   const {lang} = useLanguage();
-  const {buildDynamicWhatsAppUrl} = useSiteData();
+  const {buildSupportWhatsAppUrl, supportPhoneDisplay} = useSiteData();
   const {user} = useClientAuth();
   const {pathname} = useLocation();
   const {
@@ -358,7 +358,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
     }
   };
 
-  const waSupportUrl = buildDynamicWhatsAppUrl(
+  const waSupportUrl = buildSupportWhatsAppUrl(
     ticketId
       ? lang === 'ar'
         ? `السلام عليكم، فتحت طلب دعم فني رقم (${ticketId})\nالاسم: ${name}\nالنوع: ${ISSUE_TYPE_LABELS[issueType].ar}\nالتفاصيل: ${message}`
@@ -604,7 +604,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                                     thread.resolutionFeedback === 'not_resolved');
                                 const isSubmittingFeedback = feedbackBusyId === thread.id;
                                 const threadErr = feedbackError[thread.id];
-                                const followUpWaUrl = buildDynamicWhatsAppUrl(
+                                const followUpWaUrl = buildSupportWhatsAppUrl(
                                   lang === 'ar'
                                     ? `السلام عليكم، بخصوص تذكرة الدعم رقم (${thread.id}) — المشكلة لسه محتاجة متابعة.`
                                     : `Hello, regarding support ticket (${thread.id}) — the issue still needs follow-up.`,
@@ -854,7 +854,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                           </span>
                         </div>
                         <a
-                          href={buildDynamicWhatsAppUrl(
+                          href={buildSupportWhatsAppUrl(
                             lang === 'ar'
                               ? `مرحباً، انتهت مدة الدعم الفني لباقة "${packageSupportSummary.packageName}" (رقم الطلب: ${packageSupportSummary.orderId}) وأرغب في تجديد الدعم الفني.`
                               : `Hello, my support window for "${packageSupportSummary.packageName}" (#${packageSupportSummary.orderId}) has expired and I'd like to renew support.`,
@@ -865,7 +865,9 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                         >
                           <WhatsAppIcon className="h-3.5 w-3.5" />
                           <span>
-                            {lang === 'ar' ? 'تجديد الدعم عبر واتساب' : 'Renew support on WhatsApp'}
+                            {lang === 'ar'
+                              ? `تجديد الدعم عبر واتساب (${supportPhoneDisplay})`
+                              : `Renew support on WhatsApp (${supportPhoneDisplay})`}
                           </span>
                         </a>
                       </div>

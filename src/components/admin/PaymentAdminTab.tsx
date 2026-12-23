@@ -19,6 +19,8 @@ import {
   XCircle,
   ZoomIn,
 } from 'lucide-react';
+import {collection, limit, onSnapshot, orderBy, query} from 'firebase/firestore';
+import {db} from '../../lib/firebase';
 import {useLanguage} from '../../context/LanguageContext';
 import {
   deletePaymentRequestAdmin,
@@ -99,7 +101,7 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
   const canManageConfig = perms.canManagePaymentConfig;
   const canVerify = perms.canVerifyPayments;
   const canDeliver = perms.canUpdateDelivery;
-  const canDelete = !teamActor || teamActor.role === 'owner';
+  const canDelete = true;
   const [subTab, setSubTab] = useState<'requests' | 'config'>(
     canManageConfig ? 'config' : 'requests',
   );
@@ -202,8 +204,39 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
   }, [lang]);
 
   useEffect(() => {
-    void loadRequests();
-  }, [loadRequests]);
+    setConfig({
+      vodafoneEnabled: initialSettings.vodafoneEnabled,
+      vodafoneNumber: initialSettings.vodafoneNumber,
+      vodafoneHolder: initialSettings.vodafoneHolder,
+      etisalatEnabled: initialSettings.etisalatEnabled,
+      etisalatNumber: initialSettings.etisalatNumber,
+      etisalatHolder: initialSettings.etisalatHolder,
+      instapayEnabled: initialSettings.instapayEnabled,
+      instapayHandle: initialSettings.instapayHandle,
+      instapayLink: initialSettings.instapayLink,
+      instapayHolder: initialSettings.instapayHolder,
+    });
+  }, [initialSettings]);
+
+  useEffect(() => {
+    setLoadingRequests(true);
+    const unsub = onSnapshot(
+      query(collection(db, 'paymentRequests'), orderBy('createdAt', 'desc'), limit(100)),
+      (snap) => {
+        setRequests(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<PaymentRequestDoc, 'id'>),
+          })),
+        );
+        setLoadingRequests(false);
+      },
+      () => {
+        setLoadingRequests(false);
+      },
+    );
+    return unsub;
+  }, []);
 
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();

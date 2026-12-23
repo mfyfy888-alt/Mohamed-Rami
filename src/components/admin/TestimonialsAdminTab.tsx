@@ -13,6 +13,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {collection, limit, onSnapshot, orderBy, query} from 'firebase/firestore';
+import {db} from '../../lib/firebase';
 import {useLanguage} from '../../context/LanguageContext';
 import {
   createTestimonialAdmin,
@@ -64,8 +66,24 @@ export const TestimonialsAdminTab: React.FC = () => {
   }, [lang]);
 
   useEffect(() => {
-    void loadItems();
-  }, [loadItems]);
+    setLoading(true);
+    const unsub = onSnapshot(
+      query(collection(db, 'testimonials'), orderBy('order', 'asc'), limit(100)),
+      (snap) => {
+        setItems(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<TestimonialDoc, 'id'>),
+          })),
+        );
+        setLoading(false);
+      },
+      () => {
+        setLoading(false);
+      },
+    );
+    return unsub;
+  }, []);
 
   const openNewForm = () => {
     setEditingId(null);

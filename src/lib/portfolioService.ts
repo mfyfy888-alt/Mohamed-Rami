@@ -68,6 +68,8 @@ export interface ProjectDraftInput {
 export interface ContactSettings {
   whatsappNumberIntl: string;
   phoneDisplay: string;
+  supportWhatsappNumberIntl?: string;
+  supportPhoneDisplay?: string;
   facebookUrl: string;
   defaultWhatsappMessage: LocalizedText;
 }
@@ -84,6 +86,8 @@ export const DEFAULT_SITE_SETTINGS: SiteSettingsDoc = {
   contact: {
     whatsappNumberIntl: SITE_CONFIG.contact.whatsappNumberIntl,
     phoneDisplay: SITE_CONFIG.contact.phoneDisplay,
+    supportWhatsappNumberIntl: '',
+    supportPhoneDisplay: '',
     facebookUrl: SITE_CONFIG.contact.facebookUrl,
     defaultWhatsappMessage: SITE_CONFIG.contact.defaultWhatsappMessage,
   },
@@ -466,6 +470,10 @@ export async function saveSiteSettingsAdmin(
   const cleanContact: ContactSettings = {
     whatsappNumberIntl: settings.contact.whatsappNumberIntl.replace(/[^\d]/g, '').slice(0, 20),
     phoneDisplay: settings.contact.phoneDisplay.trim().slice(0, 25),
+    supportWhatsappNumberIntl: (settings.contact.supportWhatsappNumberIntl || '')
+      .replace(/[^\d]/g, '')
+      .slice(0, 20),
+    supportPhoneDisplay: (settings.contact.supportPhoneDisplay || '').trim().slice(0, 25),
     facebookUrl: sanitizeSafeUrl(settings.contact.facebookUrl, 300),
     defaultWhatsappMessage: {
       ar: settings.contact.defaultWhatsappMessage.ar.trim().slice(0, 300),

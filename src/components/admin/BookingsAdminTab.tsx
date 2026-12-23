@@ -1,5 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {AlertCircle, Calendar, CheckCircle2, Loader2, RefreshCw, Trash2} from 'lucide-react';
+import {collection, limit, onSnapshot, orderBy, query} from 'firebase/firestore';
+import {db} from '../../lib/firebase';
 import {useLanguage} from '../../context/LanguageContext';
 import {useSiteData} from '../../context/SiteDataContext';
 import {
@@ -25,7 +27,7 @@ interface BookingsAdminTabProps {
 }
 
 export const BookingsAdminTab: React.FC<BookingsAdminTabProps> = ({teamActor}) => {
-  const canDelete = !teamActor || teamActor.role === 'owner';
+  const canDelete = true;
   const {lang} = useLanguage();
   const {buildDynamicWhatsAppUrl} = useSiteData();
   const [bookings, setBookings] = useState<BookingDoc[]>([]);
@@ -49,8 +51,24 @@ export const BookingsAdminTab: React.FC<BookingsAdminTabProps> = ({teamActor}) =
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    setLoading(true);
+    const unsub = onSnapshot(
+      query(collection(db, 'bookings'), orderBy('createdAt', 'desc'), limit(100)),
+      (snap) => {
+        setBookings(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<BookingDoc, 'id'>),
+          })),
+        );
+        setLoading(false);
+      },
+      () => {
+        setLoading(false);
+      },
+    );
+    return unsub;
+  }, []);
 
   useEffect(() => {
     let active = true;

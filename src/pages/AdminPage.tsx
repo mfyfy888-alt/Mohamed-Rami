@@ -10,7 +10,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import {collection, limit, onSnapshot, query, where} from 'firebase/firestore';
+import {collection, doc, limit, onSnapshot, orderBy, query, where} from 'firebase/firestore';
 import {
   AlertCircle,
   AlertTriangle,
@@ -72,9 +72,11 @@ import {TeamAdminTab} from '../components/admin/TeamAdminTab';
 import {
   ROLE_META,
   logTeamAction,
+  normalizeEmailKey,
   resolveTeamAccess,
   type AdminTabKey,
   type TeamActor,
+  type TeamMemberDoc,
 } from '../lib/teamService';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -218,6 +220,103 @@ export const AdminPage: React.FC = () => {
     });
     return unsubscribe;
   }, [verifyAdminAndLoad]);
+
+  // Real-time access sync for non-owner team members:
+  // instantly pauses, deletes, reactivates, or switches role/tabs with zero refresh!
+  useEffect(() => {
+    if (!user || !user.emailVerified || !user.email) return;
+    if (gateStatus !== 'authorized' && !(gateStatus === 'denied' && accessInactive)) return;
+    if (teamActor?.role === 'owner') return;
+
+    const emailKey = normalizeEmailKey(user.email);
+    if (!emailKey) return;
+
+    const unsub = onSnapshot(
+      doc(db, 'teamMembers', emailKey),
+      (snap) => {
+        if (!snap.exists()) {
+          // Member removed by owner — revoke immediately
+          setTeamActor(null);
+          setAccessInactive(false);
+          setProjects([]);
+          setBadges({payments: 0, support: 0, customRequests: 0, bookings: 0});
+          setGateStatus('denied');
+          return;
+        }
+        const data = snap.data() as Omit<TeamMemberDoc, 'id'>;
+        if (!data.active) {
+          // Member paused by owner — lock out immediately
+          setTeamActor(null);
+          setAccessInactive(true);
+          setProjects([]);
+          setBadges({payments: 0, support: 0, customRequests: 0, bookings: 0});
+          setGateStatus('denied');
+          return;
+        }
+        if (
+          data.role === 'manager' ||
+          data.role === 'support' ||
+          data.role === 'developer'
+        ) {
+          const nextName = data.name || user.displayName?.trim() || emailKey;
+          const prevRole = teamActor?.role;
+          const wasPaused = gateStatus === 'denied' && accessInactive;
+          setTeamActor((prev) => {
+            if (prev && prev.role === data.role && prev.name === nextName) return prev;
+            return {email: emailKey, name: nextName, role: data.role};
+          });
+          const allowed = ROLE_META[data.role].allowedTabs;
+          setActiveTab((prev) => (allowed.includes(prev) ? prev : allowed[0]));
+          if (wasPaused) {
+            setAccessInactive(false);
+            setGateStatus('authorized');
+            if (soundEnabledRef.current) playAdminNotificationSound();
+            setLiveToast({
+              tab: (allowed[0] as 'payments' | 'support' | 'customRequests' | 'bookings') || 'support',
+              text:
+                langRef.current === 'ar'
+                  ? 'تمت إعادة تفعيل حسابك من قِبل المالك!'
+                  : 'Your team account has been reactivated by the owner!',
+            });
+          } else if (prevRole && prevRole !== data.role) {
+            if (soundEnabledRef.current) playAdminNotificationSound();
+            setFeedback({
+              type: 'success',
+              text:
+                langRef.current === 'ar'
+                  ? `تم تحديث صلاحيتك تلقائياً إلى «${ROLE_META[data.role].shortAr}».`
+                  : `Your role was updated live to "${ROLE_META[data.role].shortEn}".`,
+            });
+          }
+        }
+      },
+      () => {},
+    );
+
+    return unsub;
+  }, [user, gateStatus, accessInactive, teamActor?.role]);
+
+  // Real-time projects list sync for owner, manager, and developer
+  useEffect(() => {
+    if (gateStatus !== 'authorized' || !teamActor) return;
+    if (!ROLE_META[teamActor.role].allowedTabs.includes('projects')) return;
+
+    const unsub = onSnapshot(
+      query(collection(db, 'projects'), orderBy('order', 'asc'), limit(100)),
+      (snap) => {
+        setProjects(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<FirestoreProject, 'id'>),
+          })),
+        );
+        setLoadingProjects(false);
+      },
+      () => {},
+    );
+
+    return unsub;
+  }, [gateStatus, teamActor]);
 
   // Close confirmation modals with Escape key
   useEffect(() => {

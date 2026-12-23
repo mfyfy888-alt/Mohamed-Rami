@@ -14,6 +14,8 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import {collection, limit, onSnapshot, orderBy, query} from 'firebase/firestore';
+import {db} from '../../lib/firebase';
 import {useLanguage} from '../../context/LanguageContext';
 import {
   ASSIGNABLE_ROLES,
@@ -113,14 +115,45 @@ export const TeamAdminTab: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void loadMembers();
-  }, [loadMembers]);
+    setLoadingMembers(true);
+    const unsub = onSnapshot(
+      query(collection(db, 'teamMembers'), orderBy('createdAt', 'desc'), limit(50)),
+      (snap) => {
+        setMembers(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<TeamMemberDoc, 'id'>),
+          })),
+        );
+        setLoadingMembers(false);
+      },
+      () => {
+        setLoadingMembers(false);
+      },
+    );
+    return unsub;
+  }, []);
 
   useEffect(() => {
-    if (subTab === 'logs') {
-      void loadLogs();
-    }
-  }, [subTab, loadLogs]);
+    if (subTab !== 'logs') return;
+    setLoadingLogs(true);
+    const unsub = onSnapshot(
+      query(collection(db, 'teamLogs'), orderBy('createdAt', 'desc'), limit(50)),
+      (snap) => {
+        setLogs(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<TeamLogDoc, 'id'>),
+          })),
+        );
+        setLoadingLogs(false);
+      },
+      () => {
+        setLoadingLogs(false);
+      },
+    );
+    return unsub;
+  }, [subTab]);
 
   const adminLoginUrl =
     typeof window !== 'undefined' ? `${window.location.origin}/admin` : '/admin';

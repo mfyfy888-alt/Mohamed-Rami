@@ -72,7 +72,7 @@ const STATUS_BADGE: Record<string, {ar: string; en: string; cls: string}> = {
 export const ClientPortalPage: React.FC = () => {
   const {lang} = useLanguage();
   const {user, loading: authLoading, openAuthModal} = useClientAuth();
-  const {buildDynamicWhatsAppUrl} = useSiteData();
+  const {buildSupportWhatsAppUrl} = useSiteData();
 
   const [orders, setOrders] = useState<PaymentRequestDoc[]>([]);
   const [bookings, setBookings] = useState<BookingDoc[]>([]);
@@ -471,7 +471,7 @@ export const ClientPortalPage: React.FC = () => {
                                         </span>
                                       </div>
                                       <a
-                                        href={buildDynamicWhatsAppUrl(
+                                        href={buildSupportWhatsAppUrl(
                                           lang === 'ar'
                                             ? `مرحباً، انتهت مدة الدعم الفني لباقة "${order.packageName.ar}" (رقم الطلب: ${order.id}) وأرغب في تجديد الدعم.`
                                             : `Hello, my support window for "${order.packageName.en}" (#${order.id}) has expired and I'd like to renew support.`,
@@ -621,7 +621,7 @@ export const ClientPortalPage: React.FC = () => {
 
                         <div className="no-print flex flex-wrap gap-2 border-t border-[#6366F1]/15 pt-3">
                           <a
-                            href={buildDynamicWhatsAppUrl(
+                            href={buildSupportWhatsAppUrl(
                               lang === 'ar'
                                 ? `مرحباً، أتابع طلب باقة "${order.packageName.ar}" رقم ${order.id}.`
                                 : `Hello, following up on my "${order.packageName.en}" order #${order.id}.`,

@@ -29,6 +29,8 @@ interface SiteDataContextValue {
   testimonials: TestimonialDoc[];
   testimonialsLoaded: boolean;
   buildDynamicWhatsAppUrl: (message: string) => string;
+  buildSupportWhatsAppUrl: (message: string) => string;
+  supportPhoneDisplay: string;
   reloadSettings: () => Promise<void>;
   reloadPaymentSettings: () => Promise<void>;
 }
@@ -151,6 +153,21 @@ export const SiteDataProvider: React.FC<{children: React.ReactNode}> = ({childre
     [settings.contact.whatsappNumberIntl],
   );
 
+  const buildSupportWhatsAppUrl = useCallback(
+    (message: string) => {
+      const supportNum = (settings.contact.supportWhatsappNumberIntl || '').replace(/[^\d]/g, '');
+      const fallbackNum =
+        settings.contact.whatsappNumberIntl.replace(/[^\d]/g, '') || '201556473465';
+      const num = supportNum.length >= 8 ? supportNum : fallbackNum;
+      return `https://wa.me/${num}?text=${encodeURIComponent(message)}`;
+    },
+    [settings.contact.supportWhatsappNumberIntl, settings.contact.whatsappNumberIntl],
+  );
+
+  const supportPhoneDisplay =
+    (settings.contact.supportPhoneDisplay || '').trim() ||
+    settings.contact.phoneDisplay;
+
   return (
     <SiteDataContext.Provider
       value={{
@@ -163,6 +180,8 @@ export const SiteDataProvider: React.FC<{children: React.ReactNode}> = ({childre
         testimonials,
         testimonialsLoaded,
         buildDynamicWhatsAppUrl,
+        buildSupportWhatsAppUrl,
+        supportPhoneDisplay,
         reloadSettings,
         reloadPaymentSettings,
       }}

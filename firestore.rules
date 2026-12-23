@@ -220,12 +220,14 @@ service cloud.firestore {
         && data.keys().hasOnly(['contact', 'services', 'packages', 'faq', 'updatedAt'])
         && data.contact is map
         && data.contact.keys().hasAll(['whatsappNumberIntl', 'phoneDisplay', 'facebookUrl', 'defaultWhatsappMessage'])
-        && data.contact.keys().hasOnly(['whatsappNumberIntl', 'phoneDisplay', 'facebookUrl', 'defaultWhatsappMessage'])
+        && data.contact.keys().hasOnly(['whatsappNumberIntl', 'phoneDisplay', 'supportWhatsappNumberIntl', 'supportPhoneDisplay', 'facebookUrl', 'defaultWhatsappMessage'])
         && data.contact.whatsappNumberIntl is string
         && data.contact.whatsappNumberIntl.size() >= 8
         && data.contact.whatsappNumberIntl.size() <= 20
         && data.contact.whatsappNumberIntl.matches('^[0-9]+$')
         && isOptionalString(data.contact.phoneDisplay, 25)
+        && (!('supportWhatsappNumberIntl' in data.contact) || (data.contact.supportWhatsappNumberIntl is string && data.contact.supportWhatsappNumberIntl.size() <= 20 && data.contact.supportWhatsappNumberIntl.matches('^[0-9]*$')))
+        && (!('supportPhoneDisplay' in data.contact) || isOptionalString(data.contact.supportPhoneDisplay, 25))
         && isValidSafeUrl(data.contact.facebookUrl, 300)
         && isLocalizedPair(data.contact.defaultWhatsappMessage, 1, 300)
         && data.services is list && data.services.size() <= 12
@@ -807,7 +809,7 @@ service cloud.firestore {
           ])
         );
 
-      allow delete: if isSignedIn() && isValidId(projectId) && isOwner();
+      allow delete: if isSignedIn() && isValidId(projectId) && isTeamWithRole(['manager', 'developer']);
     }
 
     // -------------------------------------------------------------------------
@@ -920,22 +922,13 @@ service cloud.firestore {
 
       allow update: if isSignedIn()
         && isValidId(requestId)
+        && isTeamWithRole(['manager', 'support', 'developer'])
         && isValidPaymentRequestData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          (
-            isTeamWithRole(['manager'])
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'projectStage', 'deliveryUrl', 'deliveryNotes', 'updatedAt'])
-          ) ||
-          (
-            isTeamWithRole(['developer'])
-            && incoming().status == existing().status
-            && incoming().diff(existing()).affectedKeys().hasOnly(['projectStage', 'deliveryUrl', 'deliveryNotes', 'updatedAt'])
-          )
-        );
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'projectStage', 'deliveryUrl', 'deliveryNotes', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(requestId) && isOwner();
+      allow delete: if isSignedIn() && isValidId(requestId) && isTeamWithRole(['manager', 'support', 'developer']);
     }
 
     // -------------------------------------------------------------------------
@@ -956,27 +949,18 @@ service cloud.firestore {
             && incoming().createdAt == request.time
             && existsAfter(/databases/$(database)/documents/paymentRequests/$(requestId))
           ) ||
-          isTeamWithRole(['manager'])
+          isTeamWithRole(['manager', 'support', 'developer'])
         );
 
       allow update: if isSignedIn()
         && isValidId(requestId)
+        && isTeamWithRole(['manager', 'support', 'developer'])
         && isValidPaymentStatusData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          (
-            isTeamWithRole(['manager'])
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'projectStage', 'updatedAt'])
-          ) ||
-          (
-            isTeamWithRole(['developer'])
-            && incoming().status == existing().status
-            && incoming().diff(existing()).affectedKeys().hasOnly(['projectStage', 'updatedAt'])
-          )
-        );
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'projectStage', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(requestId) && isOwner();
+      allow delete: if isSignedIn() && isValidId(requestId) && isTeamWithRole(['manager', 'support', 'developer']);
     }
 
     // -------------------------------------------------------------------------
@@ -1012,7 +996,7 @@ service cloud.firestore {
           'lastLoginAt'
         ]);
 
-      allow delete: if isSignedIn() && isValidId(uid) && isTeamWithRole(['manager']);
+      allow delete: if isSignedIn() && isValidId(uid) && isTeamWithRole(['manager', 'support', 'developer']);
     }
 
     // -------------------------------------------------------------------------
@@ -1161,13 +1145,13 @@ service cloud.firestore {
           'updatedAt'
         ]);
 
-      allow delete: if isSignedIn() && isValidId(testimonialId) && isOwner();
+      allow delete: if isSignedIn() && isValidId(testimonialId) && isTeamWithRole(['manager']);
     }
 
     // -------------------------------------------------------------------------
     // /customRequests/{requestId}
     // Public visitors may submit validated new custom project requests.
-    // Owner/manager/support may read and update status; owner only deletes.
+    // Owner/manager/support have full section actions on custom requests.
     // -------------------------------------------------------------------------
     match /customRequests/{requestId} {
       allow get: if isValidId(requestId) && isTeamWithRole(['manager', 'support']);
@@ -1187,13 +1171,13 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(requestId) && isOwner();
+      allow delete: if isSignedIn() && isValidId(requestId) && isTeamWithRole(['manager', 'support']);
     }
 
     // -------------------------------------------------------------------------
     // /bookings/{bookingId}
     // Visitors may book consultation slots; signed-in clients see their own;
-    // owner/manager/support see and update bookings; owner only deletes.
+    // owner/manager/support have full section actions on bookings.
     // -------------------------------------------------------------------------
     match /bookings/{bookingId} {
       allow get: if isValidId(bookingId) && (isTeamWithRole(['manager', 'support']) || (isSignedIn() && existing().clientUid == request.auth.uid));
@@ -1215,7 +1199,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(bookingId) && isOwner();
+      allow delete: if isSignedIn() && isValidId(bookingId) && isTeamWithRole(['manager', 'support']);
     }
 
     // -------------------------------------------------------------------------
