@@ -1169,11 +1169,13 @@ service cloud.firestore {
       );
       allow list: if isTeamWithRole(['manager', 'support']) || (isSignedIn() && existing().clientUid == request.auth.uid);
 
-      allow create: if isValidId(requestId)
+      allow create: if isSignedIn()
+        && isValidId(requestId)
         && isValidCustomRequestData(incoming())
         && incoming().status == 'new'
-        && (!('clientUid' in incoming()) || (isSignedIn() && incoming().clientUid == request.auth.uid))
-        && (!('clientEmail' in incoming()) || (isSignedIn() && incoming().clientEmail == request.auth.token.email))
+        && 'clientUid' in incoming()
+        && incoming().clientUid == request.auth.uid
+        && (!('clientEmail' in incoming()) || incoming().clientEmail == request.auth.token.email)
         && (!('approvedAmount' in incoming()) || incoming().approvedAmount == '')
         && (!('adminNote' in incoming()) || incoming().adminNote == '')
         && incoming().createdAt == request.time

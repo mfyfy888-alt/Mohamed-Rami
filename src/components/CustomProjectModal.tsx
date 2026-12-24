@@ -767,22 +767,43 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
                 )}
 
                 <div className="space-y-2 pt-1">
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-bold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/30 transition-opacity hover:opacity-92 disabled:opacity-60 cursor-pointer"
-                  >
-                    {submitting ? (
-                      <Loader2 className="h-4.5 w-4.5 animate-spin" />
-                    ) : (
-                      <Send className="h-4.5 w-4.5" aria-hidden="true" />
-                    )}
-                    <span>
-                      {lang === 'ar'
-                        ? 'إرسال الطلب وحفظه للمراجعة'
-                        : 'Submit & Save Request for Review'}
-                    </span>
-                  </button>
+                  {user ? (
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-bold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/30 transition-opacity hover:opacity-92 disabled:opacity-60 cursor-pointer"
+                    >
+                      {submitting ? (
+                        <Loader2 className="h-4.5 w-4.5 animate-spin" />
+                      ) : (
+                        <Send className="h-4.5 w-4.5" aria-hidden="true" />
+                      )}
+                      <span>
+                        {lang === 'ar'
+                          ? 'إرسال الطلب وحفظه للمراجعة'
+                          : 'Submit & Save Request for Review'}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openAuthModal(
+                          lang === 'ar'
+                            ? 'يجب تسجيل الدخول بحساب جوجل أولاً لإرسال طلبك وحفظه في حسابك.'
+                            : 'You must sign in with Google first to submit and save your request.',
+                        )
+                      }
+                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-bold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/30 transition-opacity hover:opacity-92 cursor-pointer"
+                    >
+                      <LogIn className="h-4.5 w-4.5" aria-hidden="true" />
+                      <span>
+                        {lang === 'ar'
+                          ? 'سجّل الدخول بحساب جوجل أولاً لإرسال الطلب'
+                          : 'Sign In with Google First to Submit'}
+                      </span>
+                    </button>
+                  )}
                   <p className="text-center text-[11px] text-[#94A3B8]">
                     {lang === 'ar'
                       ? 'مش هتدفع أي حاجة دلوقتي — طلبك هيتحفظ في حسابك وأول ما نوافق عليه هيظهرلك زر الدفع فوراً'
