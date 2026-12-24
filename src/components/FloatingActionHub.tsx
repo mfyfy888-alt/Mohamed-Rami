@@ -182,7 +182,7 @@ export const FloatingActionHub: React.FC = () => {
               >
                 {unreadCount > 0 ? (
                   <>
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400 animate-pulse" />
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
                     <span className="max-w-[180px] truncate sm:max-w-none">
                       {lang === 'ar'
                         ? `رد جديد (${unreadCount})`
@@ -192,14 +192,12 @@ export const FloatingActionHub: React.FC = () => {
                 ) : (
                   <>
                     <span>{lang === 'ar' ? 'اضغط هنا' : 'Click here'}</span>
-                    <motion.span
+                    <span
                       aria-hidden="true"
-                      animate={{x: isRTL ? [0, -3, 0] : [0, 3, 0]}}
-                      transition={{duration: 1.15, repeat: Infinity, ease: 'easeInOut'}}
                       className="flex items-center text-[#22D3EE]"
                     >
                       <PointerArrow className="h-3.5 w-3.5" />
-                    </motion.span>
+                    </span>
                   </>
                 )}
               </motion.button>
@@ -209,8 +207,8 @@ export const FloatingActionHub: React.FC = () => {
           {/* Main Hub Toggle Button */}
           <motion.button
             type="button"
-            whileHover={{scale: 1.06}}
-            whileTap={{scale: 0.94}}
+            whileHover={{scale: 1.04}}
+            whileTap={{scale: 0.96}}
             onClick={() => {
               if (chatOpen) {
                 setChatOpen(false);
@@ -236,22 +234,12 @@ export const FloatingActionHub: React.FC = () => {
                     ? 'فتح قائمة التواصل والمساعدة'
                     : 'Open quick contact & help'
             }
-            className={`relative inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border text-white transition-shadow cursor-pointer ${
+            className={`relative inline-flex h-13 w-13 shrink-0 items-center justify-center rounded-full border text-white transition-shadow cursor-pointer sm:h-14 sm:w-14 ${
               unreadCount > 0 && !menuOpen && !chatOpen && !supportOpen
-                ? 'border-emerald-300/80 bg-gradient-to-br from-emerald-500 via-[#0891B2] to-[#4F46E5] shadow-[0_12px_34px_rgba(16,185,129,0.55)] hub-glow-pulse'
-                : `border-[#22D3EE]/55 bg-gradient-to-br from-[#4F46E5] via-[#6366F1] to-[#0891B2] shadow-[0_12px_32px_rgba(99,102,241,0.5)] hover:shadow-[0_14px_38px_rgba(34,211,238,0.5)] ${
-                    !menuOpen && !chatOpen && !supportOpen ? 'hub-glow-pulse' : ''
-                  }`
+                ? 'border-emerald-300/80 bg-gradient-to-br from-emerald-500 via-[#0891B2] to-[#4F46E5] shadow-[0_10px_26px_rgba(16,185,129,0.35)]'
+                : 'border-[#22D3EE]/45 bg-gradient-to-br from-[#4F46E5] via-[#6366F1] to-[#0891B2] shadow-[0_10px_26px_rgba(15,23,42,0.4)] hover:shadow-[0_12px_30px_rgba(34,211,238,0.28)]'
             }`}
           >
-            {!menuOpen && !chatOpen && !supportOpen && (
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute inset-0 rounded-full border animate-ping opacity-25 ${
-                  unreadCount > 0 ? 'border-emerald-300/80' : 'border-[#22D3EE]/60'
-                }`}
-              />
-            )}
             {unreadCount > 0 && !supportOpen && (
               <span
                 aria-hidden="true"

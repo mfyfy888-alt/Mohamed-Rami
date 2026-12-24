@@ -269,7 +269,7 @@ export const LogoIntroSplash: React.FC = () => {
             transition={{duration: 0.32, delay: 0.06, ease: [0.16, 1, 0.3, 1]}}
             className="relative space-y-1.5"
           >
-            <h1 className="font-display text-3xl font-extrabold tracking-tight brand-gradient-text sm:text-4xl">
+            <h1 className="font-display inline-block py-1 pb-2 pe-1 text-3xl font-extrabold leading-[1.4] tracking-normal brand-gradient-text sm:text-4xl ltr:tracking-tight">
               {lang === 'ar' ? 'محمد رامي' : 'Mohamed Rami'}
             </h1>
             <p className="text-xs font-medium tracking-wider text-[#94A3B8] sm:text-sm">

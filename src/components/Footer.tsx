@@ -53,7 +53,7 @@ export const Footer: React.FC = () => {
                 alt={SITE_CONFIG.name[lang]}
                 className="h-10 w-10 rounded-full object-cover ring-1 ring-[#22D3EE]/50 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
               />
-              <span className="font-display text-2xl font-bold brand-gradient-text">
+              <span className="font-display inline-block py-1 pb-1.5 pe-1 text-2xl font-bold leading-[1.4] brand-gradient-text">
                 {SITE_CONFIG.name[lang]}
               </span>
             </Link>

@@ -716,7 +716,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                             </div>
                           ) : (
                             <div className="flex items-center gap-2 rounded-xl border border-dashed border-[#6366F1]/30 bg-[#0B1020]/60 px-3 py-2.5 text-xs text-[#94A3B8]">
-                              <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400 animate-pulse" />
+                              <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />
                               <span>
                                 {lang === 'ar'
                                   ? 'وصل استفسارك بنجاح — أول ما يترد عليك هيظهر هنا فوراً وبدون تحديث.'

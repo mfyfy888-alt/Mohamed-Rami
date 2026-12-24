@@ -206,30 +206,15 @@ export const DeliveryNotificationBanner: React.FC = () => {
             supportBannerVisible ? 'top-[76px] sm:top-[80px]' : 'top-0'
           }`}
         >
-          {/* Ambient sweeping sheen */}
-          <motion.div
+          {/* Subtle static bottom accent line */}
+          <div
             aria-hidden="true"
-            animate={{x: ['-120%', '180%']}}
-            transition={{duration: 4.6, repeat: Infinity, repeatDelay: 1.5, ease: 'easeInOut'}}
-            className="pointer-events-none absolute inset-y-0 w-1/3 skew-x-[-20deg] bg-gradient-to-r from-transparent via-[#22D3EE]/20 to-transparent"
-          />
-
-          {/* Glowing animated bottom accent line */}
-          <motion.div
-            aria-hidden="true"
-            animate={{backgroundPosition: ['0% 50%', '200% 50%']}}
-            transition={{duration: 3.8, repeat: Infinity, ease: 'linear'}}
-            style={{backgroundSize: '200% 100%'}}
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-[#22D3EE] via-emerald-400 to-[#22D3EE]"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-[#22D3EE]/70 via-emerald-400/70 to-[#22D3EE]/70"
           />
 
           <div className="relative mx-auto flex max-w-6xl flex-col gap-2.5 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
-              <span className="relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#22D3EE] to-emerald-400 text-[#052026] shadow-[0_0_20px_rgba(34,211,238,0.45)] sm:mt-0 sm:h-10 sm:w-10">
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-0 rounded-xl border border-[#22D3EE]/70 animate-ping opacity-40"
-                />
+              <span className="relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#22D3EE] to-emerald-400 text-[#052026] shadow-sm sm:mt-0 sm:h-10 sm:w-10">
                 <PackageCheck className="relative h-4.5 w-4.5 sm:h-5 sm:w-5" aria-hidden="true" />
               </span>
 

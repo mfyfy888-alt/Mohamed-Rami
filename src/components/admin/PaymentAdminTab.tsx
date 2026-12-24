@@ -49,6 +49,7 @@ import {
   type WhatsAppTemplateKey,
 } from '../../lib/whatsappService';
 import {ROLE_META, logTeamAction, type TeamActor} from '../../lib/teamService';
+import {sendClientNotification} from '../../lib/notificationsService';
 
 interface PaymentAdminTabProps {
   initialSettings: PaymentSettingsDoc;
@@ -375,6 +376,47 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
         `تحديث حالة طلب → ${STATUS_META[status].ar}`,
         req.clientName,
       );
+      if (req.clientUid && (status === 'verified' || status === 'rejected' || status === 'completed')) {
+        void sendClientNotification({
+          clientUid: req.clientUid,
+          type:
+            status === 'verified'
+              ? 'payment_verified'
+              : status === 'rejected'
+                ? 'payment_rejected'
+                : 'project_delivered',
+          title: {
+            ar:
+              status === 'verified'
+                ? `تم تأكيد الدفع: ${req.packageName.ar.slice(0, 60)}`
+                : status === 'rejected'
+                  ? `يرجى مراجعة طلب الدفع: ${req.packageName.ar.slice(0, 60)}`
+                  : `تم إكمال المشروع: ${req.packageName.ar.slice(0, 60)}`,
+            en:
+              status === 'verified'
+                ? `Payment Verified: ${req.packageName.en.slice(0, 60)}`
+                : status === 'rejected'
+                  ? `Payment Needs Review: ${req.packageName.en.slice(0, 60)}`
+                  : `Project Completed: ${req.packageName.en.slice(0, 60)}`,
+          },
+          body: {
+            ar:
+              status === 'verified'
+                ? 'تم تفعيل مشروعك وبدأ التنفيذ — تابع المراحل مباشرة من بوابة العميل.'
+                : status === 'rejected'
+                  ? 'تعذر تأكيد التحويل الحالي. تواصل معنا أو أعد إرسال صورة واضحة من بوابتك.'
+                  : 'تم إنهاء المشروع بنجاح! يمكنك استلام الرابط وإضافة تقييمك أو طلب صيانة.',
+            en:
+              status === 'verified'
+                ? 'Your payment is verified and work has started. Track progress in your portal.'
+                : status === 'rejected'
+                  ? 'We could not verify this transfer. Please contact us or re-submit a clear receipt.'
+                  : 'Your project is complete! Check your portal for delivery details and review.',
+          },
+          linkPath: '/portal',
+          refId: req.id,
+        });
+      }
 
       let waNote = '';
       let shouldOpenComposer = false;
@@ -497,6 +539,22 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
         canVerify ? 'تسليم المشروع وإغلاق الطلب' : 'رفع بيانات تسليم المشروع',
         req.clientName,
       );
+      if (req.clientUid) {
+        void sendClientNotification({
+          clientUid: req.clientUid,
+          type: 'project_delivered',
+          title: {
+            ar: `تم تسليم مشروعك: ${req.packageName.ar.slice(0, 60)}`,
+            en: `Project Delivered: ${req.packageName.en.slice(0, 60)}`,
+          },
+          body: {
+            ar: 'ملفات ورابط التسليم النهائي جاهزة الآن داخل بوابة العميل.',
+            en: 'Your final delivery link and handoff notes are now available in your portal.',
+          },
+          linkPath: '/portal',
+          refId: req.id,
+        });
+      }
 
       let waNote = '';
       let shouldOpenComposer = false;
@@ -575,6 +633,23 @@ export const PaymentAdminTab: React.FC<PaymentAdminTabProps> = ({
       );
       const label = PROJECT_STAGE_OPTIONS.find((s) => s.value === stage)?.[lang] || stage;
       void logTeamAction(teamActor, `تحديث مرحلة المشروع → ${label}`, req.clientName);
+      if (req.clientUid) {
+        const stageOpt = PROJECT_STAGE_OPTIONS.find((s) => s.value === stage);
+        void sendClientNotification({
+          clientUid: req.clientUid,
+          type: 'stage_changed',
+          title: {
+            ar: `تحديث مرحلة المشروع: ${stageOpt?.ar || stage}`,
+            en: `Project Stage: ${stageOpt?.en || stage}`,
+          },
+          body: {
+            ar: `انتقل مشروعك "${req.packageName.ar}" الآن إلى مرحلة «${stageOpt?.ar || stage}».`,
+            en: `Your project "${req.packageName.en}" moved to "${stageOpt?.en || stage}".`,
+          },
+          linkPath: '/portal',
+          refId: req.id,
+        });
+      }
       setFeedback({
         type: 'success',
         text:

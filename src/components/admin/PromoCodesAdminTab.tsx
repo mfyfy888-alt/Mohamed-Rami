@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {Loader2, Plus, RefreshCw, Tag, Trash2} from 'lucide-react';
+import {CheckCircle2, Gift, Loader2, Plus, RefreshCw, Tag, Trash2, XCircle} from 'lucide-react';
 import {useLanguage} from '../../context/LanguageContext';
 import {
   deletePromoCodeAdmin,
@@ -8,6 +8,13 @@ import {
   savePromoCodeAdmin,
   type PromoCodeDoc,
 } from '../../lib/promoCodesService';
+import {
+  approveAndRewardReferralAdmin,
+  deleteReferralAdmin,
+  fetchAllReferralsAdmin,
+  rejectReferralAdmin,
+  type ReferralDoc,
+} from '../../lib/referralsService';
 
 export const PromoCodesAdminTab: React.FC = () => {
   const {lang} = useLanguage();
@@ -22,12 +29,20 @@ export const PromoCodesAdminTab: React.FC = () => {
   const [maxUses, setMaxUses] = useState(0);
   const [label, setLabel] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [referrals, setReferrals] = useState<ReferralDoc[]>([]);
+  const [rewardPercentDrafts, setRewardPercentDrafts] = useState<Record<string, number>>({});
+  const [refBusyId, setRefBusyId] = useState<string | null>(null);
+  const [refNotice, setRefNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await fetchPromoCodesAdmin();
+      const [list, refList] = await Promise.all([
+        fetchPromoCodesAdmin(),
+        fetchAllReferralsAdmin().catch(() => [] as ReferralDoc[]),
+      ]);
       setCodes(list);
+      setReferrals(refList);
     } catch {
       setCodes([]);
     } finally {
@@ -105,6 +120,47 @@ export const PromoCodesAdminTab: React.FC = () => {
     await deletePromoCodeAdmin(code);
     setCodes((prev) => prev.filter((c) => c.code !== code));
     setConfirmDelete(null);
+  };
+
+  const handleRewardReferral = async (ref: ReferralDoc) => {
+    setRefBusyId(ref.id);
+    setRefNotice(null);
+    const pct = rewardPercentDrafts[ref.id] ?? 15;
+    try {
+      const coupon = await approveAndRewardReferralAdmin(ref, pct);
+      setRefNotice(
+        lang === 'ar'
+          ? `تم إصدار كود المكافأة ${coupon} بخصم ${pct}% وإرسال إشعار فوري لصاحب الترشيح!`
+          : `Issued reward coupon ${coupon} (${pct}% off) and notified the referrer!`,
+      );
+      await load();
+    } catch {
+      setRefNotice(
+        lang === 'ar' ? 'تعذر إصدار كود المكافأة.' : 'Could not issue reward code.',
+      );
+    } finally {
+      setRefBusyId(null);
+    }
+  };
+
+  const handleRejectReferral = async (id: string) => {
+    setRefBusyId(id);
+    try {
+      await rejectReferralAdmin(id);
+      setReferrals((prev) => prev.map((r) => (r.id === id ? {...r, status: 'rejected'} : r)));
+    } finally {
+      setRefBusyId(null);
+    }
+  };
+
+  const handleDeleteReferral = async (id: string) => {
+    setRefBusyId(id);
+    try {
+      await deleteReferralAdmin(id);
+      setReferrals((prev) => prev.filter((r) => r.id !== id));
+    } finally {
+      setRefBusyId(null);
+    }
   };
 
   return (
@@ -274,6 +330,151 @@ export const PromoCodesAdminTab: React.FC = () => {
           ))}
         </div>
       )}
+
+      {/* Referrals Management & Auto Reward Coupons */}
+      <div className="space-y-4 border-t border-[#6366F1]/18 pt-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Gift className="h-5 w-5 text-amber-300" />
+            <h3 className="font-display text-lg font-bold text-[#F1F5F9]">
+              {lang === 'ar'
+                ? `ترشيحات العملاء والمكافآت (${referrals.length})`
+                : `Client Referrals & Rewards (${referrals.length})`}
+            </h3>
+          </div>
+          <p className="text-xs text-[#94A3B8]">
+            {lang === 'ar'
+              ? 'عند الموافقة يتم توليد كود خصم للاستخدام مرة واحدة وإرساله بإشعار فوري لصاحب الترشيح.'
+              : 'Approving creates a single-use promo code and notifies the referrer instantly.'}
+          </p>
+        </div>
+
+        {refNotice && (
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            <span>{refNotice}</span>
+          </div>
+        )}
+
+        {referrals.length === 0 ? (
+          <div className="theme-card rounded-2xl p-8 text-center text-xs text-[#94A3B8]">
+            {lang === 'ar'
+              ? 'لا توجد ترشيحات مسجلة بعد. يظهر هنا أي طلب قادم عبر رابط ترشيح عميل آخر.'
+              : 'No referrals recorded yet. Orders placed via a referral link will appear here.'}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {referrals.map((ref) => {
+              const isBusy = refBusyId === ref.id;
+              const pct = rewardPercentDrafts[ref.id] ?? 15;
+              return (
+                <div
+                  key={ref.id}
+                  className="theme-card flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span dir="ltr" className="font-mono font-bold text-[#22D3EE]">
+                        {ref.referralCode}
+                      </span>
+                      <span
+                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                          ref.status === 'rewarded'
+                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                            : ref.status === 'rejected'
+                              ? 'border-red-500/40 bg-red-950/30 text-red-300'
+                              : 'border-amber-500/40 bg-amber-500/12 text-amber-300'
+                        }`}
+                      >
+                        {ref.status === 'rewarded'
+                          ? lang === 'ar'
+                            ? `تمت المكافأة (${ref.rewardPercent}%)`
+                            : `Rewarded (${ref.rewardPercent}%)`
+                          : ref.status === 'rejected'
+                            ? lang === 'ar'
+                              ? 'مرفوض'
+                              : 'Rejected'
+                            : lang === 'ar'
+                              ? 'قيد المراجعة'
+                              : 'Pending'}
+                      </span>
+                      {ref.rewardPromoCode && (
+                        <span
+                          dir="ltr"
+                          className="rounded-md border border-[#22D3EE]/35 bg-[#0B1020] px-2 py-0.5 font-mono text-[11px] font-bold text-[#22D3EE]"
+                        >
+                          {ref.rewardPromoCode}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#E2E8F0]">
+                      {lang === 'ar' ? 'العميل الجديد:' : 'Referred:'}{' '}
+                      <span className="font-semibold">{ref.referredName}</span>
+                      {ref.orderId ? ` · #${ref.orderId}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {ref.status === 'pending' && (
+                      <>
+                        <select
+                          value={pct}
+                          onChange={(e) =>
+                            setRewardPercentDrafts((prev) => ({
+                              ...prev,
+                              [ref.id]: Number(e.target.value),
+                            }))
+                          }
+                          className="h-8 rounded-lg border border-[#6366F1]/30 bg-[#0B1020] px-2 text-xs text-[#F1F5F9]"
+                        >
+                          {[10, 15, 20, 25, 30].map((v) => (
+                            <option key={v} value={v}>
+                              {v}%
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleRewardReferral(ref)}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Gift className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {lang === 'ar' ? 'موافقة وإصدار كود' : 'Approve & Reward'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleRejectReferral(ref.id)}
+                          aria-label={lang === 'ar' ? 'رفض' : 'Reject'}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/30 text-red-400 hover:bg-red-950/30 cursor-pointer"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleDeleteReferral(ref.id)}
+                      aria-label={lang === 'ar' ? 'حذف' : 'Delete'}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#6366F1]/25 text-[#94A3B8] hover:text-red-400 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

@@ -17,25 +17,21 @@ function HeroFallbackOrb() {
       className="relative flex h-full w-full items-center justify-center"
     >
       <div
-        className="orbital-ring absolute h-52 w-52 rounded-full border border-dashed border-[#22D3EE]/35 sm:h-76 sm:w-76 lg:h-[22rem] lg:w-[22rem]"
+        className="hidden sm:block absolute h-64 w-64 rounded-full border border-[#6366F1]/20 lg:h-[21rem] lg:w-[21rem]"
       />
       <div
-        className="h-44 w-44 rounded-full sm:h-68 sm:w-68 lg:h-76 lg:w-76"
+        className="h-36 w-36 rounded-full sm:h-60 sm:w-60 lg:h-72 lg:w-72"
         style={{
           background:
-            'radial-gradient(circle at 32% 30%, rgba(34, 211, 238, 0.42), rgba(99, 102, 241, 0.28) 46%, rgba(18, 26, 51, 0.08) 76%)',
-          border: '1px solid rgba(129, 140, 248, 0.35)',
+            'radial-gradient(circle at 32% 30%, rgba(34, 211, 238, 0.28), rgba(99, 102, 241, 0.2) 48%, rgba(18, 26, 51, 0.06) 78%)',
+          border: '1px solid rgba(129, 140, 248, 0.24)',
           boxShadow:
-            '0 0 90px rgba(99, 102, 241, 0.34), inset 0 0 42px rgba(34, 211, 238, 0.18)',
+            '0 0 60px rgba(99, 102, 241, 0.18), inset 0 0 28px rgba(34, 211, 238, 0.1)',
         }}
       />
       <div
-        className="absolute h-40 w-40 rounded-full border border-[#22D3EE]/35 sm:h-60 sm:w-60 lg:h-68 lg:w-68"
-        style={{transform: 'rotate(28deg) scaleY(0.38)'}}
-      />
-      <div
-        className="absolute h-40 w-40 rounded-full border border-[#818CF8]/35 sm:h-60 sm:w-60 lg:h-68 lg:w-68"
-        style={{transform: 'rotate(-32deg) scaleY(0.38)'}}
+        className="hidden sm:block absolute h-52 w-52 rounded-full border border-[#22D3EE]/22 lg:h-64 lg:w-64"
+        style={{transform: 'rotate(24deg) scaleY(0.36)'}}
       />
     </div>
   );
@@ -65,36 +61,26 @@ export const HeroSection: React.FC = () => {
   return (
     <section
       id="hero"
-      className="relative flex min-h-[calc(100svh-4rem)] items-center overflow-hidden bg-[#0B1020] py-10 sm:py-16 lg:py-24"
+      className="relative flex min-h-[calc(100svh-4rem)] items-center overflow-hidden bg-[#0B1020] py-8 sm:py-16 lg:py-24"
     >
       <AuroraBackground />
       <ParticleFieldCanvas />
 
       <div className="relative z-10 mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 items-center gap-8 sm:gap-12 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-center gap-6 sm:gap-12 lg:grid-cols-12">
           <div className="max-w-2xl lg:col-span-7">
-            <motion.div
+            <motion.p
               initial={false}
               animate={{opacity: 1, y: 0}}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm"
+              className="text-xs font-medium tracking-wide text-[#22D3EE] sm:text-sm"
             >
-              <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-400">
-                <span className="relative flex h-2 w-2" aria-hidden="true">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-65" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-                </span>
-                <span>{lang === 'ar' ? 'متاح لمشاريع وأنظمة جديدة' : 'Available for websites & systems'}</span>
-              </span>
-              <span aria-hidden="true" className="text-[#6366F1]/50">·</span>
-              <p className="font-medium tracking-wide text-[#22D3EE]">
-                {UI_TEXT.hero.kicker[lang]}
-              </p>
-            </motion.div>
+              {UI_TEXT.hero.kicker[lang]}
+            </motion.p>
 
             <motion.h1
               initial={false}
               animate={{opacity: 1, y: 0}}
-              className="font-display hero-sheen-text mt-3.5 text-balance text-4xl font-bold leading-[1.15] tracking-tight sm:text-5xl lg:text-6xl"
+              className="font-display mt-2.5 inline-block py-1 pb-2 pe-1 text-[2.1rem] font-bold leading-[1.42] tracking-normal text-[#F1F5F9] sm:mt-3.5 sm:text-5xl sm:leading-[1.3] ltr:tracking-tight lg:text-6xl"
             >
               {SITE_CONFIG.name[lang]}
             </motion.h1>
@@ -102,7 +88,7 @@ export const HeroSection: React.FC = () => {
             <motion.div
               initial={false}
               animate={{opacity: 1, y: 0}}
-              className="mt-2.5 text-xl sm:text-2xl lg:text-3xl"
+              className="mt-1 text-lg sm:mt-2 sm:text-2xl lg:text-3xl"
             >
               <RotatingTitle lang={lang} />
             </motion.div>
@@ -110,7 +96,7 @@ export const HeroSection: React.FC = () => {
             <motion.p
               initial={false}
               animate={{opacity: 1, y: 0}}
-              className="mt-5 max-w-xl text-base leading-relaxed text-[#94A3B8] sm:text-lg"
+              className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#94A3B8] sm:mt-5 sm:text-lg"
             >
               {UI_TEXT.hero.intro[lang]}
             </motion.p>
@@ -118,13 +104,13 @@ export const HeroSection: React.FC = () => {
             <motion.div
               initial={false}
               animate={{opacity: 1, y: 0}}
-              className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5"
+              className="mt-6 flex flex-col gap-2.5 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5"
             >
               <MagneticButton>
                 <button
                   type="button"
                   onClick={() => scrollTo('custom-project')}
-                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-6 text-sm font-bold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/30 transition-all hover:opacity-95 whitespace-nowrap cursor-pointer sm:w-auto sm:rounded-lg"
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-6 text-sm font-bold text-[#F1F5F9] shadow-md shadow-[#6366F1]/25 transition-opacity hover:opacity-95 whitespace-nowrap cursor-pointer sm:w-auto sm:rounded-lg"
                 >
                   <span>
                     {lang === 'ar' ? 'اطلب مشروعك أو السيستم الآن' : 'Request Website or System'}
@@ -148,7 +134,7 @@ export const HeroSection: React.FC = () => {
             <motion.p
               initial={false}
               animate={{opacity: 1}}
-              className="mt-4 text-xs font-medium text-[#94A3B8]"
+              className="mt-4 text-xs leading-relaxed font-medium text-[#94A3B8]"
             >
               {lang === 'ar'
                 ? 'مواقع ويب · سيستم عيادات · إدارة طلاب · مطاعم · مخازن ومبيعات'
@@ -156,11 +142,11 @@ export const HeroSection: React.FC = () => {
             </motion.p>
           </div>
 
-          {/* Right/End visual: Lazy-loaded Three.js 3D object on desktop, static gradient orb on mobile/low-power */}
+          {/* Right/End visual: Lazy-loaded Three.js 3D object on desktop, calm subtle orb on mobile */}
           <motion.div
             initial={false}
             animate={{opacity: 1, scale: 1}}
-            className="mx-auto aspect-square w-full max-w-[240px] sm:max-w-[340px] lg:col-span-5 lg:max-w-[440px]"
+            className="mx-auto aspect-square w-full max-w-[180px] sm:max-w-[300px] lg:col-span-5 lg:max-w-[420px]"
           >
             {enable3D ? (
               <Suspense fallback={<HeroFallbackOrb />}>
@@ -173,23 +159,19 @@ export const HeroSection: React.FC = () => {
         </div>
       </div>
 
-      {/* Minimalist interactive scroll cue */}
-      <motion.button
+      {/* Minimalist static scroll cue */}
+      <button
         type="button"
         onClick={() => scrollTo('projects')}
-        initial={false}
-        animate={{opacity: 1, y: 0}}
         aria-label={lang === 'ar' ? 'انتقل إلى المشاريع' : 'Scroll to projects'}
-        className="absolute bottom-5 left-1/2 z-10 hidden -translate-x-1/2 flex-col items-center gap-1 text-[11px] font-medium text-[#94A3B8] transition-colors hover:text-[#22D3EE] cursor-pointer sm:flex"
+        className="group absolute bottom-5 left-1/2 z-10 hidden -translate-x-1/2 flex-col items-center gap-1 text-[11px] font-medium text-[#94A3B8] transition-colors hover:text-[#22D3EE] cursor-pointer sm:flex"
       >
         <span>{lang === 'ar' ? 'استكشف الأعمال' : 'Explore'}</span>
-        <motion.span
-          animate={prefersReducedMotion ? undefined : {y: [0, 5, 0]}}
-          transition={{duration: 2.2, repeat: Infinity, ease: 'easeInOut'}}
-        >
-          <ChevronDown className="h-4 w-4 text-[#22D3EE]" aria-hidden="true" />
-        </motion.span>
-      </motion.button>
+        <ChevronDown
+          className="h-4 w-4 text-[#22D3EE] transition-transform duration-200 group-hover:translate-y-0.5"
+          aria-hidden="true"
+        />
+      </button>
     </section>
   );
 };

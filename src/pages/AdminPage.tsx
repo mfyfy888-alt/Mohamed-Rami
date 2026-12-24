@@ -63,6 +63,7 @@ import {UsersAdminTab} from '../components/admin/UsersAdminTab';
 import {SupportAdminTab} from '../components/admin/SupportAdminTab';
 import {TestimonialsAdminTab} from '../components/admin/TestimonialsAdminTab';
 import {CustomRequestsAdminTab} from '../components/admin/CustomRequestsAdminTab';
+import {MaintenanceAdminTab} from '../components/admin/MaintenanceAdminTab';
 import {BookingsAdminTab} from '../components/admin/BookingsAdminTab';
 import {PromoCodesAdminTab} from '../components/admin/PromoCodesAdminTab';
 import {AnalyticsAdminTab} from '../components/admin/AnalyticsAdminTab';
@@ -116,10 +117,11 @@ export const AdminPage: React.FC = () => {
     payments: 0,
     support: 0,
     customRequests: 0,
+    maintenance: 0,
     bookings: 0,
   });
   const [liveToast, setLiveToast] = useState<{
-    tab: 'payments' | 'support' | 'customRequests' | 'bookings';
+    tab: 'payments' | 'support' | 'customRequests' | 'maintenance' | 'bookings';
     text: string;
   } | null>(null);
 
@@ -272,7 +274,7 @@ export const AdminPage: React.FC = () => {
           setTeamActor(null);
           setAccessInactive(false);
           setProjects([]);
-          setBadges({payments: 0, support: 0, customRequests: 0, bookings: 0});
+          setBadges({payments: 0, support: 0, customRequests: 0, maintenance: 0, bookings: 0});
           setGateStatus('denied');
           return;
         }
@@ -282,7 +284,7 @@ export const AdminPage: React.FC = () => {
           setTeamActor(null);
           setAccessInactive(true);
           setProjects([]);
-          setBadges({payments: 0, support: 0, customRequests: 0, bookings: 0});
+          setBadges({payments: 0, support: 0, customRequests: 0, maintenance: 0, bookings: 0});
           setGateStatus('denied');
           return;
         }
@@ -305,7 +307,7 @@ export const AdminPage: React.FC = () => {
             setGateStatus('authorized');
             if (soundEnabledRef.current) playAdminNotificationSound();
             setLiveToast({
-              tab: (allowed[0] as 'payments' | 'support' | 'customRequests' | 'bookings') || 'support',
+              tab: (allowed[0] as 'payments' | 'support' | 'customRequests' | 'maintenance' | 'bookings') || 'support',
               text:
                 langRef.current === 'ar'
                   ? 'تمت إعادة تفعيل حسابك من قِبل المالك!'
@@ -367,7 +369,7 @@ export const AdminPage: React.FC = () => {
   // Real-time role-scoped authenticated listeners for live notifications + sound + tab badges
   useEffect(() => {
     if (gateStatus !== 'authorized' || !teamActor) {
-      setBadges({payments: 0, support: 0, customRequests: 0, bookings: 0});
+      setBadges({payments: 0, support: 0, customRequests: 0, maintenance: 0, bookings: 0});
       return;
     }
 
@@ -377,7 +379,7 @@ export const AdminPage: React.FC = () => {
     let toastTimer: number | null = null;
 
     const handleCount = (
-      key: 'payments' | 'support' | 'customRequests' | 'bookings',
+      key: 'payments' | 'support' | 'customRequests' | 'maintenance' | 'bookings',
       count: number,
       labelAr: string,
       labelEn: string,
@@ -460,6 +462,16 @@ export const AdminPage: React.FC = () => {
         onSnapshot(
           query(collection(db, 'customRequests'), where('status', '==', 'new')),
           (snap) => handleCount('customRequests', snap.size, 'طلبات مخصصة', 'Custom Requests'),
+          () => {},
+        ),
+      );
+    }
+
+    if (allowed.includes('maintenance')) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'maintenanceRequests'), where('status', '==', 'new')),
+          (snap) => handleCount('maintenance', snap.size, 'الصيانة والتطوير', 'Maintenance'),
           () => {},
         ),
       );
@@ -786,7 +798,7 @@ export const AdminPage: React.FC = () => {
         setProjects([]);
       }
       await refreshProjects();
-      setBadges({payments: 0, support: 0, customRequests: 0, bookings: 0});
+      setBadges({payments: 0, support: 0, customRequests: 0, maintenance: 0, bookings: 0});
       setResetOpen(false);
       setResetConfirmText('');
       setResetIncludeProjects(false);
@@ -830,7 +842,7 @@ export const AdminPage: React.FC = () => {
               alt={SITE_CONFIG.name[lang]}
               className="h-9 w-9 rounded-full object-cover ring-1 ring-[#22D3EE]/50 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
             />
-            <span className="font-display text-lg font-bold brand-gradient-text">
+            <span className="font-display inline-block py-0.5 pe-1 text-lg font-bold leading-[1.4] brand-gradient-text">
               {SITE_CONFIG.name[lang]}
             </span>
           </Link>
@@ -1058,7 +1070,7 @@ export const AdminPage: React.FC = () => {
               alt={SITE_CONFIG.name[lang]}
               className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-[#22D3EE]/50 shadow-[0_0_16px_rgba(34,211,238,0.25)] sm:h-9 sm:w-9"
             />
-            <span className="truncate font-display text-sm font-bold brand-gradient-text sm:text-lg">
+            <span className="truncate font-display inline-block py-0.5 pe-1 text-sm font-bold leading-[1.4] brand-gradient-text sm:text-lg">
               {SITE_CONFIG.name[lang]}
             </span>
             <span className="hidden text-xs text-[#94A3B8] whitespace-nowrap sm:inline">
@@ -1102,9 +1114,9 @@ export const AdminPage: React.FC = () => {
               ) : (
                 <BellOff className="h-4 w-4 text-[#94A3B8]" aria-hidden="true" />
               )}
-              {badges.payments + badges.support + badges.customRequests + badges.bookings > 0 && (
+              {badges.payments + badges.support + badges.customRequests + badges.maintenance + badges.bookings > 0 && (
                 <span className="absolute -top-1.5 -end-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
-                  {badges.payments + badges.support + badges.customRequests + badges.bookings}
+                  {badges.payments + badges.support + badges.customRequests + badges.maintenance + badges.bookings}
                 </span>
               )}
             </button>
@@ -1237,6 +1249,24 @@ export const AdminPage: React.FC = () => {
                 {badges.customRequests > 0 && (
                   <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
                     {badges.customRequests}
+                  </span>
+                )}
+              </button>
+            )}
+            {canTab('maintenance') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('maintenance')}
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
+                  activeTab === 'maintenance'
+                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
+                    : 'text-[#94A3B8] hover:text-[#22D3EE]'
+                }`}
+              >
+                <span>{lang === 'ar' ? 'الصيانة والتطوير' : 'Maintenance'}</span>
+                {badges.maintenance > 0 && (
+                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                    {badges.maintenance}
                   </span>
                 )}
               </button>
@@ -1551,6 +1581,8 @@ export const AdminPage: React.FC = () => {
             <SupportAdminTab teamActor={teamActor} />
           ) : activeTab === 'customRequests' ? (
             <CustomRequestsAdminTab teamActor={teamActor} />
+          ) : activeTab === 'maintenance' ? (
+            <MaintenanceAdminTab teamActor={teamActor} />
           ) : activeTab === 'testimonials' ? (
             <TestimonialsAdminTab />
           ) : activeTab === 'users' ? (

@@ -155,7 +155,7 @@ export const ParticleFieldCanvas: React.FC = () => {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 h-full w-full opacity-75"
+      className="pointer-events-none absolute inset-0 hidden h-full w-full opacity-40 md:block"
     />
   );
 };

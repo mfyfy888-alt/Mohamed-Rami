@@ -32,38 +32,32 @@ export const RotatingTitle: React.FC<{lang: Language}> = ({lang}) => {
     if (prefersReducedMotion) return;
     const timer = window.setInterval(() => {
       setIndex((prev) => (prev + 1) % titles.length);
-    }, 2800);
+    }, 3400);
     return () => window.clearInterval(timer);
   }, [prefersReducedMotion, titles.length]);
 
   if (prefersReducedMotion) {
     return (
-      <span className="inline-block brand-gradient-text font-semibold">
+      <span className="inline-block py-1 pb-1.5 pe-1 leading-[1.45] brand-gradient-text font-semibold">
         {titles[0]}
       </span>
     );
   }
 
   return (
-    <span className="relative inline-flex min-h-[1.35em] items-center overflow-hidden align-middle">
+    <span className="relative inline-flex min-h-[1.65em] items-center py-0.5 align-middle">
       <AnimatePresence mode="wait">
         <motion.span
           key={`${lang}-${index}`}
-          initial={{opacity: 0, y: 18, filter: 'blur(4px)'}}
-          animate={{opacity: 1, y: 0, filter: 'blur(0px)'}}
-          exit={{opacity: 0, y: -18, filter: 'blur(4px)'}}
-          transition={{duration: 0.42, ease: [0.16, 1, 0.3, 1]}}
-          className="brand-gradient-text inline-block font-semibold"
+          initial={{opacity: 0, y: 8}}
+          animate={{opacity: 1, y: 0}}
+          exit={{opacity: 0, y: -8}}
+          transition={{duration: 0.34, ease: [0.16, 1, 0.3, 1]}}
+          className="brand-gradient-text inline-block py-0.5 pb-1.5 pe-1 leading-[1.45] font-semibold"
         >
           {titles[index]}
         </motion.span>
       </AnimatePresence>
-      <motion.span
-        aria-hidden="true"
-        animate={{opacity: [1, 0.15, 1]}}
-        transition={{duration: 1.0, repeat: Infinity, ease: 'easeInOut'}}
-        className="ms-1.5 inline-block h-[0.9em] w-[2px] rounded-full bg-[#22D3EE]"
-      />
     </span>
   );
 };

@@ -153,10 +153,7 @@ export const WorkAIChatWidget: React.FC<WorkAIChatWidgetProps> = ({
             >
               <span className="relative flex h-6 w-6 items-center justify-center">
                 <MessageSquareText className="h-5 w-5" aria-hidden="true" />
-                <span className="absolute -top-0.5 -end-0.5 flex h-2.5 w-2.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#22D3EE] opacity-75" />
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#22D3EE]" />
-                </span>
+                <span className="absolute -top-0.5 -end-0.5 inline-flex h-2.5 w-2.5 rounded-full bg-[#22D3EE]" />
               </span>
               <span className="hidden text-sm font-semibold whitespace-nowrap sm:inline">
                 {lang === 'ar' ? 'المساعد الذكي' : 'AI Assistant'}

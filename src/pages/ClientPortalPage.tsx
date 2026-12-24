@@ -2,10 +2,13 @@ import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {
   Calendar,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   CreditCard,
   ExternalLink,
+  Gift,
   Loader2,
   Lock,
   LogIn,
@@ -15,6 +18,7 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  Wrench,
   XCircle,
 } from 'lucide-react';
 import {SITE_CONFIG, type PackageItem} from '../data/portfolioData';
@@ -39,6 +43,19 @@ import {
   type BookingDoc,
 } from '../lib/bookingsService';
 import {
+  MAINTENANCE_STATUS_META,
+  MAINTENANCE_TYPE_META,
+  subscribeClientMaintenanceRequests,
+  type MaintenanceRequestDoc,
+} from '../lib/maintenanceService';
+import {
+  buildReferralShareUrl,
+  ensureClientReferralCode,
+  fetchClientReferrals,
+  type ReferralCodeDoc,
+  type ReferralDoc,
+} from '../lib/referralsService';
+import {
   fetchClientSubmittedReviews,
   submitClientReview,
   type TestimonialDoc,
@@ -47,6 +64,7 @@ import {isUnder4kBudget, parseSingleBudgetNumber} from '../lib/budgetConfig';
 import {getPackageSupportWindow} from '../lib/packageMeta';
 import {triggerBookingModal} from '../lib/bookingEvents';
 import {PaymentModal} from '../components/PaymentModal';
+import {MaintenanceRequestModal} from '../components/MaintenanceRequestModal';
 import {WhatsAppIcon} from '../components/SocialIcons';
 
 const PROJECT_STAGES: Array<{key: ProjectStage; ar: string; en: string}> = [
@@ -86,6 +104,18 @@ export const ClientPortalPage: React.FC = () => {
   const [orders, setOrders] = useState<PaymentRequestDoc[]>([]);
   const [customRequests, setCustomRequests] = useState<CustomRequestDoc[]>([]);
   const [payingRequest, setPayingRequest] = useState<CustomRequestDoc | null>(null);
+  const [maintenanceRequests, setMaintenanceRequests] = useState<MaintenanceRequestDoc[]>([]);
+  const [maintTarget, setMaintTarget] = useState<{
+    orderId: string;
+    projectName: string;
+    clientName: string;
+    clientPhone: string;
+  } | null>(null);
+  const [payingMaintenance, setPayingMaintenance] = useState<MaintenanceRequestDoc | null>(null);
+  const [referralCode, setReferralCode] = useState<ReferralCodeDoc | null>(null);
+  const [referrals, setReferrals] = useState<ReferralDoc[]>([]);
+  const [referralLoading, setReferralLoading] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [bookings, setBookings] = useState<BookingDoc[]>([]);
   const [submittedReviews, setSubmittedReviews] = useState<Record<string, TestimonialDoc>>({});
   const [reviewDrafts, setReviewDrafts] = useState<
@@ -112,6 +142,9 @@ export const ClientPortalPage: React.FC = () => {
     if (!user) {
       setOrders([]);
       setCustomRequests([]);
+      setMaintenanceRequests([]);
+      setReferralCode(null);
+      setReferrals([]);
       setBookings([]);
       setSubmittedReviews({});
       setLoading(false);
@@ -135,6 +168,9 @@ export const ClientPortalPage: React.FC = () => {
       customReady = true;
       finishIfReady();
     });
+    const unsubMaintenance = subscribeClientMaintenanceRequests(user.uid, (mList) => {
+      setMaintenanceRequests(mList);
+    });
     const unsubBookings = subscribeClientBookings(user.uid, (bkList) => {
       setBookings(bkList);
       bookingsReady = true;
@@ -149,15 +185,41 @@ export const ClientPortalPage: React.FC = () => {
         setSubmittedReviews(map);
       })
       .catch(() => {});
+
+    setReferralLoading(true);
+    Promise.all([
+      ensureClientReferralCode(user.uid, user.displayName),
+      fetchClientReferrals(user.uid),
+    ])
+      .then(([codeDoc, refList]) => {
+        setReferralCode(codeDoc);
+        setReferrals(refList);
+      })
+      .catch(() => {})
+      .finally(() => setReferralLoading(false));
+
     const fallbackTimer = window.setTimeout(() => setLoading(false), 3500);
 
     return () => {
       window.clearTimeout(fallbackTimer);
       unsubOrders();
       unsubCustom();
+      unsubMaintenance();
       unsubBookings();
     };
   }, [user]);
+
+  const handleCopyText = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 1800);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
 
   const handleReviewSubmit = async (order: PaymentRequestDoc) => {
     if (!user) return;
@@ -668,6 +730,34 @@ export const ClientPortalPage: React.FC = () => {
                                     </div>
                                   )}
 
+                                  <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#6366F1]/25 bg-[#0B1020]/70 px-3.5 py-2.5">
+                                    <div className="flex items-center gap-2 text-xs text-[#CBD5E1]">
+                                      <Wrench className="h-4 w-4 shrink-0 text-[#22D3EE]" aria-hidden="true" />
+                                      <span>
+                                        {lang === 'ar'
+                                          ? 'هل تحتاج تعديلاً أو إضافة ميزة جديدة أو باقة صيانة شهرية لهذا المشروع؟'
+                                          : 'Need an update, new feature, or monthly maintenance plan for this project?'}
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setMaintTarget({
+                                          orderId: order.id,
+                                          projectName: order.packageName[lang],
+                                          clientName: order.clientName || user.displayName || '',
+                                          clientPhone: order.clientPhone || '',
+                                        })
+                                      }
+                                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#22D3EE]/40 bg-[#121A33] px-3.5 text-xs font-semibold text-[#22D3EE] transition-colors hover:bg-[#22D3EE] hover:text-[#0B1020] cursor-pointer"
+                                    >
+                                      <Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                      <span>
+                                        {lang === 'ar' ? 'طلب صيانة أو إضافة ميزة' : 'Request Maintenance / Feature'}
+                                      </span>
+                                    </button>
+                                  </div>
+
                                   {(() => {
                                     const existingRev = submittedReviews[order.id];
                                     if (existingRev) {
@@ -814,6 +904,283 @@ export const ClientPortalPage: React.FC = () => {
               )}
             </div>
 
+            {/* Maintenance & Add-Feature Requests */}
+            {maintenanceRequests.length > 0 && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <Wrench className="h-5 w-5 text-[#22D3EE]" aria-hidden="true" />
+                  <h2 className="font-display text-xl font-bold text-[#F1F5F9]">
+                    {lang === 'ar'
+                      ? `طلبات الصيانة والتعديلات (${maintenanceRequests.length})`
+                      : `Maintenance & Feature Requests (${maintenanceRequests.length})`}
+                  </h2>
+                </div>
+
+                <div className="space-y-4">
+                  {maintenanceRequests.map((mReq) => {
+                    const stMeta =
+                      MAINTENANCE_STATUS_META[mReq.status] || MAINTENANCE_STATUS_META.new;
+                    const typeMeta =
+                      MAINTENANCE_TYPE_META[mReq.requestType] || MAINTENANCE_TYPE_META.modification;
+                    const isApproved = mReq.status === 'approved';
+                    const dateText = mReq.createdAt?.toDate
+                      ? mReq.createdAt.toDate().toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US')
+                      : '';
+                    return (
+                      <article
+                        key={mReq.id}
+                        className={`theme-card rounded-2xl p-4 sm:p-5 space-y-3 ${
+                          isApproved ? 'ring-1 ring-emerald-500/45' : ''
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-base font-bold text-[#F1F5F9]">{mReq.title}</h3>
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${stMeta.classes}`}
+                              >
+                                <span>{stMeta[lang]}</span>
+                              </span>
+                              <span className="rounded-md border border-[#6366F1]/25 bg-[#0B1020] px-2 py-0.5 text-[11px] text-[#CBD5E1]">
+                                {typeMeta[lang]}
+                              </span>
+                              {mReq.urgency === 'urgent' && (
+                                <span className="rounded-md border border-red-500/35 bg-red-950/30 px-2 py-0.5 text-[11px] font-semibold text-red-300">
+                                  {lang === 'ar' ? 'عاجل' : 'Urgent'}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-[#94A3B8]">
+                              <span dir="ltr" className="font-mono text-[#22D3EE]">
+                                {mReq.id}
+                              </span>
+                              {' · '}
+                              <span>{mReq.projectName}</span>
+                              {dateText ? ` · ${dateText}` : ''}
+                            </p>
+                          </div>
+
+                          {mReq.quotedAmount && (
+                            <div className="text-end">
+                              <p className="text-[10px] text-[#94A3B8]">
+                                {lang === 'ar' ? 'التكلفة المعتمدة:' : 'Approved Quote:'}
+                              </p>
+                              <p className="text-base font-extrabold brand-gradient-text tabular-nums">
+                                {mReq.quotedAmount}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+
+                        <p className="rounded-xl border border-[#6366F1]/14 bg-[#0B1020]/70 px-3.5 py-2.5 text-xs leading-relaxed text-[#CBD5E1] whitespace-pre-line">
+                          {mReq.details}
+                        </p>
+
+                        {mReq.adminNote && (
+                          <div className="rounded-xl border border-[#22D3EE]/30 bg-[#0D1A32] px-3.5 py-2.5 text-xs leading-relaxed text-[#E0F7FF]">
+                            <span className="font-bold text-[#22D3EE]">
+                              {lang === 'ar' ? 'ملاحظة الإدارة: ' : 'Team Note: '}
+                            </span>
+                            <span>{mReq.adminNote}</span>
+                          </div>
+                        )}
+
+                        {isApproved && (
+                          <div className="no-print flex flex-wrap items-center gap-2.5 border-t border-emerald-500/25 pt-3">
+                            <button
+                              type="button"
+                              onClick={() => setPayingMaintenance(mReq)}
+                              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-xs font-bold text-[#F1F5F9] hover:opacity-92 cursor-pointer"
+                            >
+                              <CreditCard className="h-4 w-4 shrink-0" />
+                              <span>
+                                {lang === 'ar' ? 'التوجه للدفع الآن' : 'Proceed to Payment'}
+                              </span>
+                            </button>
+                            <a
+                              href={buildSupportWhatsAppUrl(
+                                lang === 'ar'
+                                  ? `مرحباً، تمت الموافقة على طلب الصيانة "${mReq.title}" رقم ${mReq.id}.`
+                                  : `Hello, my maintenance request "${mReq.title}" (${mReq.id}) was approved.`,
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#25D366] px-4 text-xs font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
+                            >
+                              <WhatsAppIcon className="h-3.5 w-3.5" />
+                              <span>{lang === 'ar' ? 'واتساب' : 'WhatsApp'}</span>
+                            </a>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Referral Program & Rewards */}
+            <div className="no-print space-y-4">
+              <div className="flex items-center gap-2">
+                <Gift className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+                <h2 className="font-display text-xl font-bold text-[#F1F5F9]">
+                  {lang === 'ar' ? 'برنامج الترشيح ومكافآتك' : 'Referral Program & Rewards'}
+                </h2>
+              </div>
+
+              <div className="theme-card rounded-2xl p-5 sm:p-6 space-y-5">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="space-y-1 max-w-xl">
+                    <h3 className="text-base font-bold text-[#F1F5F9]">
+                      {lang === 'ar'
+                        ? 'رشّحنا لصاحب مشروع واحصل على كود خصم على صيانة أو تطوير جديد'
+                        : 'Refer a new client and earn a discount coupon for your next upgrade'}
+                    </h3>
+                    <p className="text-xs leading-relaxed text-[#94A3B8]">
+                      {lang === 'ar'
+                        ? 'شارك رابطك الشخصي أو كودك مع أي صديق. فور إتمام طلبه ومراجعته يصلك تلقائياً كود خصم خاص بك داخل إشعاراتك وهنا.'
+                        : 'Share your personal link or code with friends. Once their order is verified, you receive a single-use discount coupon right here and via notifications.'}
+                    </p>
+                  </div>
+
+                  {referralLoading ? (
+                    <Loader2 className="h-5 w-5 animate-spin text-[#22D3EE]" />
+                  ) : referralCode ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex h-11 items-center gap-2 rounded-xl border border-[#22D3EE]/35 bg-[#0B1020] px-4">
+                        <span className="text-[11px] text-[#94A3B8]">
+                          {lang === 'ar' ? 'كودك:' : 'Code:'}
+                        </span>
+                        <span dir="ltr" className="font-mono text-sm font-bold text-[#22D3EE]">
+                          {referralCode.code}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyText('ref-code', referralCode.code)}
+                        className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#6366F1]/30 bg-[#121A33] px-3.5 text-xs font-semibold text-[#F1F5F9] hover:border-[#22D3EE] cursor-pointer"
+                      >
+                        {copiedKey === 'ref-code' ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>{copiedKey === 'ref-code' ? (lang === 'ar' ? 'تم النسخ' : 'Copied') : (lang === 'ar' ? 'نسخ الكود' : 'Copy Code')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyText('ref-link', buildReferralShareUrl(referralCode.code))
+                        }
+                        className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#22D3EE]/35 bg-[#121A33] px-3.5 text-xs font-semibold text-[#22D3EE] hover:bg-[#1B2547] cursor-pointer"
+                      >
+                        {copiedKey === 'ref-link' ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>{copiedKey === 'ref-link' ? (lang === 'ar' ? 'تم النسخ' : 'Copied') : (lang === 'ar' ? 'نسخ الرابط' : 'Copy Link')}</span>
+                      </button>
+                      <a
+                        href={`https://wa.me/?text=${encodeURIComponent(
+                          lang === 'ar'
+                            ? `بأنصحك تتعامل مع محمد رامي لتنفيذ موقعك أو نظامك — استخدم رابط الترشيح الخاص بي: ${buildReferralShareUrl(referralCode.code)} (كود: ${referralCode.code})`
+                            : `I recommend Mohamed Rami for your website or web app — use my referral link: ${buildReferralShareUrl(referralCode.code)} (Code: ${referralCode.code})`,
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#25D366] px-4 text-xs font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
+                      >
+                        <WhatsAppIcon className="h-3.5 w-3.5" />
+                        <span>{lang === 'ar' ? 'مشاركة واتساب' : 'Share'}</span>
+                      </a>
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* Stats Row */}
+                <div className="grid grid-cols-3 gap-3 border-t border-[#6366F1]/15 pt-4">
+                  <div className="rounded-xl border border-[#6366F1]/18 bg-[#0B1020]/65 px-3 py-2.5 text-center">
+                    <p className="text-lg font-extrabold text-[#F1F5F9] tabular-nums">
+                      {referrals.length}
+                    </p>
+                    <p className="text-[11px] text-[#94A3B8]">
+                      {lang === 'ar' ? 'إجمالي الترشيحات' : 'Total Referrals'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-amber-500/22 bg-[#0B1020]/65 px-3 py-2.5 text-center">
+                    <p className="text-lg font-extrabold text-amber-300 tabular-nums">
+                      {referrals.filter((r) => r.status === 'pending').length}
+                    </p>
+                    <p className="text-[11px] text-[#94A3B8]">
+                      {lang === 'ar' ? 'قيد المراجعة' : 'Pending'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-emerald-500/22 bg-[#0B1020]/65 px-3 py-2.5 text-center">
+                    <p className="text-lg font-extrabold text-emerald-300 tabular-nums">
+                      {referrals.filter((r) => r.status === 'rewarded').length}
+                    </p>
+                    <p className="text-[11px] text-[#94A3B8]">
+                      {lang === 'ar' ? 'مكافآت مكتسبة' : 'Rewards Earned'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Earned Coupons List */}
+                {referrals.some((r) => r.status === 'rewarded' && r.rewardPromoCode) && (
+                  <div className="space-y-2 border-t border-[#6366F1]/15 pt-4">
+                    <p className="text-xs font-bold text-[#F1F5F9]">
+                      {lang === 'ar' ? 'أكواد الخصم المكتسبة لك:' : 'Your Earned Discount Coupons:'}
+                    </p>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {referrals
+                        .filter((r) => r.status === 'rewarded' && r.rewardPromoCode)
+                        .map((ref) => (
+                          <div
+                            key={ref.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5"
+                          >
+                            <div className="min-w-0">
+                              <p dir="ltr" className="font-mono text-sm font-bold text-emerald-300">
+                                {ref.rewardPromoCode}
+                              </p>
+                              <p className="text-[11px] text-emerald-100/80">
+                                {lang === 'ar'
+                                  ? `خصم ${ref.rewardPercent}% · ترشيح ${ref.referredName}`
+                                  : `${ref.rewardPercent}% off · Referred ${ref.referredName}`}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopyText(`coupon-${ref.id}`, ref.rewardPromoCode)
+                              }
+                              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-emerald-400/40 bg-[#0B1020] px-2.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+                            >
+                              {copiedKey === `coupon-${ref.id}` ? (
+                                <Check className="h-3 w-3" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                              <span>
+                                {copiedKey === `coupon-${ref.id}`
+                                  ? lang === 'ar'
+                                    ? 'نُسخ'
+                                    : 'Copied'
+                                  : lang === 'ar'
+                                    ? 'نسخ'
+                                    : 'Copy'}
+                              </span>
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
             {/* Booked Consultation Calls */}
             <div className="space-y-4">
               <div className="flex items-center gap-2">
@@ -897,6 +1264,59 @@ export const ClientPortalPage: React.FC = () => {
             initialClientPhone={payingRequest.phone}
             initialNotes={notes}
             onClose={() => setPayingRequest(null)}
+          />
+        );
+      })()}
+
+      {maintTarget && (
+        <MaintenanceRequestModal
+          orderId={maintTarget.orderId}
+          projectName={maintTarget.projectName}
+          clientName={maintTarget.clientName}
+          clientPhone={maintTarget.clientPhone}
+          onClose={() => setMaintTarget(null)}
+        />
+      )}
+
+      {payingMaintenance && (() => {
+        const rawQuote = (payingMaintenance.quotedAmount || '').trim();
+        const parsedNum = parseSingleBudgetNumber(rawQuote, true);
+        const formattedPrice = parsedNum
+          ? `${Math.round(parsedNum).toLocaleString('en-US')} ج.م`
+          : rawQuote;
+        const typeLabel =
+          MAINTENANCE_TYPE_META[payingMaintenance.requestType]?.[lang] || payingMaintenance.requestType;
+        const pkg: PackageItem = {
+          id: `maint-${payingMaintenance.id}`,
+          name: {
+            ar: `${typeLabel}: ${payingMaintenance.title}`,
+            en: `${typeLabel}: ${payingMaintenance.title}`,
+          },
+          summary: {
+            ar: `${payingMaintenance.projectName} — ${payingMaintenance.details.slice(0, 120)}`,
+            en: `${payingMaintenance.projectName} — ${payingMaintenance.details.slice(0, 120)}`,
+          },
+          showPrice: Boolean(formattedPrice),
+          price: formattedPrice ? {ar: formattedPrice, en: formattedPrice} : {ar: '', en: ''},
+          features: {ar: [], en: []},
+        };
+        const notes = [
+          `رقم طلب الصيانة: ${payingMaintenance.id}`,
+          `المشروع الأصلي: ${payingMaintenance.projectName} (${payingMaintenance.orderId})`,
+          `النوع: ${typeLabel}`,
+          payingMaintenance.adminNote ? `ملاحظة الإدارة: ${payingMaintenance.adminNote}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+          .slice(0, 440);
+
+        return (
+          <PaymentModal
+            pkg={pkg}
+            initialClientName={payingMaintenance.clientName}
+            initialClientPhone={payingMaintenance.clientPhone}
+            initialNotes={notes}
+            onClose={() => setPayingMaintenance(null)}
           />
         );
       })()}

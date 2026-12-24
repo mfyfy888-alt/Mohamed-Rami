@@ -23,6 +23,7 @@ import {buildWhatsAppUrl} from '../../lib/whatsappService';
 import {WhatsAppIcon} from '../SocialIcons';
 import {logTeamAction, type TeamActor} from '../../lib/teamService';
 import {isUnder4kBudget} from '../../lib/budgetConfig';
+import {sendClientNotification} from '../../lib/notificationsService';
 
 const STATUS_LIST: CustomRequestStatus[] = ['new', 'contacted', 'approved', 'in_progress', 'closed'];
 
@@ -127,6 +128,36 @@ export const CustomRequestsAdminTab: React.FC<CustomRequestsAdminTabProps> = ({t
         `تحديث طلب مخصص → ${CUSTOM_REQUEST_STATUS_META[status]?.ar || status}`,
         req.name,
       );
+      if (req.clientUid) {
+        const quoted = (extras?.approvedAmount ?? req.approvedAmount ?? '').trim();
+        const note = (extras?.adminNote ?? req.adminNote ?? '').trim();
+        void sendClientNotification({
+          clientUid: req.clientUid,
+          type: status === 'approved' ? 'request_approved' : 'request_updated',
+          title:
+            status === 'approved'
+              ? {
+                  ar: `تمت الموافقة على طلبك: ${req.projectType.slice(0, 60)}`,
+                  en: `Request Approved: ${req.projectType.slice(0, 60)}`,
+                }
+              : {
+                  ar: `تحديث طلبك: ${CUSTOM_REQUEST_STATUS_META[status]?.ar || status}`,
+                  en: `Request Update: ${CUSTOM_REQUEST_STATUS_META[status]?.en || status}`,
+                },
+          body:
+            status === 'approved'
+              ? {
+                  ar: `تم اعتماد طلبك${quoted ? ` بمبلغ ${quoted}` : ''}. ادخل بوابة العميل الآن واضغط «التوجه للدفع الآن».`,
+                  en: `Your request is approved${quoted ? ` at ${quoted}` : ''}. Open your portal to proceed to payment.`,
+                }
+              : {
+                  ar: note || `تغيّرت حالة طلبك "${req.projectType}" إلى «${CUSTOM_REQUEST_STATUS_META[status]?.ar || status}».`,
+                  en: note || `Your request "${req.projectType}" is now "${CUSTOM_REQUEST_STATUS_META[status]?.en || status}".`,
+                },
+          linkPath: '/portal',
+          refId: req.id,
+        });
+      }
       setFeedback({
         type: 'success',
         text:

@@ -17,6 +17,7 @@ import {SITE_CONFIG, UI_TEXT} from '../data/portfolioData';
 import {useLanguage} from '../context/LanguageContext';
 import {useTheme} from '../context/ThemeContext';
 import {useClientAuth} from '../context/ClientAuthContext';
+import {ClientNotificationsBell} from './ClientNotificationsBell';
 import {PWAInstallButton} from './PWAControls';
 
 const LOGO_SRC = '/assets/aistudio/image_5cc226d6.png';
@@ -152,7 +153,7 @@ export const Navbar: React.FC = () => {
             alt={SITE_CONFIG.name[lang]}
             className="h-8 w-8 rounded-full object-cover ring-1 ring-[#22D3EE]/55 shadow-[0_0_16px_rgba(34,211,238,0.28)] transition-transform duration-200 group-hover:scale-105 sm:h-10 sm:w-10"
           />
-          <span className="font-display text-[14px] font-bold tracking-tight brand-gradient-text sm:text-xl">
+          <span className="font-display inline-block py-1 pe-1 text-[15px] font-bold leading-[1.4] tracking-normal brand-gradient-text sm:text-xl ltr:tracking-tight">
             {SITE_CONFIG.name[lang]}
           </span>
         </Link>
@@ -180,6 +181,7 @@ export const Navbar: React.FC = () => {
 
         {/* Zone 3: Language switcher + Top Gmail Sign-In / Account + Contact + Mobile menu */}
         <div className="flex items-center gap-1.5 shrink-0 sm:gap-2.5">
+          {user && <ClientNotificationsBell />}
           {user ? (
             <div ref={accountRef} className="sm:relative">
               <button

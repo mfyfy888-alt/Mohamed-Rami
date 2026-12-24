@@ -24,6 +24,7 @@ export type AdminTabKey =
   | 'whatsapp'
   | 'support'
   | 'customRequests'
+  | 'maintenance'
   | 'bookings'
   | 'promoCodes'
   | 'analytics'
@@ -98,6 +99,7 @@ export const ROLE_META: Record<TeamRole, RoleMeta> = {
       'whatsapp',
       'support',
       'customRequests',
+      'maintenance',
       'bookings',
       'promoCodes',
       'analytics',
@@ -126,6 +128,7 @@ export const ROLE_META: Record<TeamRole, RoleMeta> = {
       'payments',
       'support',
       'customRequests',
+      'maintenance',
       'bookings',
       'testimonials',
       'users',
@@ -145,7 +148,7 @@ export const ROLE_META: Record<TeamRole, RoleMeta> = {
     descriptionAr: 'كل أزرار المدير داخل أقسامه فقط: الدعم الفني، حجوزات المكالمات، الطلبات المخصصة، وطلبات الدفع (قبول/رفض/تسليم/حذف) — بدون أرقام الدفع أو الإعدادات.',
     descriptionEn: 'Full manager actions inside its sections only: support, bookings, custom requests, and payment orders (verify/reject/deliver/delete) — no payment config or site settings.',
     badgeClass: 'border-emerald-500/45 bg-emerald-500/12 text-emerald-300',
-    allowedTabs: ['support', 'bookings', 'customRequests', 'payments'],
+    allowedTabs: ['support', 'bookings', 'customRequests', 'maintenance', 'payments'],
     canManagePaymentConfig: false,
     canVerifyPayments: true,
     canUpdateDelivery: true,

@@ -41,21 +41,10 @@ export const SupportReplyBanner: React.FC = () => {
           aria-live="polite"
           className="fixed inset-x-0 top-0 z-[55] overflow-hidden border-b border-emerald-400/45 bg-gradient-to-r from-[#071A26]/98 via-[#0B2239]/98 to-[#111C42]/98 text-white shadow-[0_14px_40px_rgba(0,0,0,0.5),0_4px_24px_rgba(16,185,129,0.28)] backdrop-blur-xl"
         >
-          {/* Ambient sweeping sheen */}
-          <motion.div
+          {/* Subtle static bottom accent line */}
+          <div
             aria-hidden="true"
-            animate={{x: ['-120%', '180%']}}
-            transition={{duration: 4.8, repeat: Infinity, repeatDelay: 1.4, ease: 'easeInOut'}}
-            className="pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-emerald-300/18 to-transparent skew-x-[-20deg]"
-          />
-
-          {/* Glowing animated bottom accent line */}
-          <motion.div
-            aria-hidden="true"
-            animate={{backgroundPosition: ['0% 50%', '200% 50%']}}
-            transition={{duration: 4, repeat: Infinity, ease: 'linear'}}
-            style={{backgroundSize: '200% 100%'}}
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-emerald-400 via-[#22D3EE] to-emerald-400"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-emerald-400/70 via-[#22D3EE]/70 to-emerald-400/70"
           />
 
           <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-2.5 px-3 py-2.5 sm:gap-4 sm:px-6 lg:px-8">
@@ -64,12 +53,8 @@ export const SupportReplyBanner: React.FC = () => {
               onClick={openSupportToReplies}
               className="group flex min-w-0 flex-1 items-center gap-3 text-start cursor-pointer"
             >
-              {/* Pulsing icon cluster */}
-              <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-[#22D3EE] text-[#052026] shadow-[0_0_20px_rgba(52,211,153,0.45)] sm:h-10 sm:w-10">
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-0 rounded-xl border border-emerald-300/70 animate-ping opacity-45"
-                />
+              {/* Icon badge */}
+              <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-[#22D3EE] text-[#052026] shadow-sm sm:h-10 sm:w-10">
                 <Headphones className="relative h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                 <span className="absolute -top-1.5 -end-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-extrabold text-white ring-2 ring-[#071A26] tabular-nums">
                   {unreadCount}

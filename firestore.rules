@@ -768,6 +768,148 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidClientNotificationData(data) {
+      return data.keys().hasAll([
+          'clientUid',
+          'type',
+          'title',
+          'body',
+          'linkPath',
+          'refId',
+          'read',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'clientUid',
+          'type',
+          'title',
+          'body',
+          'linkPath',
+          'refId',
+          'read',
+          'createdAt'
+        ])
+        && data.clientUid is string && isValidId(data.clientUid)
+        && data.type is string && data.type in [
+          'request_approved',
+          'request_updated',
+          'stage_changed',
+          'payment_verified',
+          'payment_rejected',
+          'project_delivered',
+          'maintenance_updated',
+          'referral_reward'
+        ]
+        && isLocalizedPair(data.title, 1, 140)
+        && isLocalizedPair(data.body, 1, 400)
+        && data.linkPath is string && data.linkPath.size() <= 160 && (data.linkPath.size() == 0 || data.linkPath.matches('^/[^/].*'))
+        && isOptionalString(data.refId, 120)
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReferralCodeData(data) {
+      return data.keys().hasAll(['code', 'ownerUid', 'ownerFirstName', 'active', 'createdAt'])
+        && data.keys().hasOnly(['code', 'ownerUid', 'ownerFirstName', 'active', 'createdAt'])
+        && data.code is string && data.code.size() >= 4 && data.code.size() <= 24 && data.code.matches('^[A-Z0-9_\\-]+$')
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && isOptionalString(data.ownerFirstName, 60)
+        && data.active is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReferralData(data) {
+      return data.keys().hasAll([
+          'referralCode',
+          'referrerUid',
+          'referredUid',
+          'referredName',
+          'referredEmail',
+          'orderId',
+          'status',
+          'rewardPromoCode',
+          'rewardPercent',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'referralCode',
+          'referrerUid',
+          'referredUid',
+          'referredName',
+          'referredEmail',
+          'orderId',
+          'status',
+          'rewardPromoCode',
+          'rewardPercent',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.referralCode is string && data.referralCode.size() >= 4 && data.referralCode.size() <= 24 && data.referralCode.matches('^[A-Z0-9_\\-]+$')
+        && data.referrerUid is string && isValidId(data.referrerUid)
+        && data.referredUid is string && isValidId(data.referredUid)
+        && data.referredName is string && data.referredName.size() >= 1 && data.referredName.size() <= 120
+        && isOptionalString(data.referredEmail, 180)
+        && data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 100
+        && data.status is string && data.status in ['pending', 'rewarded', 'rejected']
+        && isOptionalString(data.rewardPromoCode, 32)
+        && data.rewardPercent is number && data.rewardPercent >= 0 && data.rewardPercent <= 90
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMaintenanceRequestData(data) {
+      return data.keys().hasAll([
+          'clientUid',
+          'clientEmail',
+          'clientName',
+          'clientPhone',
+          'orderId',
+          'projectName',
+          'requestType',
+          'title',
+          'details',
+          'urgency',
+          'status',
+          'quotedAmount',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'clientUid',
+          'clientEmail',
+          'clientName',
+          'clientPhone',
+          'orderId',
+          'projectName',
+          'requestType',
+          'title',
+          'details',
+          'urgency',
+          'status',
+          'quotedAmount',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.clientUid is string && isValidId(data.clientUid)
+        && isOptionalString(data.clientEmail, 180)
+        && data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 120
+        && isOptionalString(data.clientPhone, 30)
+        && data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 100
+        && data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 160
+        && data.requestType is string && data.requestType in ['modification', 'bug_fix', 'new_feature', 'monthly_plan']
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.details is string && data.details.size() >= 5 && data.details.size() <= 1500
+        && data.urgency is string && data.urgency in ['normal', 'urgent']
+        && data.status is string && data.status in ['new', 'reviewing', 'approved', 'in_progress', 'completed', 'closed']
+        && isOptionalString(data.quotedAmount, 80)
+        && isOptionalString(data.adminNote, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // /projects/{projectId}
     // Public visitors may read/list ONLY published projects.
@@ -1387,6 +1529,150 @@ service cloud.firestore {
     match /admins/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
       allow list, create, update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /clientNotifications/{notifId}
+    // Live alerts for clients when requests are approved, stages change,
+    // maintenance requests update, or referral rewards are issued.
+    // -------------------------------------------------------------------------
+    match /clientNotifications/{notifId} {
+      allow get: if isValidId(notifId) && (
+        isTeamWithRole(['manager', 'support', 'developer']) ||
+        (isSignedIn() && existing().clientUid == request.auth.uid)
+      );
+      allow list: if isTeamWithRole(['manager', 'support', 'developer'])
+        || (isSignedIn() && existing().clientUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(notifId)
+        && isTeamWithRole(['manager', 'support', 'developer'])
+        && isValidClientNotificationData(incoming())
+        && incoming().read == false
+        && incoming().createdAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(notifId)
+        && isValidClientNotificationData(incoming())
+        && incoming().clientUid == existing().clientUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isTeamWithRole(['manager', 'support', 'developer']) ||
+          (
+            existing().clientUid == request.auth.uid
+            && incoming().read == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+          )
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(notifId)
+        && (
+          isTeamWithRole(['manager', 'support']) ||
+          existing().clientUid == request.auth.uid
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // /referralCodes/{codeId}
+    // PII-free personal referral code lookup. Public may GET a single code.
+    // Signed-in clients create only their own code.
+    // -------------------------------------------------------------------------
+    match /referralCodes/{codeId} {
+      allow get: if isValidId(codeId);
+      allow list: if isOwner() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(codeId)
+        && isValidReferralCodeData(incoming())
+        && incoming().code == codeId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().active == true
+        && incoming().createdAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(codeId)
+        && isOwner()
+        && isValidReferralCodeData(incoming())
+        && incoming().code == existing().code
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'ownerFirstName']);
+
+      allow delete: if isSignedIn() && isValidId(codeId) && isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // /referrals/{referralId}
+    // Tracked referrals linked to promo code rewards.
+    // Self-referrals are strictly blocked at the rule level.
+    // -------------------------------------------------------------------------
+    match /referrals/{referralId} {
+      allow get: if isValidId(referralId) && (
+        isOwner() ||
+        (isSignedIn() && existing().referrerUid == request.auth.uid) ||
+        (isSignedIn() && existing().referredUid == request.auth.uid)
+      );
+      allow list: if isOwner()
+        || (isSignedIn() && existing().referrerUid == request.auth.uid)
+        || (isSignedIn() && existing().referredUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(referralId)
+        && isValidReferralData(incoming())
+        && incoming().referredUid == request.auth.uid
+        && incoming().referrerUid != request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().rewardPromoCode == ''
+        && incoming().rewardPercent == 0
+        && (!('referredEmail' in incoming()) || incoming().referredEmail == '' || incoming().referredEmail == request.auth.token.email)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(referralId)
+        && isOwner()
+        && isValidReferralData(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rewardPromoCode', 'rewardPercent', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(referralId) && isOwner();
+    }
+
+    // -------------------------------------------------------------------------
+    // /maintenanceRequests/{requestId}
+    // Post-delivery modification, bug fix, feature, or monthly care requests.
+    // -------------------------------------------------------------------------
+    match /maintenanceRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isTeamWithRole(['manager', 'support', 'developer']) ||
+        (isSignedIn() && existing().clientUid == request.auth.uid)
+      );
+      allow list: if isTeamWithRole(['manager', 'support', 'developer'])
+        || (isSignedIn() && existing().clientUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(requestId)
+        && isValidMaintenanceRequestData(incoming())
+        && incoming().clientUid == request.auth.uid
+        && (!('clientEmail' in incoming()) || incoming().clientEmail == '' || incoming().clientEmail == request.auth.token.email)
+        && incoming().status == 'new'
+        && incoming().quotedAmount == ''
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(requestId)
+        && isTeamWithRole(['manager', 'support', 'developer'])
+        && isValidMaintenanceRequestData(incoming())
+        && incoming().clientUid == existing().clientUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'quotedAmount', 'adminNote', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(requestId) && isTeamWithRole(['manager', 'support']);
     }
   }
 }

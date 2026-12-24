@@ -91,42 +91,29 @@ export const WelcomeBanner: React.FC = () => {
       role="region"
       aria-label={lang === 'ar' ? 'رسالة ترحيبية' : 'Welcome message'}
     >
-      {/* Sweeping aurora shimmer layer */}
-      <motion.div
+      {/* Subtle static bottom hairline */}
+      <div
         aria-hidden="true"
-        animate={{x: ['-100%', '140%']}}
-        transition={{duration: 7.5, repeat: Infinity, repeatDelay: 1.5, ease: 'easeInOut'}}
-        className="pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-[#22D3EE]/12 to-transparent skew-x-[-20deg]"
-      />
-
-      {/* Animated gradient bottom hairline */}
-      <motion.div
-        aria-hidden="true"
-        animate={{backgroundPosition: ['0% 50%', '200% 50%']}}
-        transition={{duration: 6, repeat: Infinity, ease: 'linear'}}
-        style={{backgroundSize: '200% 100%'}}
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px] bg-gradient-to-r from-[#6366F1] via-[#22D3EE] to-[#6366F1]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px] bg-gradient-to-r from-[#6366F1]/55 via-[#22D3EE]/55 to-[#6366F1]/55"
       />
 
       <div className="relative mx-auto flex min-h-[42px] max-w-6xl items-center justify-between gap-2 px-3 py-1.5 sm:px-6 lg:px-8">
-        {/* Interactive kinetic headline */}
+        {/* Interactive headline */}
         <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
-          <motion.span
-            animate={{rotate: [0, 14, -8, 0], scale: [1, 1.12, 1]}}
-            transition={{duration: 3.2, repeat: Infinity, repeatDelay: 2.2}}
-            className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#6366F1]/20 ring-1 ring-[#22D3EE]/35 text-[#22D3EE] sm:inline-flex"
+          <span
+            className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#6366F1]/20 ring-1 ring-[#22D3EE]/30 text-[#22D3EE] sm:inline-flex"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          </motion.span>
+          </span>
 
           <div className="relative min-w-0 flex-1 overflow-hidden">
             <AnimatePresence mode="wait">
               <motion.div
                 key={`${lang}-${index}`}
-                initial={{opacity: 0, y: 12, filter: 'blur(4px)'}}
-                animate={{opacity: 1, y: 0, filter: 'blur(0px)'}}
-                exit={{opacity: 0, y: -12, filter: 'blur(4px)'}}
-                transition={{duration: 0.42, ease: [0.16, 1, 0.3, 1]}}
+                initial={{opacity: 0, y: 6}}
+                animate={{opacity: 1, y: 0}}
+                exit={{opacity: 0, y: -6}}
+                transition={{duration: 0.28, ease: [0.16, 1, 0.3, 1]}}
                 className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs sm:text-[13px]"
               >
                 <span className="font-bold tracking-wide text-[#22D3EE] whitespace-nowrap">

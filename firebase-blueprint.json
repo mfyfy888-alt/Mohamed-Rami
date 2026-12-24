@@ -474,6 +474,117 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["actorEmail", "actorName", "actorRole", "action", "target", "createdAt"]
+    },
+    "ClientNotification": {
+      "title": "ClientNotification",
+      "description": "Real-time notification delivered to a signed-in client when requests are approved, stages update, maintenance changes, or referral rewards are issued.",
+      "type": "object",
+      "properties": {
+        "clientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": {
+          "type": "string",
+          "enum": [
+            "request_approved",
+            "request_updated",
+            "stage_changed",
+            "payment_verified",
+            "payment_rejected",
+            "project_delivered",
+            "maintenance_updated",
+            "referral_reward"
+          ]
+        },
+        "title": { "type": "object" },
+        "body": { "type": "object" },
+        "linkPath": { "type": "string", "maxLength": 160 },
+        "refId": { "type": "string", "maxLength": 120 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clientUid", "type", "title", "body", "linkPath", "refId", "read", "createdAt"]
+    },
+    "ReferralCode": {
+      "title": "ReferralCode",
+      "description": "PII-free personal referral code lookup mapping a shareable code to the referrer UID.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerFirstName": { "type": "string", "maxLength": 60 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "ownerUid", "ownerFirstName", "active", "createdAt"]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "Tracked referral linking a referrer client and a referred client order, rewarded with a unique discount promo code.",
+      "type": "object",
+      "properties": {
+        "referralCode": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "referrerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "referredUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "referredName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "referredEmail": { "type": "string", "maxLength": 180 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "status": { "type": "string", "enum": ["pending", "rewarded", "rejected"] },
+        "rewardPromoCode": { "type": "string", "maxLength": 32 },
+        "rewardPercent": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "referralCode",
+        "referrerUid",
+        "referredUid",
+        "referredName",
+        "referredEmail",
+        "orderId",
+        "status",
+        "rewardPromoCode",
+        "rewardPercent",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MaintenanceRequest": {
+      "title": "MaintenanceRequest",
+      "description": "Post-delivery maintenance, bug fix, modification, or new feature request submitted by an existing client.",
+      "type": "object",
+      "properties": {
+        "clientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientEmail": { "type": "string", "maxLength": 180 },
+        "clientName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "clientPhone": { "type": "string", "maxLength": 30 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "requestType": { "type": "string", "enum": ["modification", "bug_fix", "new_feature", "monthly_plan"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "details": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "urgency": { "type": "string", "enum": ["normal", "urgent"] },
+        "status": { "type": "string", "enum": ["new", "reviewing", "approved", "in_progress", "completed", "closed"] },
+        "quotedAmount": { "type": "string", "maxLength": 80 },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "clientUid",
+        "clientEmail",
+        "clientName",
+        "clientPhone",
+        "orderId",
+        "projectName",
+        "requestType",
+        "title",
+        "details",
+        "urgency",
+        "status",
+        "quotedAmount",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -540,6 +651,22 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminMarker" },
       "description": "Optional server-managed admin allowlist lookup. Client writes are forbidden."
+    },
+    "/clientNotifications/{notifId}": {
+      "schema": { "$ref": "#/entities/ClientNotification" },
+      "description": "Per-client real-time notifications. Clients read/mark-read/delete only their own; admin/team creates."
+    },
+    "/referralCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/ReferralCode" },
+      "description": "PII-free referral code directory. Public GET to validate a share code; owners create their own code."
+    },
+    "/referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/Referral" },
+      "description": "Tracked referrals linked to promo code rewards. Referrer reads own; referred client creates once per order; owner approves and issues reward promo codes."
+    },
+    "/maintenanceRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/MaintenanceRequest" },
+      "description": "Maintenance, bug fix, modification, and monthly care requests submitted from the client portal for delivered projects."
     }
   }
 }

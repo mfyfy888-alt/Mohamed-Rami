@@ -28,6 +28,10 @@ import {
   validatePromoCode,
   type PromoCodeDoc,
 } from '../lib/promoCodesService';
+import {
+  getSavedReferralCode,
+  recordReferralForOrder,
+} from '../lib/referralsService';
 import {compressReceiptScreenshot} from '../lib/receiptCompression';
 import {
   applyPercentDiscount,
@@ -117,6 +121,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [promoError, setPromoError] = useState<string | null>(null);
   const [appliedPromo, setAppliedPromo] = useState<PromoCodeDoc | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<PaymentPlanKey>('full');
+  const [referralCodeInput, setReferralCodeInput] = useState(() => getSavedReferralCode());
 
   const availablePlans = useMemo(
     () => (fixedScopeUnder4k ? PAYMENT_PLANS.filter((p) => p.key !== 'monthly') : PAYMENT_PLANS),
@@ -343,6 +348,15 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       });
       if (appliedPromo) {
         void incrementPromoCodeUse(appliedPromo.code);
+      }
+      if (referralCodeInput.trim()) {
+        void recordReferralForOrder({
+          referralCode: referralCodeInput,
+          referredUid: user.uid,
+          referredName: clientName,
+          referredEmail: user.email || '',
+          orderId: id,
+        });
       }
       setSubmittedRef({
         id,
@@ -1101,6 +1115,44 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   )}
                   {promoError && (
                     <p className="text-xs text-red-300">{promoError}</p>
+                  )}
+                </div>
+
+                {/* Optional Referral Code */}
+                <div className="rounded-xl border border-[#6366F1]/18 bg-[#0B1020]/50 p-3 space-y-1.5">
+                  <label className="block text-xs font-medium text-[#CBD5E1]">
+                    {lang === 'ar'
+                      ? 'كود ترشيح من عميل سابق (اختياري)'
+                      : 'Referral code from a friend (optional)'}
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      dir="ltr"
+                      maxLength={24}
+                      value={referralCodeInput}
+                      onChange={(e) =>
+                        setReferralCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9_\-]/g, ''))
+                      }
+                      placeholder="MR-XXXXXX"
+                      className="h-9 flex-1 rounded-lg border border-[#6366F1]/22 bg-[#0B1020] px-3 font-mono text-xs uppercase text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#22D3EE] focus:outline-none"
+                    />
+                    {referralCodeInput && (
+                      <button
+                        type="button"
+                        onClick={() => setReferralCodeInput('')}
+                        className="h-9 rounded-lg border border-[#6366F1]/25 bg-[#121A33] px-3 text-xs text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+                      >
+                        {lang === 'ar' ? 'مسح' : 'Clear'}
+                      </button>
+                    )}
+                  </div>
+                  {referralCodeInput && (
+                    <p className="text-[11px] text-emerald-300/90">
+                      {lang === 'ar'
+                        ? 'سيتم ربط الطلب بكود الترشيح ليحصل صديقك على مكافأة خصم بعد التأكيد.'
+                        : 'Your friend will earn a discount reward once this order is confirmed.'}
+                    </p>
                   )}
                 </div>
 

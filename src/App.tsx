@@ -22,6 +22,7 @@ import {SignOutToast} from './components/SignOutToast';
 import {ScrollProgressRail} from './components/motion/ScrollProgressRail';
 import {SupportRepliesProvider} from './context/SupportRepliesContext';
 import {ADMIN_PATH, isAdminPathname} from './lib/adminRoute';
+import {captureReferralFromUrl} from './lib/referralsService';
 
 const HomePage = lazy(() => import('./pages/HomePage'));
 const ProjectDetailsPage = lazy(() => import('./pages/ProjectDetailsPage'));
@@ -48,6 +49,10 @@ const AppShell: React.FC = () => {
   const location = useLocation();
   const prefersReducedMotion = useReducedMotion();
   const isAdminRoute = isAdminPathname(location.pathname);
+
+  useEffect(() => {
+    captureReferralFromUrl();
+  }, [location.search]);
 
   return (
     <>
