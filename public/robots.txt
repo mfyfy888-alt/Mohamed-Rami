@@ -1,7 +1,5 @@
 User-agent: *
 Allow: /
-Disallow: /admin
-Disallow: /admin1
 
 # Replace domain with your production URL after deploying to Cloudflare Pages
 Sitemap: https://mohamed-rami.pages.dev/sitemap.xml

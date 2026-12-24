@@ -12,7 +12,7 @@ export const Reveal: React.FC<RevealProps> = ({
   children,
   className = '',
   delay = 0,
-  y = 22,
+  y = 14,
 }) => {
   const prefersReducedMotion = useReducedMotion();
 
@@ -22,12 +22,12 @@ export const Reveal: React.FC<RevealProps> = ({
 
   return (
     <motion.div
-      initial={{opacity: 0, y, scale: 0.985}}
-      whileInView={{opacity: 1, y: 0, scale: 1}}
+      initial={{opacity: 0, y}}
+      whileInView={{opacity: 1, y: 0}}
       viewport={{once: true, amount: 'some'}}
       transition={{
-        duration: 0.48,
-        delay,
+        duration: 0.22,
+        delay: Math.min(delay, 0.05),
         ease: [0.16, 1, 0.3, 1],
       }}
       style={{willChange: 'transform, opacity'}}

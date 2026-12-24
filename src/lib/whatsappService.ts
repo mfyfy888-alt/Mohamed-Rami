@@ -148,7 +148,7 @@ export function renderWhatsAppTemplate(
   lang: 'ar' | 'en',
 ): string {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const trackingUrl = `${origin}/?order=${req.id}#packages`;
+  const trackingUrl = `${origin}/portal`;
   const amountLabel = req.amount?.trim() || (lang === 'ar' ? 'المبلغ المتفق عليه' : 'agreed amount');
 
   return template

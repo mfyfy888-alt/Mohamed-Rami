@@ -60,10 +60,11 @@ export const LogoIntroSplash: React.FC = () => {
     };
   }, [phase]);
 
-  // Auto-open quickly if visitor doesn't click/scroll first
+  // Auto-open quickly so site icons & content appear immediately on mobile
   useEffect(() => {
     if (phase !== 'idle') return;
-    const delay = prefersReducedMotion ? 220 : 950;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const delay = prefersReducedMotion ? 160 : isMobile ? 420 : 750;
     const timer = window.setTimeout(openCurtains, delay);
     return () => window.clearTimeout(timer);
   }, [phase, prefersReducedMotion, openCurtains]);
@@ -71,7 +72,8 @@ export const LogoIntroSplash: React.FC = () => {
   // Finish & unmount after the split animation completes
   useEffect(() => {
     if (phase !== 'splitting') return;
-    const exitDuration = prefersReducedMotion ? 220 : 580;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const exitDuration = prefersReducedMotion ? 160 : isMobile ? 320 : 480;
     const timer = window.setTimeout(() => {
       setPhase('done');
     }, exitDuration);
@@ -271,7 +273,9 @@ export const LogoIntroSplash: React.FC = () => {
               {lang === 'ar' ? 'محمد رامي' : 'Mohamed Rami'}
             </h1>
             <p className="text-xs font-medium tracking-wider text-[#94A3B8] sm:text-sm">
-              {lang === 'ar' ? 'مطوّر مواقع وتطبيقات ويب' : 'Web Developer'}
+              {lang === 'ar'
+                ? 'مطوّر مواقع وأنظمة إدارة متكاملة'
+                : 'Websites & Custom Management Systems'}
             </p>
           </motion.div>
 

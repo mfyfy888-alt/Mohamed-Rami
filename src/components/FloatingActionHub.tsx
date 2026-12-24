@@ -77,10 +77,10 @@ export const FloatingActionHub: React.FC = () => {
               {/* 1. Technical Support */}
               <motion.button
                 type="button"
-                initial={{opacity: 0, x: 12, scale: 0.9}}
+                initial={{opacity: 0, x: 8, scale: 0.95}}
                 animate={{opacity: 1, x: 0, scale: 1}}
-                exit={{opacity: 0, x: 8, scale: 0.92}}
-                transition={{delay: 0.08}}
+                exit={{opacity: 0, x: 6, scale: 0.95}}
+                transition={{duration: 0.12}}
                 onClick={() => {
                   setMenuOpen(false);
                   setChatOpen(false);
@@ -113,10 +113,10 @@ export const FloatingActionHub: React.FC = () => {
               {/* 2. Smart AI Assistant */}
               <motion.button
                 type="button"
-                initial={{opacity: 0, x: 12, scale: 0.9}}
+                initial={{opacity: 0, x: 8, scale: 0.95}}
                 animate={{opacity: 1, x: 0, scale: 1}}
-                exit={{opacity: 0, x: 8, scale: 0.92}}
-                transition={{delay: 0.04}}
+                exit={{opacity: 0, x: 6, scale: 0.95}}
+                transition={{duration: 0.12}}
                 onClick={() => {
                   setMenuOpen(false);
                   setSupportOpen(false);
@@ -137,9 +137,10 @@ export const FloatingActionHub: React.FC = () => {
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                initial={{opacity: 0, x: 12, scale: 0.9}}
+                initial={{opacity: 0, x: 8, scale: 0.95}}
                 animate={{opacity: 1, x: 0, scale: 1}}
-                exit={{opacity: 0, x: 8, scale: 0.92}}
+                exit={{opacity: 0, x: 6, scale: 0.95}}
+                transition={{duration: 0.12}}
                 onClick={() => setMenuOpen(false)}
                 className="inline-flex h-11 items-center gap-2.5 rounded-full bg-[#25D366] ps-4 pe-1.5 text-xs font-bold text-[#052E16] shadow-lg shadow-emerald-950/60 transition-colors hover:bg-[#1DA851] hover:text-white"
               >
@@ -160,10 +161,10 @@ export const FloatingActionHub: React.FC = () => {
             {!menuOpen && !chatOpen && !supportOpen && (
               <motion.button
                 type="button"
-                initial={{opacity: 0, x: isRTL ? -6 : 6, scale: 0.92}}
+                initial={{opacity: 1, x: 0, scale: 1}}
                 animate={{opacity: 1, x: 0, scale: 1}}
-                exit={{opacity: 0, x: isRTL ? -4 : 4, scale: 0.92}}
-                transition={{duration: 0.25}}
+                exit={{opacity: 0, x: isRTL ? -4 : 4, scale: 0.95}}
+                transition={{duration: 0.12}}
                 whileHover={{scale: 1.04}}
                 whileTap={{scale: 0.96}}
                 onClick={() => {

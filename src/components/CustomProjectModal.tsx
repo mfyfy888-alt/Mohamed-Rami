@@ -1,24 +1,43 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {AnimatePresence, motion} from 'framer-motion';
 import {
   AlertCircle,
+  Ban,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
+  CreditCard,
+  Info,
   Loader2,
+  Lock,
   Send,
   Sparkles,
+  Wallet,
   X,
 } from 'lucide-react';
+import type {PackageItem} from '../data/portfolioData';
 import {useLanguage} from '../context/LanguageContext';
 import {useSiteData} from '../context/SiteDataContext';
 import {useClientAuth} from '../context/ClientAuthContext';
 import {submitCustomRequest} from '../lib/customRequestsService';
+import {
+  BUDGET_SCOPES,
+  BUDGET_TIERS,
+  FIXED_SCOPE_ADDON_TAG,
+  FIXED_SCOPE_THRESHOLD_EGP,
+  isUnder4kBudget,
+  parseSingleBudgetNumber,
+  resolveBudgetScopeKey,
+  type BudgetTierKey,
+} from '../lib/budgetConfig';
+import {PaymentModal} from './PaymentModal';
 import {WhatsAppIcon} from './SocialIcons';
 
 export interface CustomProjectPrefill {
   projectType?: string;
   budgetEstimate?: string;
+  budgetTier?: BudgetTierKey;
   addons?: string[];
   details?: string;
 }
@@ -30,20 +49,41 @@ interface CustomProjectModalProps {
 
 const DEFAULT_PROJECT_TYPES = {
   ar: [
-    'منيو إلكتروني لمطعم',
+    'سيستم إدارة عيادة / دكتور',
+    'سيستم إدارة طلاب / سنتر / مدرسة',
+    'منيو إلكتروني / سيستم مطعم',
+    'سيستم مخازن / مبيعات / شركة',
     'موقع تعريفي لشركة',
     'متجر إلكتروني',
     'لوحة تحكم / نظام خاص',
-    'فكرة مخصصة أخرى',
+    'سيستم / فكرة مخصصة أخرى',
   ],
   en: [
-    'Digital Restaurant Menu',
+    'Clinic / Doctor Management System',
+    'Student / School Management System',
+    'Digital Restaurant Menu / POS',
+    'Inventory / Sales / Company System',
     'Business Website',
     'E-commerce Store',
     'Custom Dashboard / System',
-    'Other Custom Idea',
+    'Other Custom System / Idea',
   ],
 };
+
+function inferInitialTier(prefill?: CustomProjectPrefill): BudgetTierKey {
+  if (prefill?.budgetTier) return prefill.budgetTier;
+  const est = (prefill?.budgetEstimate || '').trim();
+  if (!est) return '4k_8k';
+  if (isUnder4kBudget(est, prefill?.addons)) return 'under_4k';
+  const num = parseSingleBudgetNumber(est, true);
+  if (num !== null) {
+    if (num < FIXED_SCOPE_THRESHOLD_EGP) return 'under_4k';
+    if (num <= 8000) return '4k_8k';
+    if (num <= 15000) return '8k_15k';
+    return 'over_15k';
+  }
+  return 'custom';
+}
 
 export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
   prefill,
@@ -58,21 +98,89 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
   const [projectType, setProjectType] = useState(
     prefill?.projectType || DEFAULT_PROJECT_TYPES[lang][0],
   );
-  const [budgetEstimate, setBudgetEstimate] = useState(prefill?.budgetEstimate || '');
+  const [budgetTier, setBudgetTier] = useState<BudgetTierKey>(() => inferInitialTier(prefill));
+  const [exactBudgetInput, setExactBudgetInput] = useState(() => {
+    const raw = (prefill?.budgetEstimate || '').trim();
+    const num = parseSingleBudgetNumber(raw, true);
+    return num ? String(Math.round(num)) : '';
+  });
+  const [fixedScopeAgreed, setFixedScopeAgreed] = useState(false);
   const [addons] = useState<string[]>(prefill?.addons || []);
   const [details, setDetails] = useState(prefill?.details || '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [requestId, setRequestId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
+  const [showPayment, setShowPayment] = useState(false);
+
+  const parsedExactBudget = useMemo(
+    () => parseSingleBudgetNumber(exactBudgetInput, true),
+    [exactBudgetInput],
+  );
+
+  const activeScopeKey = useMemo(
+    () => resolveBudgetScopeKey(budgetTier, parsedExactBudget),
+    [budgetTier, parsedExactBudget],
+  );
+  const activeScope = BUDGET_SCOPES[activeScopeKey];
+
+  // Strict rule: under 4,000 EGP (either selected tier OR typed exact number < 4000)
+  const isFixedScopeUnder4k = Boolean(activeScope.lockedFixedScope);
+
+  // Reset consent whenever user leaves under-4k tier
+  useEffect(() => {
+    if (!isFixedScopeUnder4k) {
+      setFixedScopeAgreed(false);
+    }
+  }, [isFixedScopeUnder4k]);
+
+  const effectiveBudgetEstimate = useMemo(() => {
+    const tier = BUDGET_TIERS.find((t) => t.key === budgetTier) || BUDGET_TIERS[1];
+    if (budgetTier === 'under_4k') {
+      if (parsedExactBudget && parsedExactBudget > 0 && parsedExactBudget < FIXED_SCOPE_THRESHOLD_EGP) {
+        const formatted = Math.round(parsedExactBudget).toLocaleString('en-US');
+        return lang === 'ar'
+          ? `${formatted} ج (نطاق مخصص ثابت < 4,000)`
+          : `${formatted} EGP (Fixed Scope < 4,000)`;
+      }
+      return tier.defaultEstimate[lang];
+    }
+    if (budgetTier === 'custom') {
+      if (exactBudgetInput.trim()) {
+        const num = parsedExactBudget;
+        if (num && num < FIXED_SCOPE_THRESHOLD_EGP) {
+          const formatted = Math.round(num).toLocaleString('en-US');
+          return lang === 'ar'
+            ? `${formatted} ج (نطاق مخصص ثابت < 4,000)`
+            : `${formatted} EGP (Fixed Scope < 4,000)`;
+        }
+        return num
+          ? lang === 'ar'
+            ? `${Math.round(num).toLocaleString('en-US')} ج.م`
+            : `${Math.round(num).toLocaleString('en-US')} EGP`
+          : exactBudgetInput.trim().slice(0, 100);
+      }
+      return lang === 'ar' ? 'مبلغ محدد (غير مكتوب)' : 'Custom Amount';
+    }
+    return tier.defaultEstimate[lang];
+  }, [budgetTier, exactBudgetInput, parsedExactBudget, lang]);
+
+  const paymentPriceString = useMemo(() => {
+    if ((budgetTier === 'custom' || budgetTier === 'under_4k') && parsedExactBudget) {
+      return `${Math.round(parsedExactBudget).toLocaleString('en-US')} ج.م`;
+    }
+    const tier = BUDGET_TIERS.find((t) => t.key === budgetTier);
+    return tier?.samplePaymentAmount || '';
+  }, [budgetTier, parsedExactBudget]);
 
   useEffect(() => {
+    if (showPayment) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [onClose, showPayment]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,14 +198,50 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
       );
       return;
     }
-    if (details.trim().length < 8) {
+    if (budgetTier === 'custom' && !exactBudgetInput.trim()) {
       setError(
         lang === 'ar'
-          ? 'يرجى كتابة وصف بسيط لفكرة المشروع (8 أحرف على الأقل).'
-          : 'Please describe your project idea briefly (at least 8 characters).',
+          ? 'يرجى كتابة الميزانية المتوقعة أو اختيار شريحة جاهزة.'
+          : 'Please enter your budget amount or pick a tier.',
       );
       return;
     }
+    if (budgetTier === 'under_4k' && parsedExactBudget !== null && parsedExactBudget >= FIXED_SCOPE_THRESHOLD_EGP) {
+      setError(
+        lang === 'ar'
+          ? 'المبلغ المكتوب 4,000 ج أو أكثر — اختر شريحة «4,000 – 8,000 ج» أو «مبلغ محدد».'
+          : 'Amount is 4,000 EGP or more — pick the 4,000–8,000 EGP or Exact Amount tier.',
+      );
+      return;
+    }
+    if (isFixedScopeUnder4k && !fixedScopeAgreed) {
+      setError(
+        lang === 'ar'
+          ? 'يرجى الموافقة على شروط النطاق المخصص الثابت لميزانية أقل من 4,000 ج للمتابعة.'
+          : 'Please agree to the fixed MVP scope terms for budgets under 4,000 EGP to continue.',
+      );
+      return;
+    }
+    if (details.trim().length < 8) {
+      setError(
+        lang === 'ar'
+          ? 'يرجى كتابة وصف بسيط لفكرة المشروع أو السيستم (8 أحرف على الأقل).'
+          : 'Please describe your project or system idea briefly (at least 8 characters).',
+      );
+      return;
+    }
+
+    const finalAddons = isFixedScopeUnder4k
+      ? Array.from(new Set([FIXED_SCOPE_ADDON_TAG, ...addons])).slice(0, 12)
+      : addons.slice(0, 12);
+
+    const fixedScopeNote = isFixedScopeUnder4k
+      ? lang === 'ar'
+        ? '\n\n[موافقة العميل: نطاق مخصص ثابت أقل من 4,000 ج — لا يزيد ولا يقل، قابل للتطوير في مراحل لاحقة]'
+        : '\n\n[Client Confirmed: Fixed MVP scope under 4,000 EGP — exact scope, expandable later]'
+      : '';
+
+    const finalDetails = (details.trim() + fixedScopeNote).slice(0, 1500);
 
     setSubmitting(true);
     try {
@@ -105,9 +249,9 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
         name,
         phone,
         projectType,
-        budgetEstimate,
-        addons,
-        details,
+        budgetEstimate: effectiveBudgetEstimate.slice(0, 100),
+        addons: finalAddons,
+        details: finalDetails,
       });
       setRequestId(id);
     } catch {
@@ -134,13 +278,52 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
 
   const waUrl = buildDynamicWhatsAppUrl(
     lang === 'ar'
-      ? `السلام عليكم، أرسلت طلب مشروع مخصص (${requestId || ''})\nالاسم: ${name}\nنوع المشروع: ${projectType}${
-          budgetEstimate ? `\nالتقدير المبدئي: ${budgetEstimate}` : ''
+      ? `السلام عليكم، أرسلت طلب مشروع مخصص (${requestId || ''})\nالاسم: ${name}\nنوع المشروع: ${projectType}\nالميزانية: ${effectiveBudgetEstimate}${
+          isFixedScopeUnder4k ? '\nالنطاق: نطاق مخصص ثابت أقل من 4,000 ج (لا يزيد ولا يقل)' : ''
         }${addons.length ? `\nالإضافات: ${addons.join('، ')}` : ''}\nالتفاصيل: ${details}`
-      : `Hello, I submitted a custom project request (${requestId || ''})\nName: ${name}\nProject Type: ${projectType}${
-          budgetEstimate ? `\nEstimated Budget: ${budgetEstimate}` : ''
+      : `Hello, I submitted a custom project request (${requestId || ''})\nName: ${name}\nProject Type: ${projectType}\nBudget: ${effectiveBudgetEstimate}${
+          isFixedScopeUnder4k ? '\nScope: Fixed MVP scope under 4,000 EGP' : ''
         }${addons.length ? `\nAdd-ons: ${addons.join(', ')}` : ''}\nDetails: ${details}`,
   );
+
+  const customPaymentPackage: PackageItem = {
+    id: `custom-${requestId || 'order'}`,
+    name: {ar: projectType, en: projectType},
+    summary: {ar: details.trim().slice(0, 140), en: details.trim().slice(0, 140)},
+    showPrice: Boolean(paymentPriceString),
+    price: paymentPriceString
+      ? {ar: paymentPriceString, en: paymentPriceString}
+      : {ar: '', en: ''},
+    features: {ar: [], en: []},
+  };
+
+  const paymentNotes = [
+    requestId ? `رقم الطلب المخصص: ${requestId}` : '',
+    `النوع: ${projectType}`,
+    effectiveBudgetEstimate ? `الميزانية: ${effectiveBudgetEstimate}` : '',
+    isFixedScopeUnder4k ? 'نطاق مخصص ثابت (< 4,000 ج)' : '',
+    addons.length ? `الإضافات: ${addons.join('، ')}` : '',
+    details.trim(),
+  ]
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 460);
+
+  if (showPayment) {
+    return (
+      <PaymentModal
+        pkg={customPaymentPackage}
+        fixedScopeUnder4k={isFixedScopeUnder4k}
+        initialClientName={name.trim()}
+        initialClientPhone={phone.trim()}
+        initialNotes={paymentNotes}
+        onClose={() => {
+          setShowPayment(false);
+          onClose();
+        }}
+      />
+    );
+  }
 
   const fieldClass =
     'w-full rounded-xl border border-[#6366F1]/25 bg-[#0B1020] px-3.5 py-2.5 text-sm text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#22D3EE] focus:outline-none';
@@ -151,6 +334,7 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
         initial={{opacity: 0}}
         animate={{opacity: 1}}
         exit={{opacity: 0}}
+        transition={{duration: 0.16}}
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
@@ -160,11 +344,11 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
         aria-labelledby="custom-project-modal-title"
       >
         <motion.div
-          initial={{opacity: 0, scale: 0.94, y: 18}}
+          initial={{opacity: 0, scale: 0.96, y: 14}}
           animate={{opacity: 1, scale: 1, y: 0}}
-          exit={{opacity: 0, scale: 0.95, y: 14}}
-          transition={{type: 'spring', stiffness: 360, damping: 28}}
-          className="flex max-h-[92svh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#6366F1]/35 bg-[#121A33] shadow-2xl shadow-black/75"
+          exit={{opacity: 0, scale: 0.96, y: 10}}
+          transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
+          className="flex max-h-[92svh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#6366F1]/35 bg-[#121A33] shadow-2xl shadow-black/75"
         >
           {/* Header */}
           <div className="flex items-start justify-between gap-3 border-b border-[#6366F1]/20 bg-gradient-to-r from-[#17214A] to-[#121A33] px-5 py-4">
@@ -177,12 +361,12 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
                   id="custom-project-modal-title"
                   className="font-display text-lg font-bold text-[#F1F5F9]"
                 >
-                  {lang === 'ar' ? 'طلب مشروع مخصص' : 'Request a Custom Project'}
+                  {lang === 'ar' ? 'طلب موقع أو سيستم مخصص' : 'Request a Custom Project'}
                 </h2>
                 <p className="text-xs text-[#94A3B8]">
                   {lang === 'ar'
-                    ? 'يصل طلبك فوراً للوحة الإدارة لمراجعته والرد عليك'
-                    : 'Sent directly to our dashboard for review and quote'}
+                    ? 'اختر ميزانيتك المناسبة — وبعد الإرسال تقدر تدفع كامل أو مقدم 50% / 30%'
+                    : 'Choose your budget — then pay full or 50% / 30% deposit'}
                 </p>
               </div>
             </div>
@@ -209,9 +393,20 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
                 </h3>
                 <p className="text-sm leading-relaxed text-[#94A3B8]">
                   {lang === 'ar'
-                    ? 'سأراجع تفاصيل مشروعك وأتواصل معك على واتساب أو هاتفك قريباً بعرض السعر وخطة التنفيذ.'
-                    : 'I will review your specifications and follow up shortly with a clear quote and timeline.'}
+                    ? 'يمكنك الآن التوجه للدفع مباشرة (دفع كامل، مقدم 50%، مقدم 30%، أو خطة شهرية للأنظمة الكبيرة) عبر فودافون كاش / اتصالات كاش / إنستاباي.'
+                    : 'Proceed straight to payment (full, 50% deposit, 30% deposit, or monthly plan for larger systems) via Vodafone Cash / Etisalat Cash / InstaPay.'}
                 </p>
+
+                {isFixedScopeUnder4k && (
+                  <div className="mx-auto inline-flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/12 px-3.5 py-2 text-xs font-semibold text-amber-200">
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {lang === 'ar'
+                        ? 'نطاق مخصص ثابت (أقل من 4,000 ج — لا يزيد ولا يقل)'
+                        : 'Fixed MVP scope (under 4,000 EGP)'}
+                    </span>
+                  </div>
+                )}
 
                 <div className="mx-auto inline-flex items-center gap-2 rounded-xl border border-[#22D3EE]/30 bg-[#0B1020] px-3.5 py-2">
                   <span className="text-xs text-[#94A3B8]">
@@ -235,6 +430,23 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
                 </div>
 
                 <div className="flex flex-col gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPayment(true)}
+                    className="inline-flex h-12 items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-bold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/30 transition-opacity hover:opacity-92 cursor-pointer"
+                  >
+                    <CreditCard className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {lang === 'ar' ? 'التوجه للدفع الآن' : 'Proceed to Payment'}
+                    </span>
+                  </button>
+
+                  <p className="text-[11px] text-[#94A3B8]">
+                    {lang === 'ar'
+                      ? 'وسائل الدفع: فودافون كاش · اتصالات كاش · إنستاباي (دفع كامل أو مقدم)'
+                      : 'Accepted: Vodafone Cash · Etisalat Cash · InstaPay (Full or Deposit)'}
+                  </p>
+
                   <a
                     href={waUrl}
                     target="_blank"
@@ -290,40 +502,229 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-                      {lang === 'ar' ? 'نوع المشروع *' : 'Project Type *'}
-                    </label>
-                    <select
-                      value={projectType}
-                      onChange={(e) => setProjectType(e.target.value)}
-                      className={fieldClass}
-                    >
-                      {!DEFAULT_PROJECT_TYPES[lang].includes(projectType) && (
-                        <option value={projectType} className="bg-[#0B1020]">
-                          {projectType}
-                        </option>
-                      )}
-                      {DEFAULT_PROJECT_TYPES[lang].map((typeLabel) => (
-                        <option key={typeLabel} value={typeLabel} className="bg-[#0B1020]">
-                          {typeLabel}
-                        </option>
-                      ))}
-                    </select>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
+                    {lang === 'ar' ? 'نوع الموقع أو السيستم *' : 'Project / System Type *'}
+                  </label>
+                  <select
+                    value={projectType}
+                    onChange={(e) => setProjectType(e.target.value)}
+                    className={fieldClass}
+                  >
+                    {!DEFAULT_PROJECT_TYPES[lang].includes(projectType) && (
+                      <option value={projectType} className="bg-[#0B1020]">
+                        {projectType}
+                      </option>
+                    )}
+                    {DEFAULT_PROJECT_TYPES[lang].map((typeLabel) => (
+                      <option key={typeLabel} value={typeLabel} className="bg-[#0B1020]">
+                        {typeLabel}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Budget Tier Selector */}
+                <div className="space-y-2.5">
+                  <label className="flex items-center gap-1.5 text-xs font-medium text-[#CBD5E1]">
+                    <Wallet className="h-3.5 w-3.5 text-[#22D3EE]" aria-hidden="true" />
+                    <span>
+                      {lang === 'ar' ? 'ميزانيتك المتاحة *' : 'Your Available Budget *'}
+                    </span>
+                  </label>
+
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {BUDGET_TIERS.map((tier) => {
+                      const active = budgetTier === tier.key;
+                      const isUnder = tier.key === 'under_4k';
+                      return (
+                        <button
+                          key={tier.key}
+                          type="button"
+                          onClick={() => {
+                            setBudgetTier(tier.key);
+                            setError(null);
+                          }}
+                          className={`rounded-xl border px-3 py-2.5 text-start transition-all cursor-pointer ${
+                            active
+                              ? isUnder
+                                ? 'border-amber-400/80 bg-amber-500/15 text-amber-100 shadow-sm shadow-amber-500/15'
+                                : 'border-[#22D3EE]/80 bg-[#1B2547] text-[#F1F5F9] shadow-sm shadow-[#22D3EE]/15'
+                              : isUnder
+                                ? 'border-amber-500/25 bg-[#0B1020] text-[#E2E8F0] hover:border-amber-400/60'
+                                : 'border-[#6366F1]/22 bg-[#0B1020] text-[#CBD5E1] hover:border-[#6366F1]/55'
+                          }`}
+                        >
+                          <div className="text-xs font-bold tabular-nums">
+                            {tier.label[lang]}
+                          </div>
+                          <div
+                            className={`mt-0.5 text-[10px] ${
+                              active && isUnder ? 'text-amber-300' : 'text-[#94A3B8]'
+                            }`}
+                          >
+                            {tier.hint[lang]}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-                      {lang === 'ar' ? 'الميزانية التقديرية' : 'Estimated Budget'}
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={100}
-                      value={budgetEstimate}
-                      onChange={(e) => setBudgetEstimate(e.target.value)}
-                      className={fieldClass}
-                    />
-                  </div>
+
+                  {(budgetTier === 'custom' || budgetTier === 'under_4k') && (
+                    <div>
+                      <label className="mb-1 block text-[11px] text-[#94A3B8]">
+                        {budgetTier === 'under_4k'
+                          ? lang === 'ar'
+                            ? 'حدد المبلغ بالظبط بالجنيه المصري (اختياري — أقل من 4,000 ج)'
+                            : 'Exact amount in EGP (optional — under 4,000 EGP)'
+                          : lang === 'ar'
+                            ? 'اكتب المبلغ المتاح بالجنيه المصري *'
+                            : 'Enter your exact budget in EGP *'}
+                      </label>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={500}
+                        max={budgetTier === 'under_4k' ? 3999 : 500000}
+                        value={exactBudgetInput}
+                        onChange={(e) => {
+                          setExactBudgetInput(e.target.value);
+                          setError(null);
+                        }}
+                        placeholder={
+                          budgetTier === 'under_4k'
+                            ? lang === 'ar'
+                              ? 'مثال: 3000'
+                              : 'e.g. 3000'
+                            : lang === 'ar'
+                              ? 'مثال: 6500'
+                              : 'e.g. 6500'
+                        }
+                        className={`${fieldClass} tabular-nums`}
+                      />
+                    </div>
+                  )}
+
+                  {/* Dynamic Scope Card for EVERY budget tier */}
+                  {(() => {
+                    const toneStyles =
+                      activeScope.tone === 'amber'
+                        ? {
+                            card: 'border-amber-500/45 bg-amber-950/20',
+                            iconBox: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+                            title: 'text-amber-200',
+                            subtitle: 'text-amber-100/85',
+                            badge: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
+                          }
+                        : activeScope.tone === 'cyan'
+                          ? {
+                              card: 'border-[#22D3EE]/35 bg-[#0D1A32]',
+                              iconBox: 'border-[#22D3EE]/35 bg-[#22D3EE]/12 text-[#22D3EE]',
+                              title: 'text-[#E0F7FF]',
+                              subtitle: 'text-[#CBD5E1]',
+                              badge: 'border-[#22D3EE]/35 bg-[#22D3EE]/12 text-[#22D3EE]',
+                            }
+                          : activeScope.tone === 'indigo'
+                            ? {
+                                card: 'border-[#6366F1]/40 bg-[#12183A]',
+                                iconBox: 'border-[#6366F1]/40 bg-[#6366F1]/15 text-[#A5B4FC]',
+                                title: 'text-[#E0E7FF]',
+                                subtitle: 'text-[#CBD5E1]',
+                                badge: 'border-[#6366F1]/40 bg-[#6366F1]/15 text-[#C7D2FE]',
+                              }
+                            : activeScope.tone === 'emerald'
+                              ? {
+                                  card: 'border-emerald-500/35 bg-emerald-950/15',
+                                  iconBox: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
+                                  title: 'text-emerald-200',
+                                  subtitle: 'text-emerald-100/85',
+                                  badge: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200',
+                                }
+                              : {
+                                  card: 'border-[#6366F1]/25 bg-[#0B1020]/90',
+                                  iconBox: 'border-[#6366F1]/30 bg-[#1B2547] text-[#CBD5E1]',
+                                  title: 'text-[#F1F5F9]',
+                                  subtitle: 'text-[#94A3B8]',
+                                  badge: 'border-[#6366F1]/30 bg-[#1B2547] text-[#CBD5E1]',
+                                };
+
+                    const ScopeIcon = activeScope.lockedFixedScope ? Lock : Info;
+
+                    return (
+                      <div className={`space-y-3 rounded-2xl border p-4 ${toneStyles.card}`}>
+                        <div className="flex items-start gap-2.5">
+                          <div
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${toneStyles.iconBox}`}
+                          >
+                            <ScopeIcon className="h-4 w-4" aria-hidden="true" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className={`text-xs font-bold sm:text-sm ${toneStyles.title}`}>
+                                {activeScope.title[lang]}
+                              </h4>
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${toneStyles.badge}`}
+                              >
+                                <Clock className="h-2.5 w-2.5 shrink-0" />
+                                <span>{activeScope.delivery[lang]}</span>
+                              </span>
+                            </div>
+                            <p className={`mt-1 text-[11px] leading-relaxed ${toneStyles.subtitle}`}>
+                              {activeScope.subtitle[lang]}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div className="rounded-xl border border-emerald-500/25 bg-[#0B1020]/70 p-3">
+                            <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                              <span>{activeScope.includedTitle[lang]}</span>
+                            </p>
+                            <ul className="space-y-1 text-[11px] leading-relaxed text-[#CBD5E1]">
+                              {activeScope.included[lang].map((line, i) => (
+                                <li key={i} className="flex items-start gap-1.5">
+                                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                                  <span>{line}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+
+                          <div className="rounded-xl border border-rose-500/25 bg-[#0B1020]/70 p-3">
+                            <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-rose-300">
+                              <Ban className="h-3.5 w-3.5 shrink-0" />
+                              <span>{activeScope.excludedTitle[lang]}</span>
+                            </p>
+                            <ul className="space-y-1 text-[11px] leading-relaxed text-[#CBD5E1]">
+                              {activeScope.excluded[lang].map((line, i) => (
+                                <li key={i} className="flex items-start gap-1.5">
+                                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400" />
+                                  <span>{line}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+
+                        {activeScope.lockedFixedScope && activeScope.consentLabel && (
+                          <label className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-[#0B1020]/80 p-3 text-[11px] leading-relaxed text-amber-100 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={fixedScopeAgreed}
+                              onChange={(e) => {
+                                setFixedScopeAgreed(e.target.checked);
+                                setError(null);
+                              }}
+                              className="mt-0.5 h-4 w-4 shrink-0 accent-amber-400"
+                            />
+                            <span>{activeScope.consentLabel[lang]}</span>
+                          </label>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {addons.length > 0 && (
@@ -346,18 +747,22 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
 
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-                    {lang === 'ar' ? 'تفاصيل المشروع وفكرتك *' : 'Project Details *'}
+                    {lang === 'ar' ? 'تفاصيل المشروع أو السيستم وفكرتك *' : 'Project / System Details *'}
                   </label>
                   <textarea
-                    rows={4}
+                    rows={3}
                     required
-                    maxLength={1500}
+                    maxLength={1350}
                     value={details}
                     onChange={(e) => setDetails(e.target.value)}
                     placeholder={
-                      lang === 'ar'
-                        ? 'اكتب فكرة الموقع، عدد الصفحات، أو أي مزايا إضافية تحتاجها...'
-                        : 'Describe your goals, key pages, or custom features needed...'
+                      isFixedScopeUnder4k
+                        ? lang === 'ar'
+                          ? 'مثال: صفحة واحدة لعرض خدماتي مع نموذج حجز بسيط وزر واتساب...'
+                          : 'e.g. One landing page showcasing my service with a simple form & WhatsApp button...'
+                        : lang === 'ar'
+                          ? 'مثال: أريد سيستم عيادة لحجز المرضى والروشتات، أو سيستم إدارة طلاب ومصروفات، أو موقع متجر إلكتروني...'
+                          : 'e.g. Clinic booking & patient records system, student management platform, or custom website...'
                     }
                     className={fieldClass}
                   />
@@ -384,7 +789,7 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
                     <Send className="h-4 w-4" />
                   )}
                   <span>
-                    {lang === 'ar' ? 'إرسال طلب المشروع' : 'Submit Project Request'}
+                    {lang === 'ar' ? 'إرسال الطلب والمتابعة للدفع' : 'Submit Request & Continue'}
                   </span>
                 </button>
               </form>

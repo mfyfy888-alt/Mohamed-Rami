@@ -136,17 +136,17 @@ export const SITE_CONFIG = {
     en: 'Mohamed Rami',
   },
   role: {
-    ar: 'مطوّر مواقع',
-    en: 'Web Developer',
+    ar: 'مطوّر مواقع وأنظمة إدارة مخصصة',
+    en: 'Web & Custom Systems Developer',
   },
   seo: {
     homeTitle: {
-      ar: 'محمد رامي | مطوّر مواقع',
-      en: 'Mohamed Rami | Web Developer',
+      ar: 'محمد رامي | مطوّر مواقع وأنظمة إدارة مخصصة',
+      en: 'Mohamed Rami | Web & Custom Systems Developer',
     },
     homeDescription: {
-      ar: 'الموقع الشخصي لمحمد رامي، مطوّر مواقع وتطبيقات ويب. تصميم منيو مطاعم رقمي مع طلب عبر واتساب، مواقع شركات، ولوحات تحكم ثنائية اللغة.',
-      en: 'Personal portfolio of Mohamed Rami, web developer building fast bilingual websites, restaurant digital menus with WhatsApp ordering, and admin dashboards.',
+      ar: 'محمد رامي — تطوير مواقع ويب احترافية وأنظمة إدارة متكاملة حسب الطلب: سيستم عيادات وأطباء، سيستم إدارة طلاب ومدارس، منيو ومطاعم، مخازن ومبيعات، ولوحات تحكم ثنائية اللغة.',
+      en: 'Mohamed Rami — building fast bilingual websites and custom management systems: clinic & doctor systems, student & school platforms, restaurant menus & POS, inventory, and dashboards.',
     },
     ogImage: '/src/assets/images/og_share_midnight_indigo_1797729590171.jpg',
   },
@@ -162,8 +162,8 @@ export const SITE_CONFIG = {
     whatsappBaseUrl: 'https://wa.me/201556473465',
     facebookUrl: 'https://www.facebook.com/profile.php?id=100052471821062',
     defaultWhatsappMessage: {
-      ar: 'مرحباً محمد رامي، أتواصل معك بخصوص تطوير موقع إلكتروني.',
-      en: 'Hello Mohamed Rami, I am reaching out about building a website.',
+      ar: 'مرحباً محمد رامي، أتواصل معك بخصوص تطوير موقع إلكتروني أو سيستم إدارة خاص.',
+      en: 'Hello Mohamed Rami, I am reaching out about building a website or custom management system.',
     },
   },
 };
@@ -184,33 +184,33 @@ export const UI_TEXT = {
   },
   hero: {
     kicker: {
-      ar: 'مواقع سريعة · ثنائية اللغة · متجاوبة مع كل الشاشات',
-      en: 'Fast Websites · Bilingual · Mobile-Ready',
+      ar: 'مواقع سريعة · أنظمة إدارة مخصصة · ثنائية اللغة',
+      en: 'Websites · Custom Management Systems · Bilingual',
     },
     intro: {
-      ar: 'أطوّر مواقع إلكترونية عصرية، منيوهات مطاعم رقمية متكاملة بالطلب عبر واتساب، ولوحات تحكم عملية تساعد عملك على النمو.',
-      en: 'I build modern websites, digital restaurant menus with WhatsApp ordering, and practical admin dashboards designed to grow your business.',
+      ar: 'أطوّر مواقع إلكترونية عصرية وأنظمة إدارة متكاملة لأي مجال: سيستم عيادات وأطباء، سيستم إدارة طلاب ومدارس، منيو ومطاعم، مخازن ومبيعات، ولوحات تحكم بصلاحيات كاملة.',
+      en: 'I build modern websites and complete custom management systems for any business: clinic & doctor systems, student & school platforms, restaurant menus & POS, inventory, and role-based dashboards.',
     },
     ctaPrimary: {
       ar: 'شاهد أعمالي',
       en: 'View my work',
     },
     ctaSecondary: {
-      ar: 'تواصل معي',
-      en: 'Contact me',
+      ar: 'اطلب مشروعك أو السيستم',
+      en: 'Request Website / System',
     },
   },
   projects: {
-    sectionTitle: {ar: 'أبرز الأعمال', en: 'Selected Projects'},
+    sectionTitle: {ar: 'أبرز الأعمال والأنظمة', en: 'Selected Projects & Systems'},
     sectionSubtitle: {
-      ar: 'مشاريع حقيقية مبنية بعناية مع تركيز على السرعة، سهولة الاستخدام، وتجربة العميل.',
-      en: 'Real web applications crafted for speed, usability, and effortless client experience.',
+      ar: 'مشاريع مواقع وأنظمة إدارة مبنية بعناية مع تركيز على السرعة، سهولة الاستخدام، وتجربة العميل.',
+      en: 'Real websites and management systems crafted for speed, clarity, and effortless daily use.',
     },
     filters: {
       all: {ar: 'الكل', en: 'All'},
       restaurants: {ar: 'مطاعم', en: 'Restaurants'},
       business: {ar: 'مواقع شركات', en: 'Business Websites'},
-      dashboards: {ar: 'لوحات تحكم', en: 'Dashboards'},
+      dashboards: {ar: 'أنظمة ولوحات تحكم', en: 'Systems & Dashboards'},
     },
     liveDemo: {ar: 'معاينة مباشرة', en: 'Live demo'},
     viewDetails: {ar: 'عرض التفاصيل', en: 'View details'},
@@ -253,8 +253,8 @@ export const UI_TEXT = {
      * PLACEHOLDER BIO: Edit this paragraph with Mohamed Rami's personal story & experience.
      */
     bio: {
-      ar: 'مرحباً، أنا محمد رامي، مطوّر مواقع وتطبيقات ويب. أركّز على بناء واجهات واضحة وسريعة تعمل بسلاسة بالعربية والإنجليزية، مع اهتمام خاص بتفاصيل التصميم وتجربة المستخدم على الهاتف. هذا النص تعريفي مؤقت ويمكنك تعديله بسهولة من ملف البيانات لإضافة نبذتك الشخصية وخبراتك.',
-      en: 'Hi, I am Mohamed Rami, a web developer focused on building clean, fast, and bilingual web experiences. I specialize in turning business needs into intuitive digital products that perform smoothly on mobile and desktop. This bio is a placeholder ready to be updated with your own story in the data file.',
+      ar: 'مرحباً، أنا محمد رامي، مطوّر مواقع إلكترونية وأنظمة إدارة متكاملة. لا يقتصر عملي على المواقع التعريفية والمتاجر فقط — بل أبني أي سيستم خاص يناسب طبيعة شغلك مثل: سيستم عيادات وأطباء، سيستم إدارة طلاب ومدارس وسناتر تعليمية، أنظمة مطاعم ومنيو رقمي، مخازن ومبيعات، ولوحات تحكم بصلاحيات فريق العمل.',
+      en: 'Hi, I am Mohamed Rami, a web and custom systems developer. Beyond business websites and stores, I design and build complete management systems tailored to your workflow — clinic & doctor systems, student & school platforms, restaurant menus & POS, inventory & sales tracking, and multi-role admin dashboards.',
     },
     bioPlaceholderHint: {
       ar: 'صورة مؤقتة — يمكنك استبدالها بصورتك الشخصية لاحقاً',
@@ -263,10 +263,10 @@ export const UI_TEXT = {
     skillsTitle: {ar: 'المهارات والتقنيات', en: 'Skills & Technologies'},
   },
   services: {
-    sectionTitle: {ar: 'الخدمات', en: 'Services'},
+    sectionTitle: {ar: 'الخدمات والأنظمة', en: 'Services & Systems'},
     sectionSubtitle: {
-      ar: 'حلول ويب عملية مصمّمة لتلائم طبيعة عملك وتمنح عملاءك تجربة مريحة.',
-      en: 'Practical web solutions tailored to your business and built for effortless customer journeys.',
+      ar: 'مواقع ويب احترافية وأنظمة إدارة مخصصة لأي مجال — من العيادات والمدارس حتى المطاعم والشركات.',
+      en: 'Practical websites and tailored management systems for any industry — from clinics and schools to restaurants and companies.',
     },
   },
   process: {
@@ -351,8 +351,8 @@ export const UI_TEXT = {
   },
   footer: {
     tagline: {
-      ar: 'تصميم وتطوير مواقع ويب سريعة وثنائية اللغة.',
-      en: 'Designing and building fast, bilingual web experiences.',
+      ar: 'تصميم وتطوير مواقع ويب سريعة وأنظمة إدارة مخصصة لأي مجال.',
+      en: 'Building fast bilingual websites and custom management systems for any business.',
     },
     rights: {
       ar: 'جميع الحقوق محفوظة.',
@@ -555,48 +555,48 @@ export const SKILL_GROUPS: SkillGroup[] = [
 
 export const SERVICES: ServiceItem[] = [
   {
+    id: 'clinic-systems',
+    icon: 'layout',
+    title: {ar: 'أنظمة العيادات والأطباء', en: 'Clinic & Doctor Systems'},
+    description: {
+      ar: 'سيستم متكامل لحجز المواعيد، ملفات المرضى، الروشتات، المتابعات، والحسابات اليومية بسهولة.',
+      en: 'Complete system for appointments, patient files, prescriptions, follow-ups, and daily billing.',
+    },
+  },
+  {
+    id: 'student-systems',
+    icon: 'languages',
+    title: {ar: 'أنظمة إدارة الطلاب والمدارس', en: 'Student & School Systems'},
+    description: {
+      ar: 'إدارة بيانات الطلاب، الحضور والغياب، المصروفات، الدرجات، والتقارير للسناتر والمدارس.',
+      en: 'Student records, attendance tracking, tuition fees, grades, and reports for schools and centers.',
+    },
+  },
+  {
     id: 'restaurant-menus',
     icon: 'utensils',
-    title: {ar: 'منيوهات المطاعم الرقمية', en: 'Digital Restaurant Menus'},
+    title: {ar: 'منيوهات المطاعم وأنظمة الطلب', en: 'Digital Restaurant Menus & POS'},
     description: {
-      ar: 'منيو تفاعلي سريع على الهاتف يتيح للعملاء تصفح الأصناف، الإضافة إلى السلة، وإرسال الطلب منظماً عبر واتساب.',
+      ar: 'منيو تفاعلي سريع على الهاتف يتيح للعملاء تصفح الأصناف، الإضافة إلى السلة، وإرسال الطلب عبر واتساب.',
       en: 'Fast mobile-first menus with categories, shopping cart, and structured WhatsApp ordering.',
     },
   },
   {
     id: 'business-websites',
     icon: 'globe',
-    title: {ar: 'مواقع الشركات والأنشطة التجارية', en: 'Business Websites'},
+    title: {ar: 'مواقع الشركات والمتاجر الإلكترونية', en: 'Business Websites & Stores'},
     description: {
-      ar: 'مواقع تعريفية أنيقة وسريعة تعكس هوية علامتك التجارية وتحوّل الزوار إلى عملاء حقيقيين.',
-      en: 'Refined, fast-loading websites crafted to present your brand clearly and convert visitors into inquiries.',
+      ar: 'مواقع تعريفية ومتاجر أنيقة وسريعة ثنائية اللغة تعكس هوية علامتك التجارية وتحوّل الزوار إلى عملاء.',
+      en: 'Refined, fast bilingual websites and e-commerce stores crafted to convert visitors into customers.',
     },
   },
   {
-    id: 'admin-dashboards',
-    icon: 'layout',
-    title: {ar: 'لوحات التحكم الإدارية', en: 'Admin Dashboards'},
-    description: {
-      ar: 'واجهات إدارة بسيطة وعملية تُمكّنك من تعديل المنتجات أو المنيو والأسعار ومتابعة الطلبات بسهولة.',
-      en: 'Practical dashboards that let you update content, products, prices, and orders with ease.',
-    },
-  },
-  {
-    id: 'bilingual-sites',
-    icon: 'languages',
-    title: {ar: 'المواقع ثنائية اللغة (عربي / إنجليزي)', en: 'Bilingual Websites (AR / EN)'},
-    description: {
-      ar: 'دعم كامل للاتجاهين RTL وLTR مع خطوط متناسقة وتبديل سلس يحفظ لغة الزائر.',
-      en: 'Full RTL and LTR mirroring with paired Arabic/English typography and persistent language selection.',
-    },
-  },
-  {
-    id: 'whatsapp-systems',
+    id: 'custom-dashboards',
     icon: 'message',
-    title: {ar: 'أنظمة الطلب عبر واتساب', en: 'WhatsApp Ordering Flows'},
+    title: {ar: 'أنظمة مخصصة، مخازن، ولوحات تحكم', en: 'Custom ERP, Inventory & Dashboards'},
     description: {
-      ar: 'تسهيل عملية الشراء أو الحجز بإرسال رسالة جاهزة ومنسّقة مباشرة إلى واتساب بدون تعقيد.',
-      en: 'Frictionless ordering and quote requests sent as clean, pre-formatted WhatsApp messages.',
+      ar: 'أي سيستم إدارة خاص (مخازن، مبيعات، موظفين، حجوزات) مع صلاحيات فريق وتحديث فوري للبيانات.',
+      en: 'Tailored management systems (inventory, sales, HR, bookings) with multi-role team permissions.',
     },
   },
 ];
@@ -761,12 +761,12 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'whats-included',
     question: {
-      ar: 'ماذا تشمل خدمة تصميم الموقع؟',
-      en: 'What is included in a website project?',
+      ar: 'هل تنفّذ مواقع فقط أم أنظمة إدارة (سيستم) أيضاً؟',
+      en: 'Do you build only websites or custom systems too?',
     },
     answer: {
-      ar: 'تشمل التصميم المتجاوب للهاتف وسطح المكتب، سرعة الأداء، ربط أزرار التواصل والطلب عبر واتساب، التهيئة الأساسية لمحركات البحث، ودعم اللغتين عند الطلب.',
-      en: 'Responsive design for mobile and desktop, fast loading performance, WhatsApp ordering/contact integration, foundational SEO, and bilingual support when requested.',
+      ar: 'أقوم بتنفيذ الاثنين معاً: مواقع إلكترونية ومتاجر، وأي سيستم إدارة متكامل حسب طلبك مثل سيستم عيادات وأطباء، سيستم إدارة طلاب ومدارس، أنظمة مطاعم ومنيو رقمي، مخازن ومبيعات، ولوحات تحكم بصلاحيات فريق.',
+      en: 'Both! I build websites and e-commerce stores as well as custom management systems such as clinic & doctor systems, student & school platforms, restaurant menus & POS, inventory, and role-based dashboards.',
     },
   },
   {
@@ -776,8 +776,8 @@ export const FAQ_ITEMS: FaqItem[] = [
       en: 'Are hosting and domain included?',
     },
     answer: {
-      ar: 'أساعدك في اختيار وربط النطاق الخاص بك، كما أجهّز الموقع للنشر على استضافة سريعة وموثوقة مثل Cloudflare Pages. تُحدّد تكاليف النطاق المدفوع بشكل مستقل باسمك.',
-      en: 'I help configure your custom domain and deploy the site to fast, reliable hosting such as Cloudflare Pages. Any paid domain registration stays registered directly under your name.',
+      ar: 'أساعدك في اختيار وربط النطاق الخاص بك، كما أجهّز الموقع أو السيستم للنشر على استضافة سريعة وموثوقة. تُحدّد تكاليف النطاق المدفوع بشكل مستقل باسمك.',
+      en: 'I help configure your custom domain and deploy the site or system to fast, reliable hosting. Any paid domain registration stays registered directly under your name.',
     },
   },
   {
@@ -787,19 +787,19 @@ export const FAQ_ITEMS: FaqItem[] = [
       en: 'Is support available after delivery?',
     },
     answer: {
-      ar: 'نعم، أقدّم متابعة بعد التسليم للتأكد من عمل الموقع بسلاسة والإجابة عن أي استفسارات أو تعديلات بسيطة، مع إمكانية الاتفاق على تحديثات مستقبلية.',
+      ar: 'نعم، أقدّم متابعة بعد التسليم للتأكد من عمل الموقع أو السيستم بسلاسة والإجابة عن أي استفسارات أو تعديلات بسيطة، مع إمكانية الاتفاق على تحديثات مستقبلية.',
       en: 'Yes, I provide follow-up support after launch to make sure everything runs smoothly and handle minor fixes, with ongoing updates available anytime.',
     },
   },
   {
     id: 'payment',
     question: {
-      ar: 'كيف يتم الاتفاق والدفع؟',
-      en: 'How does payment work?',
+      ar: 'كيف يتم الطلب والدفع؟',
+      en: 'How do ordering and payment work?',
     },
     answer: {
-      ar: 'بعد الاتفاق على نطاق العمل والتكلفة النهائية عبر واتساب، يتم تنظيم الدفعات بمراحل واضحة: جزء عند بدء التنفيذ والباقي عند المراجعة والتسليم.',
-      en: 'Once scope and final pricing are agreed upon via WhatsApp, payments are structured transparently in milestones: a deposit to start and the remainder upon review and delivery.',
+      ar: 'تضغط على زر «اطلب مشروعك المخصص الآن» وتكتب بياناتك وتفاصيل الموقع أو السيستم، وبعد الإرسال يظهر لك زر «التوجه للدفع الآن» بنفس الوسائل المعتمدة (فودافون كاش · اتصالات كاش · إنستاباي) مع إمكانية المتابعة على واتساب.',
+      en: 'Click "Request Custom Project", fill in your project or system details, and after submitting you can click "Proceed to Payment" using Vodafone Cash, Etisalat Cash, or InstaPay, or follow up on WhatsApp.',
     },
   },
 ];

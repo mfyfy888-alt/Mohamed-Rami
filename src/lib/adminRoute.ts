@@ -1,4 +1,4 @@
-const DEFAULT_ADMIN_PATH = '/admin1';
+const DEFAULT_ADMIN_PATH = '/mr-ops-7k9x2v';
 
 function normalizeAdminPath(raw: string | undefined): string {
   const trimmed = (raw || '').trim();

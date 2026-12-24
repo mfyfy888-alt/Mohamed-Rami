@@ -1,7 +1,6 @@
-import type {PackageItem, ServiceItem} from '../data/portfolioData';
+import type {ServiceItem} from '../data/portfolioData';
 import type {SiteSettingsDoc} from './portfolioService';
 import type {PaymentSettingsDoc} from './paymentService';
-import {computeDiscountPercent, formatPackagePrice} from './priceFormatter';
 
 export interface WorkChatMessage {
   id: string;
@@ -23,11 +22,11 @@ export interface QuickPromptItem {
 
 export const WORK_QUICK_PROMPTS: QuickPromptItem[] = [
   {
-    id: 'packages',
-    label: {ar: 'الباقات والأسعار', en: 'Packages & Pricing'},
+    id: 'systems',
+    label: {ar: 'الأنظمة المخصصة (سيستم)', en: 'Custom Systems'},
     question: {
-      ar: 'ما هي الباقات المتاحة وأسعارها؟',
-      en: 'What packages and pricing do you offer?',
+      ar: 'ما أنواع أنظمة الإدارة (السيستم) التي تنفذها؟',
+      en: 'What types of custom management systems do you build?',
     },
   },
   {
@@ -64,32 +63,6 @@ export const WORK_QUICK_PROMPTS: QuickPromptItem[] = [
   },
 ];
 
-function summarizePackages(packages: PackageItem[], lang: 'ar' | 'en'): string {
-  if (!packages.length) {
-    return lang === 'ar'
-      ? 'الأسعار تتحدد حسب حجم المشروع والمزايا المطلوبة. تواصل معنا عبر واتساب لعرض سعر مخصص.'
-      : 'Pricing depends on scope and features. Reach out on WhatsApp for a tailored quote.';
-  }
-  return packages
-    .map((pkg) => {
-      const name = pkg.name[lang];
-      const original = pkg.showPrice ? formatPackagePrice(pkg.price, lang) : '';
-      const discounted =
-        pkg.showPrice && pkg.discountEnabled ? formatPackagePrice(pkg.discountPrice, lang) : '';
-      const pct = original && discounted ? computeDiscountPercent(original, discounted) : null;
-      if (discounted && original) {
-        return lang === 'ar'
-          ? `• ${name}: ${discounted} (بدلاً من ${original}${pct ? ` — خصم ${pct}%` : ''})`
-          : `• ${name}: ${discounted} (was ${original}${pct ? ` — ${pct}% OFF` : ''})`;
-      }
-      if (original) {
-        return `• ${name}: ${original}`;
-      }
-      return lang === 'ar' ? `• ${name}: حسب الاتفاق` : `• ${name}: Custom quote`;
-    })
-    .join('\n');
-}
-
 function summarizeServices(services: ServiceItem[], lang: 'ar' | 'en'): string {
   return services.map((s) => `• ${s.title[lang]}: ${s.description[lang]}`).join('\n');
 }
@@ -119,11 +92,12 @@ export function buildContextString({settings, paymentSettings, lang}: ChatSiteCo
   }
 
   return [
-    `Developer: Mohamed Rami (محمد رامي)`,
+    `Developer: Mohamed Rami (محمد رامي) — Websites & Custom Management Systems`,
     `WhatsApp / Phone: ${settings.contact.phoneDisplay} (wa.me/${settings.contact.whatsappNumberIntl})`,
     `Accepted Payments ONLY: ${payMethods.join(', ') || 'Vodafone Cash, Etisalat Cash & InstaPay'}`,
-    `Services:\n${summarizeServices(settings.services, lang)}`,
-    `Packages:\n${summarizePackages(settings.packages, lang)}`,
+    `Services & Systems:\n${summarizeServices(settings.services, lang)}`,
+    `Custom Systems Examples: Clinic / Doctor management systems, Student / School / Center management systems, Restaurant digital menus & POS, Inventory & sales ERP, HR & company dashboards.`,
+    `Ordering: Visitors submit their details in "اطلب مشروعك المخصص الآن" (Custom Project section) and can proceed directly to payment (Vodafone Cash / Etisalat Cash / InstaPay) or WhatsApp.`,
     `Support: Visitors can open the side "Support / الدعم الفني" button to submit a ticket directly to the admin dashboard or message WhatsApp.`,
   ].join('\n\n');
 }
@@ -131,10 +105,10 @@ export function buildContextString({settings, paymentSettings, lang}: ChatSiteCo
 export function getInstantPromptAnswer(id: string, ctx: ChatSiteContext): string {
   const {settings, paymentSettings, lang} = ctx;
   switch (id) {
-    case 'packages':
+    case 'systems':
       return lang === 'ar'
-        ? `إليك الباقات المتاحة حالياً:\n${summarizePackages(settings.packages, 'ar')}\n\nيمكنك الحجز مباشرة من قسم «الباقات» وإرفاق صورة التحويل للتفعيل السريع.`
-        : `Here are the currently available packages:\n${summarizePackages(settings.packages, 'en')}\n\nYou can book directly in the Packages section and upload your receipt for fast activation.`;
+        ? 'ننفّذ مواقع إلكترونية وأي سيستم إدارة متكامل حسب طلبك، مثل:\n• سيستم إدارة عيادات وأطباء (حجوزات، ملفات مرضى، روشتات، حسابات).\n• سيستم إدارة طلاب ومدارس وسناتر (حضور، مصروفات، درجات).\n• منيو إلكتروني وسيستم مطاعم وكافيهات.\n• سيستم مخازن ومبيعات وفواتير وشؤون موظفين.\n\nاضغط على «اطلب مشروعك المخصص الآن» لتسجيل التفاصيل والتوجه مباشرة للدفع أو واتساب.'
+        : 'We build websites and custom management systems tailored to your business, including:\n• Clinic & doctor management systems.\n• Student, school & center platforms.\n• Restaurant digital menus & POS.\n• Inventory, sales, billing & HR dashboards.\n\nClick "Request Custom Project" to submit your details and proceed directly to payment or WhatsApp.';
     case 'payments': {
       const lines: string[] = [];
       if (paymentSettings.vodafoneEnabled) {
@@ -159,17 +133,17 @@ export function getInstantPromptAnswer(id: string, ctx: ChatSiteContext): string
         );
       }
       return lang === 'ar'
-        ? `طرق الدفع المعتمدة حالياً فقط:\n${lines.join('\n')}\n\nبعد التحويل ارفع اسكرين شوت داخل نافذة الدفع ليتم مراجعته وتفعيل باقتك فوراً.`
-        : `Accepted payment methods:\n${lines.join('\n')}\n\nAfter transferring, attach a screenshot in the checkout modal for fast verification.`;
+        ? `طرق الدفع المعتمدة حالياً فقط:\n${lines.join('\n')}\n\nبعد إرسال بيانات طلب مشروعك المخصص يظهر لك زر «التوجه للدفع الآن» مباشرة.`
+        : `Accepted payment methods:\n${lines.join('\n')}\n\nRight after submitting your custom project request, you can click "Proceed to Payment".`;
     }
     case 'services':
       return lang === 'ar'
-        ? `أهم الخدمات التي يقدمها محمد رامي:\n${summarizeServices(settings.services, 'ar')}`
-        : `Key services offered by Mohamed Rami:\n${summarizeServices(settings.services, 'en')}`;
+        ? `أهم الخدمات والأنظمة التي يقدمها محمد رامي:\n${summarizeServices(settings.services, 'ar')}`
+        : `Key services and systems offered by Mohamed Rami:\n${summarizeServices(settings.services, 'en')}`;
     case 'timeline':
       return lang === 'ar'
-        ? 'تختلف مدة التنفيذ حسب حجم المشروع:\n• صفحة هبوط أو منيو إلكتروني: 2 إلى 5 أيام.\n• موقع تعريفي أو نشاط تجاري كامل: 5 إلى 10 أيام.\n• لوحة تحكم أو نظام مخصص: يُحدد بعد مراجعة التفاصيل.'
-        : 'Delivery timeline depends on project scope:\n• Landing page or digital menu: 2–5 days.\n• Full business website: 5–10 days.\n• Custom dashboard / web app: estimated after reviewing requirements.';
+        ? 'تختلف مدة التنفيذ حسب حجم المشروع أو السيستم:\n• صفحة هبوط أو منيو إلكتروني: 2 إلى 5 أيام.\n• موقع تعريفي أو نشاط تجاري كامل: 5 إلى 10 أيام.\n• سيستم إدارة مخصص (عيادة، طلاب، مخازن...): يُحدد بعد مراجعة التفاصيل.'
+        : 'Delivery timeline depends on project scope:\n• Landing page or digital menu: 2–5 days.\n• Full business website: 5–10 days.\n• Custom management system (clinic, school, ERP): estimated after reviewing requirements.';
     case 'support':
     default:
       return lang === 'ar'
@@ -179,8 +153,8 @@ export function getInstantPromptAnswer(id: string, ctx: ChatSiteContext): string
 }
 
 const OUT_OF_SCOPE_MSG = {
-  ar: 'عذراً، أنا مخصص فقط للإجابة على الأسئلة المتعلقة بخدمات محمد رامي، الباقات، الأسعار، الدفع، والدعم الفني للموقع. كيف أقدر أساعدك بخصوص مشروعك؟',
-  en: 'Sorry, I only assist with questions about Mohamed Rami’s web development services, packages, pricing, payments, and site support. How can I help with your project?',
+  ar: 'عذراً، أنا مخصص فقط للإجابة على الأسئلة المتعلقة بخدمات محمد رامي (المواقع وأنظمة الإدارة المخصصة)، الطلب، الدفع، والدعم الفني للموقع. كيف أقدر أساعدك بخصوص مشروعك؟',
+  en: 'Sorry, I only assist with questions about Mohamed Rami’s websites, custom management systems, ordering, payments, and site support. How can I help with your project?',
 };
 
 function computeWorkScopedFallback(text: string, ctx: ChatSiteContext): string {
@@ -190,8 +164,8 @@ function computeWorkScopedFallback(text: string, ctx: ChatSiteContext): string {
   // Check clear off-topic greetings vs work intents
   if (/(^(مرحبا|اهلا|أهلا|السلام عليكم|هاي|هلو|hi|hello|hey)\b)/.test(q) && q.length < 32) {
     return lang === 'ar'
-      ? 'أهلاً بك في مساعد محمد رامي! اسألني عن الباقات والأسعار، طرق الدفع (فودافون كاش / اتصالات كاش / إنستاباي)، مدة التنفيذ، أو الدعم الفني.'
-      : 'Welcome to Mohamed Rami’s assistant! Ask me about packages, pricing, payment methods (Vodafone Cash / Etisalat Cash / InstaPay), timelines, or support.';
+      ? 'أهلاً بك في مساعد محمد رامي! اسألني عن المواقع، الأنظمة المخصصة (عيادات، طلاب، مطاعم، مخازن)، طرق الدفع، أو مدة التنفيذ.'
+      : 'Welcome to Mohamed Rami’s assistant! Ask me about websites, custom systems (clinics, schools, restaurants, inventory), payment methods, or timelines.';
   }
 
   if (/باي بال|paypal/.test(q)) {
@@ -200,8 +174,8 @@ function computeWorkScopedFallback(text: string, ctx: ChatSiteContext): string {
       : 'PayPal is not available. Accepted payment methods are Vodafone Cash, Etisalat Cash, and InstaPay only.';
   }
 
-  if (/(باقه|باقة|باقات|سعر|اسعار|أسعار|تكلفة|تكلفه|بكام|كام|خصم|عروض|package|price|pricing|cost|discount|offer)/.test(q)) {
-    return getInstantPromptAnswer('packages', ctx);
+  if (/(سيستم|نظام|أنظمة|انظمة|عيادة|عياده|دكتور|طلاب|طالب|مدرسة|مدرسه|سنتر|مخازن|مخزن|مبيعات|سعر|اسعار|أسعار|تكلفة|تكلفه|بكام|كام|باقة|باقات|system|clinic|doctor|student|school|erp|inventory|price|pricing|cost|package)/.test(q)) {
+    return getInstantPromptAnswer('systems', ctx);
   }
 
   if (/(دفع|تحويل|فودافون|اتصالات|انستا|إنستا|instapay|vodafone|etisalat|pay|payment|حجز|احجز|book)/.test(q)) {

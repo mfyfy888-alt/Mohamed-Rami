@@ -23,18 +23,10 @@
 /manifest.webmanifest
   Cache-Control: public, max-age=86400
 
-/admin
-  Cache-Control: public, max-age=0, must-revalidate
-  X-Robots-Tag: noindex, nofollow
+/mr-ops-7k9x2v
+  Cache-Control: no-store, no-cache, must-revalidate
+  X-Robots-Tag: noindex, nofollow, noarchive, nosnippet
 
-/admin/*
-  Cache-Control: public, max-age=0, must-revalidate
-  X-Robots-Tag: noindex, nofollow
-
-/admin1
-  Cache-Control: public, max-age=0, must-revalidate
-  X-Robots-Tag: noindex, nofollow
-
-/admin1/*
-  Cache-Control: public, max-age=0, must-revalidate
-  X-Robots-Tag: noindex, nofollow
+/mr-ops-7k9x2v/*
+  Cache-Control: no-store, no-cache, must-revalidate
+  X-Robots-Tag: noindex, nofollow, noarchive, nosnippet

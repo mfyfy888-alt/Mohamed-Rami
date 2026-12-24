@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
+  Lock,
   RefreshCw,
   Sparkles,
   Trash2,
@@ -21,6 +22,7 @@ import {
 import {buildWhatsAppUrl} from '../../lib/whatsappService';
 import {WhatsAppIcon} from '../SocialIcons';
 import {logTeamAction, type TeamActor} from '../../lib/teamService';
+import {isUnder4kBudget} from '../../lib/budgetConfig';
 
 const STATUS_LIST: CustomRequestStatus[] = ['new', 'contacted', 'in_progress', 'closed'];
 
@@ -140,10 +142,19 @@ export const CustomRequestsAdminTab: React.FC<CustomRequestsAdminTabProps> = ({t
   };
 
   const buildReplyUrl = (req: CustomRequestDoc) => {
+    const fixedScope = isUnder4kBudget(req.budgetEstimate, req.addons);
     const text =
       lang === 'ar'
-        ? `أهلاً ${req.name}، بخصوص طلبك لمشروع "${req.projectType}" (رقم ${req.id}). راجعت التفاصيل ويسعدني مناقشة العرض النهائي والمدة معك!`
-        : `Hi ${req.name}, regarding your custom project request for "${req.projectType}" (${req.id}). I reviewed the details and would love to discuss the quote and timeline!`;
+        ? `أهلاً ${req.name}، بخصوص طلبك لمشروع "${req.projectType}" (رقم ${req.id}).${
+            fixedScope
+              ? ' وبما إن الميزانية أقل من 4,000 ج، فالمشروع هيتنفّذ ضمن النطاق المخصص الثابت (MVP مركز قابل للتطوير لاحقاً).'
+              : ''
+          } راجعت التفاصيل ويسعدني مناقشة العرض النهائي والمدة معك!`
+        : `Hi ${req.name}, regarding your custom project request for "${req.projectType}" (${req.id}).${
+            fixedScope
+              ? ' Since the budget is under 4,000 EGP, this will follow our fixed MVP scope (expandable in future phases).'
+              : ''
+          } I reviewed the details and would love to discuss the quote and timeline!`;
     return buildWhatsAppUrl(req.phone, text);
   };
 
@@ -239,18 +250,34 @@ export const CustomRequestsAdminTab: React.FC<CustomRequestsAdminTabProps> = ({t
           {filtered.map((req) => {
             const meta = CUSTOM_REQUEST_STATUS_META[req.status] || CUSTOM_REQUEST_STATUS_META.new;
             const isBusy = busyId === req.id;
+            const isFixedUnder4k = isUnder4kBudget(req.budgetEstimate, req.addons);
             const createdDate = req.createdAt?.toDate
               ? req.createdAt.toDate().toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-US')
               : '';
 
             return (
-              <div key={req.id} className="theme-card rounded-2xl p-5 space-y-3.5">
+              <div
+                key={req.id}
+                className={`theme-card rounded-2xl p-5 space-y-3.5 ${
+                  isFixedUnder4k ? 'ring-1 ring-amber-500/40' : ''
+                }`}
+              >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className={`rounded-md border px-2 py-0.5 font-semibold ${meta.classes}`}>
                         {meta[lang]}
                       </span>
+                      {isFixedUnder4k && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/45 bg-amber-500/15 px-2 py-0.5 font-bold text-amber-200">
+                          <Lock className="h-3 w-3 shrink-0" />
+                          <span>
+                            {lang === 'ar'
+                              ? 'نطاق مخصص ثابت (< 4,000 ج)'
+                              : 'Fixed Scope (< 4,000 EGP)'}
+                          </span>
+                        </span>
+                      )}
                       <span dir="ltr" className="font-mono text-[#22D3EE]">
                         {req.id}
                       </span>

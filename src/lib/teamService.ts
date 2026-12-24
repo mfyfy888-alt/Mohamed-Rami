@@ -29,7 +29,6 @@ export type AdminTabKey =
   | 'analytics'
   | 'testimonials'
   | 'users'
-  | 'packages'
   | 'settings'
   | 'team';
 
@@ -104,7 +103,6 @@ export const ROLE_META: Record<TeamRole, RoleMeta> = {
       'analytics',
       'testimonials',
       'users',
-      'packages',
       'settings',
       'team',
     ],

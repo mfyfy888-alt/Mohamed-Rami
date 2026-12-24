@@ -347,7 +347,7 @@ export const WhatsAppAdminTab: React.FC = () => {
       setQuickMessage(
         rawTpl
           .replaceAll('{clientName}', lang === 'ar' ? 'أهلاً بحضرتك' : 'there')
-          .replaceAll('{trackingUrl}', typeof window !== 'undefined' ? `${window.location.origin}/#packages` : '')
+          .replaceAll('{trackingUrl}', typeof window !== 'undefined' ? `${window.location.origin}/portal` : '')
           .trim(),
       );
     }
@@ -399,7 +399,7 @@ export const WhatsAppAdminTab: React.FC = () => {
             .replaceAll('{clientName}', lang === 'ar' ? 'أهلاً بحضرتك' : 'there')
             .replaceAll(
               '{trackingUrl}',
-              typeof window !== 'undefined' ? `${window.location.origin}/#packages` : '',
+              typeof window !== 'undefined' ? `${window.location.origin}/portal` : '',
             )
             .trim(),
         );
@@ -1499,7 +1499,7 @@ export const WhatsAppAdminTab: React.FC = () => {
       </div>
       ) : null}
 
-      {/* 2. TEMPLATES EDITOR (directly visible, matching mohamed-rami.pages.dev/admin) */}
+      {/* 2. TEMPLATES EDITOR */}
       <form onSubmit={handleSaveTemplates} className="space-y-5">
         <div className="theme-card rounded-2xl p-6 space-y-4">
           <div className="flex items-start gap-3">

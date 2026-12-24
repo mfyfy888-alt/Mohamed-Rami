@@ -3,8 +3,20 @@ import {AnimatePresence, motion, useReducedMotion} from 'framer-motion';
 import type {Language} from '../../data/portfolioData';
 
 const ROTATING_TITLES: Record<Language, string[]> = {
-  en: ['Web Developer', 'Restaurant Systems', 'Admin Dashboards'],
-  ar: ['مطوّر مواقع', 'أنظمة مطاعم', 'لوحات تحكم'],
+  en: [
+    'Web & Systems Developer',
+    'Clinic & Doctor Systems',
+    'Student Management Systems',
+    'Restaurant & POS Systems',
+    'Custom Dashboards & ERP',
+  ],
+  ar: [
+    'مطوّر مواقع وأنظمة إدارة',
+    'سيستم عيادات وأطباء',
+    'سيستم إدارة طلاب ومدارس',
+    'أنظمة مطاعم ومنيو رقمي',
+    'لوحات تحكم ومخازن ومبيعات',
+  ],
 };
 
 export const RotatingTitle: React.FC<{lang: Language}> = ({lang}) => {

@@ -4,8 +4,6 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   sendEmailVerification,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   type User,
@@ -94,9 +92,7 @@ export const AdminPage: React.FC = () => {
   const roleMeta = teamActor ? ROLE_META[teamActor.role] : null;
   const canTab = (tab: AdminTabKey) => Boolean(roleMeta?.allowedTabs.includes(tab));
 
-  // Login form state
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  // Login state (Google OAuth only)
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginMessage, setLoginMessage] = useState<{
     type: 'error' | 'info';
@@ -138,7 +134,7 @@ export const AdminPage: React.FC = () => {
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
 
-  // Keep /admin out of search engine indexes
+  // Keep the private admin route completely out of search engine indexes & caches
   useEffect(() => {
     document.title = lang === 'ar' ? 'لوحة الإدارة | محمد رامي' : 'Admin Dashboard | Mohamed Rami';
     let robotsMeta = document.querySelector('meta[name="robots"]');
@@ -148,12 +144,49 @@ export const AdminPage: React.FC = () => {
       document.head.appendChild(robotsMeta);
     }
     const previous = robotsMeta.getAttribute('content');
-    robotsMeta.setAttribute('content', 'noindex, nofollow');
+    robotsMeta.setAttribute('content', 'noindex, nofollow, noarchive, nosnippet');
     return () => {
       if (previous) robotsMeta?.setAttribute('content', previous);
       else robotsMeta?.remove();
     };
   }, [lang]);
+
+  // Auto sign-out after 30 minutes of inactivity for extra dashboard security
+  useEffect(() => {
+    if (gateStatus !== 'authorized') return;
+    const IDLE_LIMIT_MS = 30 * 60 * 1000;
+    let timer = window.setTimeout(() => {
+      void signOut(auth);
+      setLoginMessage({
+        type: 'info',
+        text:
+          langRef.current === 'ar'
+            ? 'تم تسجيل الخروج تلقائياً لحماية اللوحة بعد فترة من عدم النشاط.'
+            : 'You were signed out automatically after 30 minutes of inactivity.',
+      });
+    }, IDLE_LIMIT_MS);
+
+    const resetTimer = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void signOut(auth);
+        setLoginMessage({
+          type: 'info',
+          text:
+            langRef.current === 'ar'
+              ? 'تم تسجيل الخروج تلقائياً لحماية اللوحة بعد فترة من عدم النشاط.'
+              : 'You were signed out automatically after 30 minutes of inactivity.',
+        });
+      }, IDLE_LIMIT_MS);
+    };
+
+    const events = ['pointerdown', 'keydown', 'scroll', 'touchstart'] as const;
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, {passive: true}));
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [gateStatus]);
 
   const verifyAdminAndLoad = useCallback(async (firebaseUser: User) => {
     if (!firebaseUser.emailVerified) {
@@ -542,7 +575,7 @@ export const AdminPage: React.FC = () => {
           code,
           text:
             lang === 'ar'
-              ? 'هذا البريد مسجّل بطريقة دخول مختلفة. جرّب تسجيل الدخول بالبريد وكلمة المرور.'
+              ? 'هذا البريد مسجّل بطريقة دخول مختلفة. تواصل مع المالك للمراجعة.'
               : 'An account already exists with this email using a different sign-in method.',
         });
         return;
@@ -557,76 +590,6 @@ export const AdminPage: React.FC = () => {
       });
     } finally {
       setLoginBusy(false);
-    }
-  };
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginBusy(true);
-    setLoginMessage(null);
-    try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
-      setPassword('');
-    } catch (err) {
-      const code = getAuthErrorCode(err);
-      if (code === 'auth/operation-not-allowed') {
-        setLoginMessage({
-          type: 'error',
-          text:
-            lang === 'ar'
-              ? 'تسجيل الدخول بالبريد وكلمة المرور غير مفعّل في Firebase حالياً. يمكنك الدخول فوراً عبر زر Google أعلاه، أو تفعيل مزوّد Email/Password من Firebase Console.'
-              : 'Email/Password sign-in is not enabled in Firebase yet. Use the Google sign-in button above, or enable Email/Password in Firebase Console.',
-        });
-      } else if (code === 'auth/too-many-requests') {
-        setLoginMessage({
-          type: 'error',
-          text:
-            lang === 'ar'
-              ? 'محاولات دخول كثيرة جداً. انتظر قليلاً ثم حاول مرة أخرى.'
-              : 'Too many failed attempts. Please wait a moment and try again.',
-        });
-      } else {
-        setLoginMessage({
-          type: 'error',
-          text:
-            lang === 'ar'
-              ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة.'
-              : 'Invalid email or password.',
-        });
-      }
-    } finally {
-      setLoginBusy(false);
-    }
-  };
-
-  const handleResetPassword = async () => {
-    if (!email.trim()) {
-      setLoginMessage({
-        type: 'error',
-        text:
-          lang === 'ar'
-            ? 'أدخل بريدك الإلكتروني أولاً لإرسال رابط إعادة تعيين كلمة المرور.'
-            : 'Enter your email address first to receive a password reset link.',
-      });
-      return;
-    }
-    try {
-      await sendPasswordResetEmail(auth, email.trim());
-      setLoginMessage({
-        type: 'info',
-        text:
-          lang === 'ar'
-            ? 'تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني.'
-            : 'A password reset link has been sent to your email address.',
-      });
-    } catch {
-      setLoginMessage({
-        type: 'error',
-        text:
-          lang === 'ar'
-            ? 'تعذر إرسال رابط إعادة التعيين. تحقق من البريد الإلكتروني.'
-            : 'Unable to send password reset email. Please verify the address.',
-      });
     }
   };
 
@@ -881,20 +844,19 @@ export const AdminPage: React.FC = () => {
         </div>
 
         <div className="flex flex-1 items-center justify-center px-4 pb-16">
-          <form
-            onSubmit={handleLogin}
-            className="theme-card w-full max-w-md rounded-2xl p-8 space-y-5"
-          >
+          <div className="theme-card w-full max-w-md rounded-2xl p-8 space-y-5">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/10 text-[#818CF8]">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#22D3EE]/35 bg-[#22D3EE]/10 text-[#22D3EE]">
                 <Lock className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
                 <h1 className="font-display text-xl font-bold text-[#F1F5F9]">
-                  {lang === 'ar' ? 'لوحة الإدارة' : 'Admin Dashboard'}
+                  {lang === 'ar' ? 'دخول محمي' : 'Restricted Access'}
                 </h1>
                 <p className="text-xs text-[#94A3B8]">
-                  {lang === 'ar' ? 'دخول المالك وفريق العمل' : 'Owner & team sign-in'}
+                  {lang === 'ar'
+                    ? 'دخول المالك وفريق العمل بحساب Google الموثّق فقط'
+                    : 'Verified Google sign-in for owner & team only'}
                 </p>
               </div>
             </div>
@@ -903,76 +865,34 @@ export const AdminPage: React.FC = () => {
               type="button"
               onClick={handleGoogleLogin}
               disabled={loginBusy}
-              className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-[#6366F1]/35 bg-[#1B2547] px-4 text-sm font-semibold text-[#F1F5F9] transition-colors hover:border-[#22D3EE]/60 hover:bg-[#1B2547]/80 disabled:opacity-60 cursor-pointer"
+              className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-white px-4 text-sm font-bold text-[#0F172A] shadow-md transition-all hover:bg-[#F1F5F9] active:scale-[0.99] disabled:opacity-60 cursor-pointer"
             >
-              <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="#4285F4"
-                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-                />
-              </svg>
+              {loginBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[#4F46E5]" />
+              ) : (
+                <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                  />
+                </svg>
+              )}
               <span>
-                {lang === 'ar' ? 'تسجيل الدخول بحساب Google' : 'Continue with Google'}
+                {lang === 'ar' ? 'المتابعة بحساب Google' : 'Continue with Google'}
               </span>
             </button>
-
-            <div className="flex items-center gap-3">
-              <div className="h-px flex-1 bg-[#6366F1]/20" />
-              <span className="text-xs text-[#94A3B8]">
-                {lang === 'ar' ? 'أو بالبريد الإلكتروني' : 'or with email'}
-              </span>
-              <div className="h-px flex-1 bg-[#6366F1]/20" />
-            </div>
-
-            <div>
-              <label
-                htmlFor="admin-email"
-                className="mb-1.5 block text-sm font-medium text-[#E2E8F0]"
-              >
-                {lang === 'ar' ? 'البريد الإلكتروني' : 'Email'}
-              </label>
-              <input
-                id="admin-email"
-                type="email"
-                dir="ltr"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="h-11 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-4 text-sm text-[#F1F5F9] focus:border-[#6366F1] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="admin-password"
-                className="mb-1.5 block text-sm font-medium text-[#E2E8F0]"
-              >
-                {lang === 'ar' ? 'كلمة المرور' : 'Password'}
-              </label>
-              <input
-                id="admin-password"
-                type="password"
-                dir="ltr"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="h-11 w-full rounded-lg border border-[#6366F1]/25 bg-[#0B1020] px-4 text-sm text-[#F1F5F9] focus:border-[#6366F1] focus:outline-none"
-              />
-            </div>
 
             {loginMessage && (
               <div
@@ -1023,23 +943,12 @@ export const AdminPage: React.FC = () => {
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={loginBusy}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg brand-gradient-bg text-sm font-semibold text-[#F1F5F9] disabled:opacity-60 cursor-pointer"
-            >
-              {loginBusy && <Loader2 className="h-4 w-4 animate-spin" />}
-              <span>{lang === 'ar' ? 'تسجيل الدخول' : 'Sign In'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResetPassword}
-              className="w-full text-center text-xs text-[#6366F1] hover:text-[#818CF8] cursor-pointer"
-            >
-              {lang === 'ar' ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
-            </button>
-          </form>
+            <p className="border-t border-[#6366F1]/18 pt-3 text-center text-[11px] leading-relaxed text-[#94A3B8]">
+              {lang === 'ar'
+                ? 'تم إغلاق الدخول بكلمة المرور لحماية اللوحة. الجلسة تُغلق تلقائياً بعد 30 دقيقة من عدم النشاط.'
+                : 'Password login is disabled for security. Sessions auto-expire after 30 minutes of inactivity.'}
+            </p>
+          </div>
         </div>
       </div>
     );
@@ -1358,19 +1267,6 @@ export const AdminPage: React.FC = () => {
                 {lang === 'ar' ? 'العملاء المسجلون' : 'Clients'}
               </button>
             )}
-            {canTab('packages') && (
-              <button
-                type="button"
-                onClick={() => setActiveTab('packages')}
-                className={`h-9 shrink-0 whitespace-nowrap rounded-md px-3.5 text-xs font-medium transition-colors cursor-pointer sm:px-4 ${
-                  activeTab === 'packages'
-                    ? 'brand-gradient-bg text-[#F1F5F9] font-semibold'
-                    : 'text-[#22D3EE] hover:text-[#F1F5F9]'
-                }`}
-              >
-                {lang === 'ar' ? 'الباقات والخصومات' : 'Packages & Discounts'}
-              </button>
-            )}
             {canTab('bookings') && (
               <button
                 type="button"
@@ -1667,13 +1563,6 @@ export const AdminPage: React.FC = () => {
             <AnalyticsAdminTab />
           ) : activeTab === 'team' ? (
             <TeamAdminTab />
-          ) : activeTab === 'packages' ? (
-            <SiteSettingsTab
-              key="tab-packages"
-              initialSettings={settings}
-              initialSection="packages"
-              onSaved={reloadSettings}
-            />
           ) : (
             <SiteSettingsTab
               key="tab-settings"

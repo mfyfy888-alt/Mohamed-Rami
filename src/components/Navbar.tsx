@@ -118,7 +118,7 @@ export const Navbar: React.FC = () => {
   const navItems = [
     {id: 'projects', label: UI_TEXT.nav.projects[lang]},
     {id: 'about', label: UI_TEXT.nav.about[lang]},
-    {id: 'packages', label: UI_TEXT.nav.packages[lang]},
+    {id: 'custom-project', label: lang === 'ar' ? 'اطلب مشروعك' : 'Custom Order'},
     {id: 'faq', label: UI_TEXT.nav.faq[lang]},
   ];
 
@@ -238,11 +238,11 @@ export const Navbar: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setAccountOpen(false);
-                          handleAnchorClick('packages');
+                          handleAnchorClick('custom-project');
                         }}
                         className="flex h-11 w-full items-center justify-between rounded-xl px-3.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#1B2547] hover:text-[#22D3EE] cursor-pointer sm:h-9 sm:px-3"
                       >
-                        <span>{UI_TEXT.nav.packages[lang]}</span>
+                        <span>{lang === 'ar' ? 'اطلب مشروعك المخصص' : 'Request Custom Project'}</span>
                         <NavArrow className="h-3.5 w-3.5 shrink-0 text-[#64748B]" />
                       </button>
                     </div>
@@ -269,8 +269,8 @@ export const Navbar: React.FC = () => {
               onClick={() =>
                 openAuthModal(
                   lang === 'ar'
-                    ? 'سجّل الدخول للوصول إلى الباقات وحجز مشروعك بسهولة.'
-                    : 'Sign in to unlock packages and book your project.',
+                    ? 'سجّل الدخول بحساب Google لمتابعة طلباتك ومشاريعك بسهولة.'
+                    : 'Sign in with Google to track your requests and projects.',
                 )
               }
               className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-full border border-[#6366F1]/45 bg-[#121A33]/90 p-0 text-[11px] font-semibold text-[#F1F5F9] shadow-[0_0_20px_-8px_rgba(99,102,241,0.55)] backdrop-blur-md transition-all hover:border-[#22D3EE] hover:bg-[#1B2547] hover:text-[#22D3EE] active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer sm:w-auto sm:px-4 sm:text-xs"
@@ -389,8 +389,8 @@ export const Navbar: React.FC = () => {
                     setMobileOpen(false);
                     openAuthModal(
                       lang === 'ar'
-                        ? 'سجّل الدخول للوصول إلى الباقات وحجز مشروعك.'
-                        : 'Sign in to access packages and book your project.',
+                        ? 'سجّل الدخول بحساب Google لمتابعة طلباتك ومشاريعك.'
+                        : 'Sign in with Google to track your requests and projects.',
                     );
                   }}
                   className="mb-1 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#6366F1]/45 bg-[#121A33] px-4 text-sm font-semibold text-[#F1F5F9] shadow-[0_0_24px_-10px_rgba(34,211,238,0.45)] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE] cursor-pointer"

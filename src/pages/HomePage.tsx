@@ -7,7 +7,7 @@ import {TechMarqueeRibbon} from '../components/motion/TechMarqueeRibbon';
 import {ProjectsSection} from '../components/sections/ProjectsSection';
 import {AboutSection} from '../components/sections/AboutSection';
 import {ProcessSection} from '../components/sections/ProcessSection';
-import {PackagesSection} from '../components/sections/PackagesSection';
+import {CustomProjectSection} from '../components/sections/CustomProjectSection';
 import {StatsSection, TestimonialsSection} from '../components/sections/StatsAndTestimonials';
 import {FaqSection} from '../components/sections/FaqSection';
 import {ContactSection} from '../components/sections/ContactSection';
@@ -22,7 +22,10 @@ export const HomePage: React.FC = () => {
         '@type': 'Person',
         name: 'Mohamed Rami',
         alternateName: 'محمد رامي',
-        jobTitle: lang === 'ar' ? 'مطوّر مواقع وتطبيقات ويب' : 'Web Developer',
+        jobTitle:
+          lang === 'ar'
+            ? 'مطوّر مواقع وأنظمة إدارة مخصصة'
+            : 'Web & Custom Systems Developer',
         url: SITE_CONFIG.siteUrl,
         telephone: '+201556473465',
         sameAs: [
@@ -58,7 +61,7 @@ export const HomePage: React.FC = () => {
       <ProjectsSection />
       <AboutSection />
       <ProcessSection />
-      <PackagesSection />
+      <CustomProjectSection />
       <TestimonialsSection />
       <FaqSection />
       <ContactSection />

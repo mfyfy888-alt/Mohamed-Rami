@@ -32,6 +32,7 @@ import {
   type TeamMemberDoc,
 } from '../../lib/teamService';
 import {buildWhatsAppUrl} from '../../lib/whatsappService';
+import {ADMIN_PATH} from '../../lib/adminRoute';
 import {WhatsAppIcon} from '../SocialIcons';
 
 const TAB_LABEL: Record<string, {ar: string; en: string}> = {
@@ -45,7 +46,6 @@ const TAB_LABEL: Record<string, {ar: string; en: string}> = {
   analytics: {ar: 'التحليلات', en: 'Analytics'},
   testimonials: {ar: 'آراء العملاء', en: 'Testimonials'},
   users: {ar: 'العملاء المسجلون', en: 'Clients'},
-  packages: {ar: 'الباقات والأسعار', en: 'Packages'},
   settings: {ar: 'إعدادات الموقع', en: 'Site Settings'},
   team: {ar: 'الفريق والصلاحيات', en: 'Team & Roles'},
 };
@@ -156,7 +156,7 @@ export const TeamAdminTab: React.FC = () => {
   }, [subTab]);
 
   const adminLoginUrl =
-    typeof window !== 'undefined' ? `${window.location.origin}/admin` : '/admin';
+    typeof window !== 'undefined' ? `${window.location.origin}${ADMIN_PATH}` : ADMIN_PATH;
 
   const buildInviteMessage = (m: Pick<TeamMemberDoc, 'name' | 'email' | 'role'>): string => {
     const roleLabel = ROLE_META[m.role][lang];
@@ -190,8 +190,8 @@ export const TeamAdminTab: React.FC = () => {
         type: 'success',
         text:
           lang === 'ar'
-            ? 'تمت إضافة العضو بنجاح! يقدر يدخل دلوقتي على /admin بنفس الإيميل فوراً.'
-            : 'Member added! They can now sign in at /admin with that verified email.',
+            ? `تمت إضافة العضو بنجاح! يقدر يدخل دلوقتي من الرابط السري للوحة الإدارة (${ADMIN_PATH}) بنفس الإيميل فوراً.`
+            : `Member added! They can now sign in at (${ADMIN_PATH}) with that verified Google email.`,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';

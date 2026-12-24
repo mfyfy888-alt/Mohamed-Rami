@@ -12,7 +12,7 @@ const HOME_SECTIONS: SectionDef[] = [
   {id: 'hero', ar: 'البداية', en: 'Top'},
   {id: 'projects', ar: 'الأعمال', en: 'Projects'},
   {id: 'about', ar: 'عني', en: 'About'},
-  {id: 'packages', ar: 'الباقات', en: 'Packages'},
+  {id: 'custom-project', ar: 'اطلب مشروعك', en: 'Order'},
   {id: 'faq', ar: 'الأسئلة', en: 'FAQ'},
   {id: 'contact', ar: 'تواصل', en: 'Contact'},
 ];

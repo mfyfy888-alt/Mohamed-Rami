@@ -18,8 +18,8 @@ function createInitialMessage(lang: 'ar' | 'en'): WorkChatMessage {
     role: 'assistant',
     text:
       lang === 'ar'
-        ? 'أهلاً بك! أنا مساعد محمد رامي الذكي. أستطيع الإجابة فوراً عن الباقات والأسعار، طرق الدفع، مدة التنفيذ، أو خدمات تطوير المواقع فقط.'
-        : 'Welcome! I am Mohamed Rami’s smart assistant. Ask me anything about packages, pricing, payment methods, timelines, or web services.',
+        ? 'أهلاً بك! أنا مساعد محمد رامي الذكي. أستطيع الإجابة فوراً عن المواقع، أنظمة الإدارة المخصصة (عيادات، طلاب، مطاعم، شركات)، طرق الدفع، ومدة التنفيذ.'
+        : 'Welcome! I am Mohamed Rami’s smart assistant. Ask me about websites, custom management systems (clinics, schools, restaurants, companies), payment methods, or timelines.',
   };
 }
 
@@ -291,8 +291,8 @@ export const WorkAIChatWidget: React.FC<WorkAIChatWidgetProps> = ({
                   onChange={(e) => setInput(e.target.value)}
                   placeholder={
                     lang === 'ar'
-                      ? 'اكتب سؤالك عن الخدمات أو الباقات...'
-                      : 'Ask about services or packages...'
+                      ? 'اكتب سؤالك عن المواقع أو الأنظمة المخصصة...'
+                      : 'Ask about websites or custom systems...'
                   }
                   className="h-10 flex-1 rounded-xl border border-[#6366F1]/25 bg-[#0B1020] px-3.5 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-[#22D3EE] focus:outline-none"
                 />

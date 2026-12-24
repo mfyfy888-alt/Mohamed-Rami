@@ -299,10 +299,10 @@ export const ClientPortalPage: React.FC = () => {
                       : 'No package orders are linked to this account yet.'}
                   </p>
                   <Link
-                    to="/#packages"
+                    to="/#custom-project"
                     className="inline-flex h-10 items-center rounded-xl brand-gradient-bg px-5 text-xs font-semibold text-[#F1F5F9]"
                   >
-                    {lang === 'ar' ? 'تصفح الباقات' : 'Browse Packages'}
+                    {lang === 'ar' ? 'اطلب مشروعك المخصص' : 'Request Custom Project'}
                   </Link>
                 </div>
               ) : (

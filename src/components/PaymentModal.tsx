@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Image as ImageIcon,
   Loader2,
+  Lock,
   Smartphone,
   Tag,
   Trash2,
@@ -33,12 +34,21 @@ import {
   computeDiscountPercent,
   formatPackagePrice,
 } from '../lib/priceFormatter';
+import {
+  PAYMENT_PLANS,
+  computePaymentPlanSummary,
+  type PaymentPlanKey,
+} from '../lib/budgetConfig';
 import {WhatsAppIcon} from './SocialIcons';
 
 interface PaymentModalProps {
   pkg: PackageItem;
   onClose: () => void;
   onSubmitted?: (requestId: string) => void;
+  initialClientName?: string;
+  initialClientPhone?: string;
+  initialNotes?: string;
+  fixedScopeUnder4k?: boolean;
 }
 
 const METHOD_LABELS: Record<PaymentMethod, {ar: string; en: string}> = {
@@ -47,7 +57,15 @@ const METHOD_LABELS: Record<PaymentMethod, {ar: string; en: string}> = {
   instapay: {ar: 'إنستاباي', en: 'InstaPay'},
 };
 
-export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmitted}) => {
+export const PaymentModal: React.FC<PaymentModalProps> = ({
+  pkg,
+  onClose,
+  onSubmitted,
+  initialClientName,
+  initialClientPhone,
+  initialNotes,
+  fixedScopeUnder4k = false,
+}) => {
   const {lang} = useLanguage();
   const {paymentSettings, buildDynamicWhatsAppUrl} = useSiteData();
   const {user, openAuthModal} = useClientAuth();
@@ -74,10 +92,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
   }, [availableMethods, selectedMethod]);
 
   // Form fields
-  const [clientName, setClientName] = useState(user?.displayName || '');
-  const [clientPhone, setClientPhone] = useState('');
+  const [clientName, setClientName] = useState(initialClientName || user?.displayName || '');
+  const [clientPhone, setClientPhone] = useState(initialClientPhone || '');
   const [senderOrRef, setSenderOrRef] = useState('');
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(initialNotes || '');
   const [receiptDataUrl, setReceiptDataUrl] = useState('');
   const [receiptSizeLabel, setReceiptSizeLabel] = useState('');
   const [receiptBusy, setReceiptBusy] = useState(false);
@@ -98,6 +116,18 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
   const [promoBusy, setPromoBusy] = useState(false);
   const [promoError, setPromoError] = useState<string | null>(null);
   const [appliedPromo, setAppliedPromo] = useState<PromoCodeDoc | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<PaymentPlanKey>('full');
+
+  const availablePlans = useMemo(
+    () => (fixedScopeUnder4k ? PAYMENT_PLANS.filter((p) => p.key !== 'monthly') : PAYMENT_PLANS),
+    [fixedScopeUnder4k],
+  );
+
+  useEffect(() => {
+    if (fixedScopeUnder4k && selectedPlan === 'monthly') {
+      setSelectedPlan('full');
+    }
+  }, [fixedScopeUnder4k, selectedPlan]);
 
   const originalPrice = pkg.showPrice ? formatPackagePrice(pkg.price, lang) : '';
   const discountedPrice =
@@ -118,6 +148,21 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
         )
       : '';
   const displayAmount = promoDiscountedAmount || baseDisplayAmount;
+  const planSummary = useMemo(
+    () => computePaymentPlanSummary(displayAmount, selectedPlan, lang),
+    [displayAmount, selectedPlan, lang],
+  );
+  const activePlanObj =
+    PAYMENT_PLANS.find((p) => p.key === selectedPlan) || PAYMENT_PLANS[0];
+  const submittedAmountString = (
+    planSummary.dueNow
+      ? selectedPlan === 'full'
+        ? planSummary.dueNow
+        : `${planSummary.dueNow} (${activePlanObj.shortLabel[lang]})`
+      : displayAmount
+        ? `${displayAmount} (${activePlanObj.shortLabel[lang]})`
+        : activePlanObj.shortLabel[lang]
+  ).slice(0, 80);
 
   const handleApplyPromo = async () => {
     setPromoError(null);
@@ -271,15 +316,25 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
 
     setSubmitting(true);
     try {
+      const planNoteHeader = `[خطة الدفع: ${activePlanObj.label[lang]}${
+        planSummary.dueNow ? ` — المطلوب الآن: ${planSummary.dueNow}` : ''
+      }${planSummary.remaining ? ` — المتبقي: ${planSummary.remaining}` : ''}${
+        fixedScopeUnder4k ? ' — نطاق مخصص ثابت < 4,000 ج' : ''
+      }]`;
+      const combinedNotes = [planNoteHeader, notes.trim()]
+        .filter(Boolean)
+        .join('\n')
+        .slice(0, 600);
+
       const id = await submitPaymentRequest({
         packageId: pkg.id,
         packageName: pkg.name,
-        amount: displayAmount,
+        amount: submittedAmountString,
         method: selectedMethod,
         clientName,
         clientPhone,
         senderOrRef,
-        notes,
+        notes: combinedNotes,
         receiptImage: receiptDataUrl,
         clientUid: user.uid,
         clientEmail: user.email || undefined,
@@ -310,15 +365,19 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
 
   const requestDetailsWhatsappUrl = buildDynamicWhatsAppUrl(
     lang === 'ar'
-      ? `السلام عليكم، أرغب في حجز باقة "${pkg.name.ar}" عبر ${METHOD_LABELS[selectedMethod].ar}. من فضلك أرسل لي بيانات الدفع.`
-      : `Hello, I would like to pay for the "${pkg.name.en}" package via ${METHOD_LABELS[selectedMethod].en}. Please share the payment details.`,
+      ? `السلام عليكم، أرغب في حجز "${pkg.name.ar}" (${activePlanObj.shortLabel.ar}) عبر ${METHOD_LABELS[selectedMethod].ar}. من فضلك أرسل لي بيانات الدفع.`
+      : `Hello, I would like to pay for "${pkg.name.en}" (${activePlanObj.shortLabel.en}) via ${METHOD_LABELS[selectedMethod].en}. Please share the payment details.`,
   );
 
   const confirmationWhatsappUrl = submittedRef
     ? buildDynamicWhatsAppUrl(
         lang === 'ar'
-          ? `السلام عليكم، قمت بإرسال طلب دفع لباقة "${pkg.name.ar}"${displayAmount ? ` (${displayAmount})` : ''}.\nالطريقة: ${METHOD_LABELS[submittedRef.method].ar}\nالاسم: ${submittedRef.clientName}\nالهاتف: ${submittedRef.clientPhone}\nالمرجع / المحول منه: ${submittedRef.senderOrRef}\nرقم الطلب: ${submittedRef.id}`
-          : `Hello, I submitted a payment confirmation for "${pkg.name.en}"${displayAmount ? ` (${displayAmount})` : ''}.\nMethod: ${METHOD_LABELS[submittedRef.method].en}\nName: ${submittedRef.clientName}\nPhone: ${submittedRef.clientPhone}\nSender / Ref: ${submittedRef.senderOrRef}\nRequest ID: ${submittedRef.id}`,
+          ? `السلام عليكم، قمت بإرسال طلب دفع لـ "${pkg.name.ar}" (${submittedAmountString}).\nخطة الدفع: ${activePlanObj.label.ar}${
+              planSummary.remaining ? `\nالمتبقي عند التسليم: ${planSummary.remaining}` : ''
+            }\nالطريقة: ${METHOD_LABELS[submittedRef.method].ar}\nالاسم: ${submittedRef.clientName}\nالهاتف: ${submittedRef.clientPhone}\nالمرجع / المحول منه: ${submittedRef.senderOrRef}\nرقم الطلب: ${submittedRef.id}`
+          : `Hello, I submitted a payment confirmation for "${pkg.name.en}" (${submittedAmountString}).\nPlan: ${activePlanObj.label.en}${
+              planSummary.remaining ? `\nRemaining: ${planSummary.remaining}` : ''
+            }\nMethod: ${METHOD_LABELS[submittedRef.method].en}\nName: ${submittedRef.clientName}\nPhone: ${submittedRef.clientPhone}\nSender / Ref: ${submittedRef.senderOrRef}\nRequest ID: ${submittedRef.id}`,
       )
     : '';
 
@@ -453,6 +512,83 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({pkg, onClose, onSubmi
             </div>
           ) : (
             <>
+              {/* Fixed scope banner when budget < 4,000 EGP */}
+              {fixedScopeUnder4k && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-950/20 px-4 py-3 text-xs text-amber-100">
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+                  <span>
+                    {lang === 'ar'
+                      ? 'طلبك ضمن نطاق مخصص ثابت لميزانية أقل من 4,000 ج (لا يزيد ولا يقل) — يمكنك الدفع كامل أو مقدم 50% أو 30% للبدء.'
+                      : 'Your request follows the fixed MVP scope under 4,000 EGP — choose full payment or a 50% / 30% deposit to start.'}
+                  </span>
+                </div>
+              )}
+
+              {/* Flexible Payment Plan selector */}
+              <div className="space-y-2.5">
+                <p className="text-xs font-medium text-[#94A3B8]">
+                  {lang === 'ar'
+                    ? 'اختر خطة الدفع المناسبة لميزانيتك:'
+                    : 'Choose a payment plan:'}
+                </p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {availablePlans.map((plan) => {
+                    const active = selectedPlan === plan.key;
+                    return (
+                      <button
+                        key={plan.key}
+                        type="button"
+                        onClick={() => setSelectedPlan(plan.key)}
+                        className={`rounded-xl border px-3 py-2.5 text-start transition-all cursor-pointer ${
+                          active
+                            ? 'border-[#22D3EE]/80 bg-[#1B2547] text-[#F1F5F9] shadow-sm shadow-[#22D3EE]/15'
+                            : 'border-[#6366F1]/22 bg-[#0B1020] text-[#CBD5E1] hover:border-[#6366F1]/55'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">{plan.shortLabel[lang]}</div>
+                        <div className="mt-0.5 text-[10px] leading-snug text-[#94A3B8]">
+                          {plan.key === 'full'
+                            ? lang === 'ar'
+                              ? 'أولوية فورية'
+                              : 'Immediate start'
+                            : plan.key === 'deposit_50'
+                              ? lang === 'ar'
+                                ? '+ 50% عند التسليم'
+                                : '+ 50% on delivery'
+                              : plan.key === 'deposit_30'
+                                ? lang === 'ar'
+                                  ? '+ دفعات مراحل'
+                                  : '+ milestones'
+                                : lang === 'ar'
+                                  ? 'للأنظمة الكبيرة'
+                                  : 'For large systems'}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#22D3EE]/25 bg-[#0B1020]/80 px-3.5 py-2.5 text-xs">
+                  <span className="text-[#CBD5E1]">{activePlanObj.desc[lang]}</span>
+                  {planSummary.dueNow && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-md bg-[#22D3EE]/15 px-2.5 py-1 font-bold text-[#22D3EE] tabular-nums">
+                        {lang === 'ar'
+                          ? `المطلوب الآن: ${planSummary.dueNow}`
+                          : `Due now: ${planSummary.dueNow}`}
+                      </span>
+                      {planSummary.remaining && (
+                        <span className="text-[11px] text-[#94A3B8] tabular-nums">
+                          {lang === 'ar'
+                            ? `(المتبقي: ${planSummary.remaining})`
+                            : `(Remaining: ${planSummary.remaining})`}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
               {/* Method selector tabs */}
               <div>
                 <p className="mb-2.5 text-xs font-medium text-[#94A3B8]">

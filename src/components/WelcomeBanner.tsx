@@ -15,26 +15,26 @@ const WELCOME_SLIDES: WelcomeSlide[] = [
   {
     badge: {ar: 'أهلاً بك', en: 'Welcome'},
     text: {
-      ar: 'مرحباً بك في موقع محمد رامي — نصمم مواقع عصرية سريعة تليق بنشاطك التجاري',
-      en: 'Welcome to Mohamed Rami — crafting fast, modern websites built for growth',
+      ar: 'محمد رامي — تصميم مواقع إلكترونية وأنظمة إدارة متكاملة (عيادات، طلاب، مطاعم، شركات)',
+      en: 'Mohamed Rami — modern websites & custom management systems for every business',
     },
-    cta: {ar: 'استعرض الباقات', en: 'Explore Packages', target: 'packages'},
+    cta: {ar: 'اطلب مشروعك', en: 'Order Now', target: 'custom-project'},
   },
   {
-    badge: {ar: 'تخصيص كامل', en: 'Tailored Build'},
+    badge: {ar: 'أنظمة مخصصة', en: 'Custom Systems'},
     text: {
-      ar: 'منيو إلكتروني لمطعمك، متجر احترافي، أو لوحة تحكم كاملة جاهزة للربط الفوري',
-      en: 'Digital restaurant menus, business sites & live dashboards ready to scale',
+      ar: 'سيستم عيادة دكتور، إدارة طلاب ومدارس، منيو ومطعم، أو مخازن ومبيعات حسب طلبك',
+      en: 'Clinic systems, student platforms, restaurant POS menus & company dashboards',
     },
     cta: {ar: 'شاهد الأعمال', en: 'View Work', target: 'projects'},
   },
   {
-    badge: {ar: 'ابدأ الآن', en: 'Launch Fast'},
+    badge: {ar: 'دفع مرن', en: 'Flexible Pay'},
     text: {
-      ar: 'تنفيذ متقن، تصميم متجاوب مع كل الشاشات، ودعم فني مباشر عبر الموقع وواتساب',
-      en: 'Responsive on every screen with clean architecture and direct live support',
+      ar: 'اطلب مشروعك المخصص وتوجه مباشرة للدفع (فودافون كاش · اتصالات كاش · إنستاباي)',
+      en: 'Submit your request and pay directly via Vodafone Cash, Etisalat Cash or InstaPay',
     },
-    cta: {ar: 'تواصل معنا', en: 'Contact', target: 'packages'},
+    cta: {ar: 'ابدأ الآن', en: 'Get Started', target: 'custom-project'},
   },
 ];
 

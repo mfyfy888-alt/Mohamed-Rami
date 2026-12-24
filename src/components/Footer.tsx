@@ -103,10 +103,10 @@ export const Footer: React.FC = () => {
             <div className="flex flex-col gap-2.5 text-sm">
               <button
                 type="button"
-                onClick={() => handleAnchorClick('packages')}
+                onClick={() => handleAnchorClick('custom-project')}
                 className="text-start text-[#94A3B8] transition-colors hover:text-[#818CF8] cursor-pointer"
               >
-                {UI_TEXT.nav.packages[lang]}
+                {lang === 'ar' ? 'اطلب مشروعك' : 'Custom Order'}
               </button>
               <Link
                 to="/portal"
