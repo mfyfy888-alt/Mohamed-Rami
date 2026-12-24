@@ -4,6 +4,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  CreditCard,
   ExternalLink,
   Loader2,
   Lock,
@@ -12,10 +13,11 @@ import {
   Printer,
   Send,
   ShieldCheck,
+  Sparkles,
   Star,
   XCircle,
 } from 'lucide-react';
-import {SITE_CONFIG} from '../data/portfolioData';
+import {SITE_CONFIG, type PackageItem} from '../data/portfolioData';
 import {useLanguage} from '../context/LanguageContext';
 import {useClientAuth} from '../context/ClientAuthContext';
 import {useSiteData} from '../context/SiteDataContext';
@@ -25,6 +27,11 @@ import {
   type PaymentRequestDoc,
   type ProjectStage,
 } from '../lib/paymentService';
+import {
+  CUSTOM_REQUEST_STATUS_META,
+  subscribeClientCustomRequests,
+  type CustomRequestDoc,
+} from '../lib/customRequestsService';
 import {
   BOOKING_STATUS_META,
   BOOKING_TOPIC_LABELS,
@@ -36,8 +43,10 @@ import {
   submitClientReview,
   type TestimonialDoc,
 } from '../lib/testimonialsService';
+import {isUnder4kBudget, parseSingleBudgetNumber} from '../lib/budgetConfig';
 import {getPackageSupportWindow} from '../lib/packageMeta';
 import {triggerBookingModal} from '../lib/bookingEvents';
+import {PaymentModal} from '../components/PaymentModal';
 import {WhatsAppIcon} from '../components/SocialIcons';
 
 const PROJECT_STAGES: Array<{key: ProjectStage; ar: string; en: string}> = [
@@ -75,6 +84,8 @@ export const ClientPortalPage: React.FC = () => {
   const {buildSupportWhatsAppUrl} = useSiteData();
 
   const [orders, setOrders] = useState<PaymentRequestDoc[]>([]);
+  const [customRequests, setCustomRequests] = useState<CustomRequestDoc[]>([]);
+  const [payingRequest, setPayingRequest] = useState<CustomRequestDoc | null>(null);
   const [bookings, setBookings] = useState<BookingDoc[]>([]);
   const [submittedReviews, setSubmittedReviews] = useState<Record<string, TestimonialDoc>>({});
   const [reviewDrafts, setReviewDrafts] = useState<
@@ -100,21 +111,28 @@ export const ClientPortalPage: React.FC = () => {
   useEffect(() => {
     if (!user) {
       setOrders([]);
+      setCustomRequests([]);
       setBookings([]);
       setSubmittedReviews({});
       setLoading(false);
       return;
     }
     let ordersReady = false;
+    let customReady = false;
     let bookingsReady = false;
     setLoading(true);
     const finishIfReady = () => {
-      if (ordersReady && bookingsReady) setLoading(false);
+      if (ordersReady && customReady && bookingsReady) setLoading(false);
     };
 
     const unsubOrders = subscribeClientPaymentRequests(user.uid, (ordList) => {
       setOrders(ordList);
       ordersReady = true;
+      finishIfReady();
+    });
+    const unsubCustom = subscribeClientCustomRequests(user.uid, (reqList) => {
+      setCustomRequests(reqList);
+      customReady = true;
       finishIfReady();
     });
     const unsubBookings = subscribeClientBookings(user.uid, (bkList) => {
@@ -136,6 +154,7 @@ export const ClientPortalPage: React.FC = () => {
     return () => {
       window.clearTimeout(fallbackTimer);
       unsubOrders();
+      unsubCustom();
       unsubBookings();
     };
   }, [user]);
@@ -280,14 +299,168 @@ export const ClientPortalPage: React.FC = () => {
           </div>
         ) : (
           <div className="print-sheet space-y-8">
+            {/* Saved Custom Project Requests (awaiting approval -> unlock payment) */}
+            {customRequests.length > 0 && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-5 w-5 text-[#22D3EE]" />
+                  <h2 className="font-display text-xl font-bold text-[#F1F5F9]">
+                    {lang === 'ar'
+                      ? `طلبات المشاريع والأنظمة المخصصة (${customRequests.length})`
+                      : `Custom Project Requests (${customRequests.length})`}
+                  </h2>
+                </div>
+
+                <div className="space-y-4">
+                  {customRequests.map((req) => {
+                    const meta =
+                      CUSTOM_REQUEST_STATUS_META[req.status] || CUSTOM_REQUEST_STATUS_META.new;
+                    const isApproved = req.status === 'approved';
+                    const isFixedUnder4k = isUnder4kBudget(req.budgetEstimate, req.addons);
+                    const dateText = req.createdAt?.toDate
+                      ? req.createdAt.toDate().toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US')
+                      : '';
+                    const quotedPrice = (req.approvedAmount || '').trim() || req.budgetEstimate;
+
+                    return (
+                      <article
+                        key={req.id}
+                        className={`theme-card rounded-2xl p-4 sm:p-6 space-y-3.5 ${
+                          isApproved ? 'ring-1 ring-emerald-500/50' : ''
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-lg font-bold text-[#F1F5F9]">
+                                {req.projectType}
+                              </h3>
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.classes}`}
+                              >
+                                {isApproved ? (
+                                  <CheckCircle2 className="h-3 w-3" />
+                                ) : (
+                                  <Clock className="h-3 w-3" />
+                                )}
+                                <span>{meta[lang]}</span>
+                              </span>
+                              {isFixedUnder4k && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
+                                  <Lock className="h-3 w-3" />
+                                  <span>
+                                    {lang === 'ar'
+                                      ? 'نطاق ثابت (< 4,000 ج)'
+                                      : 'Fixed Scope (< 4,000 EGP)'}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-[#94A3B8]">
+                              <span dir="ltr" className="font-mono text-[#22D3EE]">
+                                {req.id}
+                              </span>
+                              {dateText ? ` · ${dateText}` : ''}
+                            </p>
+                          </div>
+
+                          {quotedPrice && (
+                            <div className="text-end">
+                              <p className="text-[10px] text-[#94A3B8]">
+                                {req.approvedAmount
+                                  ? lang === 'ar'
+                                    ? 'السعر المعتمد:'
+                                    : 'Approved Quote:'
+                                  : lang === 'ar'
+                                    ? 'الميزانية المختارة:'
+                                    : 'Selected Budget:'}
+                              </p>
+                              <p className="text-base font-extrabold brand-gradient-text tabular-nums">
+                                {quotedPrice}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+
+                        <p className="rounded-xl border border-[#6366F1]/14 bg-[#0B1020]/70 px-3.5 py-2.5 text-xs leading-relaxed text-[#CBD5E1] whitespace-pre-line sm:text-sm">
+                          {req.details}
+                        </p>
+
+                        {req.adminNote && (
+                          <div className="rounded-xl border border-[#22D3EE]/30 bg-[#0D1A32] px-3.5 py-2.5 text-xs leading-relaxed text-[#E0F7FF]">
+                            <span className="font-bold text-[#22D3EE]">
+                              {lang === 'ar' ? 'ملاحظة الإدارة: ' : 'Team Note: '}
+                            </span>
+                            <span>{req.adminNote}</span>
+                          </div>
+                        )}
+
+                        {isApproved ? (
+                          <div className="no-print flex flex-wrap items-center gap-2.5 border-t border-emerald-500/25 pt-3.5">
+                            <button
+                              type="button"
+                              onClick={() => setPayingRequest(req)}
+                              className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-bold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/25 hover:opacity-92 cursor-pointer sm:flex-initial"
+                            >
+                              <CreditCard className="h-4 w-4 shrink-0" />
+                              <span>
+                                {lang === 'ar' ? 'التوجه للدفع الآن' : 'Proceed to Payment'}
+                              </span>
+                            </button>
+                            <a
+                              href={buildSupportWhatsAppUrl(
+                                lang === 'ar'
+                                  ? `مرحباً، تمت الموافقة على طلبي المخصص "${req.projectType}" رقم ${req.id} وجاهز للدفع.`
+                                  : `Hello, my custom request "${req.projectType}" (${req.id}) was approved and I am ready to pay.`,
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-4 text-xs font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
+                            >
+                              <WhatsAppIcon className="h-3.5 w-3.5" />
+                              <span>{lang === 'ar' ? 'تواصل واتساب' : 'WhatsApp'}</span>
+                            </a>
+                          </div>
+                        ) : req.status === 'new' || req.status === 'contacted' ? (
+                          <div className="no-print flex flex-wrap items-center justify-between gap-2.5 border-t border-[#6366F1]/15 pt-3">
+                            <div className="flex items-center gap-2 text-xs text-amber-200">
+                              <Clock className="h-4 w-4 shrink-0 text-amber-300" />
+                              <span>
+                                {lang === 'ar'
+                                  ? 'طلبك محفوظ وبانتظار موافقتنا — سيظهر زر الدفع هنا فور الموافقة.'
+                                  : 'Saved & awaiting our approval — payment unlocks here once approved.'}
+                              </span>
+                            </div>
+                            <a
+                              href={buildSupportWhatsAppUrl(
+                                lang === 'ar'
+                                  ? `مرحباً، أتابع حالة طلبي المخصص "${req.projectType}" رقم ${req.id}.`
+                                  : `Hello, checking on my custom request "${req.projectType}" (${req.id}).`,
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-3.5 text-xs font-semibold text-[#052E16] hover:bg-[#1DA851] hover:text-white transition-colors"
+                            >
+                              <WhatsAppIcon className="h-3.5 w-3.5" />
+                              <span>{lang === 'ar' ? 'تسريع المراجعة واتساب' : 'WhatsApp'}</span>
+                            </a>
+                          </div>
+                        ) : null}
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Orders & Invoices */}
             <div className="space-y-4">
               <div className="flex items-center gap-2">
                 <Package className="h-5 w-5 text-[#22D3EE]" />
                 <h2 className="font-display text-xl font-bold text-[#F1F5F9]">
                   {lang === 'ar'
-                    ? `طلبات الباقات والفواتير (${orders.length})`
-                    : `Package Orders & Invoices (${orders.length})`}
+                    ? `طلبات الدفع والفواتير (${orders.length})`
+                    : `Payment Orders & Invoices (${orders.length})`}
                 </h2>
               </div>
 
@@ -689,6 +862,44 @@ export const ClientPortalPage: React.FC = () => {
           </div>
         )}
       </div>
+      {payingRequest && (() => {
+        const rawQuote = (payingRequest.approvedAmount || '').trim() || payingRequest.budgetEstimate;
+        const parsedNum = parseSingleBudgetNumber(rawQuote, true);
+        const formattedPrice = parsedNum
+          ? `${Math.round(parsedNum).toLocaleString('en-US')} ج.م`
+          : rawQuote;
+        const pkg: PackageItem = {
+          id: `custom-${payingRequest.id}`,
+          name: {ar: payingRequest.projectType, en: payingRequest.projectType},
+          summary: {
+            ar: payingRequest.details.slice(0, 140),
+            en: payingRequest.details.slice(0, 140),
+          },
+          showPrice: Boolean(formattedPrice),
+          price: formattedPrice ? {ar: formattedPrice, en: formattedPrice} : {ar: '', en: ''},
+          features: {ar: [], en: []},
+        };
+        const notes = [
+          `رقم الطلب المعتمد: ${payingRequest.id}`,
+          `النوع: ${payingRequest.projectType}`,
+          payingRequest.budgetEstimate ? `الميزانية: ${payingRequest.budgetEstimate}` : '',
+          payingRequest.adminNote ? `ملاحظة الإدارة: ${payingRequest.adminNote}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+          .slice(0, 440);
+
+        return (
+          <PaymentModal
+            pkg={pkg}
+            fixedScopeUnder4k={isUnder4kBudget(payingRequest.budgetEstimate, payingRequest.addons)}
+            initialClientName={payingRequest.name}
+            initialClientPhone={payingRequest.phone}
+            initialNotes={notes}
+            onClose={() => setPayingRequest(null)}
+          />
+        );
+      })()}
     </section>
   );
 };

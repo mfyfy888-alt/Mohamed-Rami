@@ -24,7 +24,7 @@ import {WhatsAppIcon} from '../SocialIcons';
 import {logTeamAction, type TeamActor} from '../../lib/teamService';
 import {isUnder4kBudget} from '../../lib/budgetConfig';
 
-const STATUS_LIST: CustomRequestStatus[] = ['new', 'contacted', 'in_progress', 'closed'];
+const STATUS_LIST: CustomRequestStatus[] = ['new', 'contacted', 'approved', 'in_progress', 'closed'];
 
 interface CustomRequestsAdminTabProps {
   teamActor?: TeamActor | null;
@@ -38,6 +38,9 @@ export const CustomRequestsAdminTab: React.FC<CustomRequestsAdminTabProps> = ({t
   const [filter, setFilter] = useState<'all' | CustomRequestStatus>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [quoteDrafts, setQuoteDrafts] = useState<
+    Record<string, {approvedAmount: string; adminNote: string}>
+  >({});
   const [feedback, setFeedback] = useState<{type: 'success' | 'error'; text: string} | null>(null);
 
   const loadRequests = useCallback(async () => {
@@ -84,6 +87,7 @@ export const CustomRequestsAdminTab: React.FC<CustomRequestsAdminTabProps> = ({t
       all: requests.length,
       new: requests.filter((r) => r.status === 'new').length,
       contacted: requests.filter((r) => r.status === 'contacted').length,
+      approved: requests.filter((r) => r.status === 'approved').length,
       in_progress: requests.filter((r) => r.status === 'in_progress').length,
       closed: requests.filter((r) => r.status === 'closed').length,
     }),
@@ -95,12 +99,29 @@ export const CustomRequestsAdminTab: React.FC<CustomRequestsAdminTabProps> = ({t
     [requests, filter],
   );
 
-  const handleStatusChange = async (req: CustomRequestDoc, status: CustomRequestStatus) => {
+  const handleStatusChange = async (
+    req: CustomRequestDoc,
+    status: CustomRequestStatus,
+    extras?: {approvedAmount?: string; adminNote?: string},
+  ) => {
     setBusyId(req.id);
     setFeedback(null);
     try {
-      await updateCustomRequestStatusAdmin(req.id, status);
-      setRequests((prev) => prev.map((r) => (r.id === req.id ? {...r, status} : r)));
+      await updateCustomRequestStatusAdmin(req.id, status, extras);
+      setRequests((prev) =>
+        prev.map((r) =>
+          r.id === req.id
+            ? {
+                ...r,
+                status,
+                ...(extras?.approvedAmount !== undefined
+                  ? {approvedAmount: extras.approvedAmount}
+                  : {}),
+                ...(extras?.adminNote !== undefined ? {adminNote: extras.adminNote} : {}),
+              }
+            : r,
+        ),
+      );
       void logTeamAction(
         teamActor,
         `تحديث طلب مخصص → ${CUSTOM_REQUEST_STATUS_META[status]?.ar || status}`,
@@ -108,7 +129,14 @@ export const CustomRequestsAdminTab: React.FC<CustomRequestsAdminTabProps> = ({t
       );
       setFeedback({
         type: 'success',
-        text: lang === 'ar' ? 'تم تحديث حالة الطلب.' : 'Request status updated.',
+        text:
+          status === 'approved'
+            ? lang === 'ar'
+              ? 'تمت الموافقة على الطلب وتفعيل زر الدفع للعميل تلقائياً!'
+              : 'Request approved — Proceed to Payment is now unlocked for the client!'
+            : lang === 'ar'
+              ? 'تم تحديث حالة الطلب.'
+              : 'Request status updated.',
       });
     } catch {
       setFeedback({
@@ -143,18 +171,27 @@ export const CustomRequestsAdminTab: React.FC<CustomRequestsAdminTabProps> = ({t
 
   const buildReplyUrl = (req: CustomRequestDoc) => {
     const fixedScope = isUnder4kBudget(req.budgetEstimate, req.addons);
+    const isApproved = req.status === 'approved';
     const text =
       lang === 'ar'
-        ? `أهلاً ${req.name}، بخصوص طلبك لمشروع "${req.projectType}" (رقم ${req.id}).${
-            fixedScope
-              ? ' وبما إن الميزانية أقل من 4,000 ج، فالمشروع هيتنفّذ ضمن النطاق المخصص الثابت (MVP مركز قابل للتطوير لاحقاً).'
-              : ''
-          } راجعت التفاصيل ويسعدني مناقشة العرض النهائي والمدة معك!`
-        : `Hi ${req.name}, regarding your custom project request for "${req.projectType}" (${req.id}).${
-            fixedScope
-              ? ' Since the budget is under 4,000 EGP, this will follow our fixed MVP scope (expandable in future phases).'
-              : ''
-          } I reviewed the details and would love to discuss the quote and timeline!`;
+        ? isApproved
+          ? `أهلاً ${req.name}، تمت الموافقة على طلبك "${req.projectType}" (رقم ${req.id})${
+              req.approvedAmount ? ` بمبلغ ${req.approvedAmount}` : ''
+            }! تقدر دلوقتي تدخل على حسابك في الموقع (/portal) وتضغط «التوجه للدفع الآن» لبدء التنفيذ.`
+          : `أهلاً ${req.name}، بخصوص طلبك لمشروع "${req.projectType}" (رقم ${req.id}).${
+              fixedScope
+                ? ' وبما إن الميزانية أقل من 4,000 ج، فالمشروع هيتنفّذ ضمن النطاق المخصص الثابت (MVP مركز قابل للتطوير لاحقاً).'
+                : ''
+            } راجعت التفاصيل ويسعدني مناقشة العرض النهائي والمدة معك!`
+        : isApproved
+          ? `Hi ${req.name}, your custom request "${req.projectType}" (${req.id}) has been approved${
+              req.approvedAmount ? ` at ${req.approvedAmount}` : ''
+            }! You can now visit your Client Portal (/portal) and click "Proceed to Payment" to get started.`
+          : `Hi ${req.name}, regarding your custom project request for "${req.projectType}" (${req.id}).${
+              fixedScope
+                ? ' Since the budget is under 4,000 EGP, this will follow our fixed MVP scope (expandable in future phases).'
+                : ''
+            } I reviewed the details and would love to discuss the quote and timeline!`;
     return buildWhatsAppUrl(req.phone, text);
   };
 
@@ -172,6 +209,10 @@ export const CustomRequestsAdminTab: React.FC<CustomRequestsAdminTabProps> = ({t
               {
                 key: 'contacted',
                 label: `${CUSTOM_REQUEST_STATUS_META.contacted[lang]} (${counts.contacted})`,
+              },
+              {
+                key: 'approved',
+                label: `${CUSTOM_REQUEST_STATUS_META.approved[lang]} (${counts.approved})`,
               },
               {
                 key: 'in_progress',
@@ -386,6 +427,86 @@ export const CustomRequestsAdminTab: React.FC<CustomRequestsAdminTabProps> = ({t
                 <p className="rounded-xl border border-[#6366F1]/12 bg-[#0B1020]/70 px-3.5 py-2.5 text-sm leading-relaxed text-[#CBD5E1] whitespace-pre-line">
                   {req.details}
                 </p>
+
+                {/* Approval & Unlock Payment Bar */}
+                {(() => {
+                  const draft = quoteDrafts[req.id] ?? {
+                    approvedAmount: req.approvedAmount || '',
+                    adminNote: req.adminNote || '',
+                  };
+                  return (
+                    <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-emerald-500/25 bg-[#0B1020]/80 p-3 sm:grid-cols-[1fr_1.4fr_auto] sm:items-end">
+                      <div>
+                        <label className="mb-1 block text-[10px] font-semibold text-[#94A3B8]">
+                          {lang === 'ar' ? 'السعر المعتمد (اختياري)' : 'Approved Quote (optional)'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={80}
+                          value={draft.approvedAmount}
+                          onChange={(e) =>
+                            setQuoteDrafts((prev) => ({
+                              ...prev,
+                              [req.id]: {...draft, approvedAmount: e.target.value},
+                            }))
+                          }
+                          placeholder={lang === 'ar' ? 'مثال: 6,000 ج.م' : 'e.g. 6,000 EGP'}
+                          className="h-9 w-full rounded-lg border border-[#6366F1]/25 bg-[#121A33] px-3 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-emerald-400 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[10px] font-semibold text-[#94A3B8]">
+                          {lang === 'ar'
+                            ? 'ملاحظة تظهر للعميل في حسابه (اختياري)'
+                            : 'Note visible to client (optional)'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={500}
+                          value={draft.adminNote}
+                          onChange={(e) =>
+                            setQuoteDrafts((prev) => ({
+                              ...prev,
+                              [req.id]: {...draft, adminNote: e.target.value},
+                            }))
+                          }
+                          placeholder={
+                            lang === 'ar'
+                              ? 'مثال: تمت الموافقة والتسليم خلال 10 أيام...'
+                              : 'e.g. Approved — delivery in 10 days...'
+                          }
+                          className="h-9 w-full rounded-lg border border-[#6366F1]/25 bg-[#121A33] px-3 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:border-emerald-400 focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          void handleStatusChange(req, 'approved', {
+                            approvedAmount: draft.approvedAmount,
+                            adminNote: draft.adminNote,
+                          })
+                        }
+                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                      >
+                        {isBusy ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        )}
+                        <span>
+                          {req.status === 'approved'
+                            ? lang === 'ar'
+                              ? 'تحديث الموافقة'
+                              : 'Update Approval'
+                            : lang === 'ar'
+                              ? 'موافقة وتفعيل الدفع'
+                              : 'Approve & Unlock Payment'}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}

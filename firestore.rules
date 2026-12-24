@@ -568,6 +568,10 @@ service cloud.firestore {
           'budgetEstimate',
           'addons',
           'details',
+          'clientUid',
+          'clientEmail',
+          'approvedAmount',
+          'adminNote',
           'status',
           'createdAt',
           'updatedAt'
@@ -578,7 +582,11 @@ service cloud.firestore {
         && isOptionalString(data.budgetEstimate, 100)
         && data.addons is list && data.addons.size() <= 12
         && data.details is string && data.details.size() >= 5 && data.details.size() <= 1500
-        && data.status is string && data.status in ['new', 'contacted', 'in_progress', 'closed']
+        && (!('clientUid' in data) || (data.clientUid is string && data.clientUid.size() >= 1 && data.clientUid.size() <= 128))
+        && (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 180))
+        && (!('approvedAmount' in data) || isOptionalString(data.approvedAmount, 80))
+        && (!('adminNote' in data) || isOptionalString(data.adminNote, 500))
+        && data.status is string && data.status in ['new', 'contacted', 'approved', 'in_progress', 'closed']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1150,16 +1158,24 @@ service cloud.firestore {
 
     // -------------------------------------------------------------------------
     // /customRequests/{requestId}
-    // Public visitors may submit validated new custom project requests.
+    // Clients submit validated requests saved to their account (clientUid) so
+    // they can track live approval status in /portal before paying.
     // Owner/manager/support have full section actions on custom requests.
     // -------------------------------------------------------------------------
     match /customRequests/{requestId} {
-      allow get: if isValidId(requestId) && isTeamWithRole(['manager', 'support']);
-      allow list: if isTeamWithRole(['manager', 'support']);
+      allow get: if isValidId(requestId) && (
+        isTeamWithRole(['manager', 'support']) ||
+        (isSignedIn() && existing().clientUid == request.auth.uid)
+      );
+      allow list: if isTeamWithRole(['manager', 'support']) || (isSignedIn() && existing().clientUid == request.auth.uid);
 
       allow create: if isValidId(requestId)
         && isValidCustomRequestData(incoming())
         && incoming().status == 'new'
+        && (!('clientUid' in incoming()) || (isSignedIn() && incoming().clientUid == request.auth.uid))
+        && (!('clientEmail' in incoming()) || (isSignedIn() && incoming().clientEmail == request.auth.token.email))
+        && (!('approvedAmount' in incoming()) || incoming().approvedAmount == '')
+        && (!('adminNote' in incoming()) || incoming().adminNote == '')
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -1169,7 +1185,7 @@ service cloud.firestore {
         && isValidCustomRequestData(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedAmount', 'adminNote', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(requestId) && isTeamWithRole(['manager', 'support']);
     }

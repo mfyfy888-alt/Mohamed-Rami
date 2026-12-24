@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
+import {Link} from 'react-router-dom';
 import {AnimatePresence, motion} from 'framer-motion';
 import {
   AlertCircle,
@@ -7,16 +8,15 @@ import {
   CheckCircle2,
   Clock,
   Copy,
-  CreditCard,
   Info,
   Loader2,
   Lock,
+  LogIn,
   Send,
   Sparkles,
   Wallet,
   X,
 } from 'lucide-react';
-import type {PackageItem} from '../data/portfolioData';
 import {useLanguage} from '../context/LanguageContext';
 import {useSiteData} from '../context/SiteDataContext';
 import {useClientAuth} from '../context/ClientAuthContext';
@@ -31,7 +31,6 @@ import {
   resolveBudgetScopeKey,
   type BudgetTierKey,
 } from '../lib/budgetConfig';
-import {PaymentModal} from './PaymentModal';
 import {WhatsAppIcon} from './SocialIcons';
 
 export interface CustomProjectPrefill {
@@ -91,7 +90,7 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
 }) => {
   const {lang} = useLanguage();
   const {buildDynamicWhatsAppUrl} = useSiteData();
-  const {user} = useClientAuth();
+  const {user, openAuthModal} = useClientAuth();
 
   const [name, setName] = useState(user?.displayName || '');
   const [phone, setPhone] = useState('');
@@ -111,7 +110,13 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [requestId, setRequestId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
-  const [showPayment, setShowPayment] = useState(false);
+
+  // Autofill name when user signs in via Google while modal is open
+  useEffect(() => {
+    if (user?.displayName && !name.trim()) {
+      setName(user.displayName);
+    }
+  }, [user, name]);
 
   const parsedExactBudget = useMemo(
     () => parseSingleBudgetNumber(exactBudgetInput, true),
@@ -123,11 +128,8 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
     [budgetTier, parsedExactBudget],
   );
   const activeScope = BUDGET_SCOPES[activeScopeKey];
-
-  // Strict rule: under 4,000 EGP (either selected tier OR typed exact number < 4000)
   const isFixedScopeUnder4k = Boolean(activeScope.lockedFixedScope);
 
-  // Reset consent whenever user leaves under-4k tier
   useEffect(() => {
     if (!isFixedScopeUnder4k) {
       setFixedScopeAgreed(false);
@@ -165,27 +167,26 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
     return tier.defaultEstimate[lang];
   }, [budgetTier, exactBudgetInput, parsedExactBudget, lang]);
 
-  const paymentPriceString = useMemo(() => {
-    if ((budgetTier === 'custom' || budgetTier === 'under_4k') && parsedExactBudget) {
-      return `${Math.round(parsedExactBudget).toLocaleString('en-US')} ج.م`;
-    }
-    const tier = BUDGET_TIERS.find((t) => t.key === budgetTier);
-    return tier?.samplePaymentAmount || '';
-  }, [budgetTier, parsedExactBudget]);
-
   useEffect(() => {
-    if (showPayment) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, showPayment]);
+  }, [onClose]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
+    if (!user) {
+      openAuthModal(
+        lang === 'ar'
+          ? 'سجّل الدخول بحساب جوجل أولاً عشان طلبك يتحفظ في حسابك على الموقع وتتابع موافقتنا والدفع فور القبول.'
+          : 'Sign in with Google first so your request stays saved in your account until approved for payment.',
+      );
+      return;
+    }
     if (name.trim().length < 2) {
       setError(lang === 'ar' ? 'يرجى كتابة الاسم بالكامل.' : 'Please enter your full name.');
       return;
@@ -206,7 +207,11 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
       );
       return;
     }
-    if (budgetTier === 'under_4k' && parsedExactBudget !== null && parsedExactBudget >= FIXED_SCOPE_THRESHOLD_EGP) {
+    if (
+      budgetTier === 'under_4k' &&
+      parsedExactBudget !== null &&
+      parsedExactBudget >= FIXED_SCOPE_THRESHOLD_EGP
+    ) {
       setError(
         lang === 'ar'
           ? 'المبلغ المكتوب 4,000 ج أو أكثر — اختر شريحة «4,000 – 8,000 ج» أو «مبلغ محدد».'
@@ -252,13 +257,15 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
         budgetEstimate: effectiveBudgetEstimate.slice(0, 100),
         addons: finalAddons,
         details: finalDetails,
+        clientUid: user.uid,
+        clientEmail: user.email || undefined,
       });
       setRequestId(id);
     } catch {
       setError(
         lang === 'ar'
-          ? 'تعذر إرسال الطلب حالياً. حاول مرة أخرى أو تواصل عبر واتساب.'
-          : 'Could not submit your request right now. Please try again or reach us via WhatsApp.',
+          ? 'تعذر حفظ الطلب حالياً. حاول مرة أخرى أو تواصل عبر واتساب.'
+          : 'Could not save your request right now. Please try again or reach us via WhatsApp.',
       );
     } finally {
       setSubmitting(false);
@@ -278,52 +285,13 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
 
   const waUrl = buildDynamicWhatsAppUrl(
     lang === 'ar'
-      ? `السلام عليكم، أرسلت طلب مشروع مخصص (${requestId || ''})\nالاسم: ${name}\nنوع المشروع: ${projectType}\nالميزانية: ${effectiveBudgetEstimate}${
+      ? `السلام عليكم، أرسلت طلب مشروع مخصص (${requestId || ''}) وحُفظ في حسابي على الموقع\nالاسم: ${name}\nنوع المشروع: ${projectType}\nالميزانية: ${effectiveBudgetEstimate}${
           isFixedScopeUnder4k ? '\nالنطاق: نطاق مخصص ثابت أقل من 4,000 ج (لا يزيد ولا يقل)' : ''
         }${addons.length ? `\nالإضافات: ${addons.join('، ')}` : ''}\nالتفاصيل: ${details}`
-      : `Hello, I submitted a custom project request (${requestId || ''})\nName: ${name}\nProject Type: ${projectType}\nBudget: ${effectiveBudgetEstimate}${
+      : `Hello, I submitted a custom project request (${requestId || ''}) saved in my account\nName: ${name}\nProject Type: ${projectType}\nBudget: ${effectiveBudgetEstimate}${
           isFixedScopeUnder4k ? '\nScope: Fixed MVP scope under 4,000 EGP' : ''
         }${addons.length ? `\nAdd-ons: ${addons.join(', ')}` : ''}\nDetails: ${details}`,
   );
-
-  const customPaymentPackage: PackageItem = {
-    id: `custom-${requestId || 'order'}`,
-    name: {ar: projectType, en: projectType},
-    summary: {ar: details.trim().slice(0, 140), en: details.trim().slice(0, 140)},
-    showPrice: Boolean(paymentPriceString),
-    price: paymentPriceString
-      ? {ar: paymentPriceString, en: paymentPriceString}
-      : {ar: '', en: ''},
-    features: {ar: [], en: []},
-  };
-
-  const paymentNotes = [
-    requestId ? `رقم الطلب المخصص: ${requestId}` : '',
-    `النوع: ${projectType}`,
-    effectiveBudgetEstimate ? `الميزانية: ${effectiveBudgetEstimate}` : '',
-    isFixedScopeUnder4k ? 'نطاق مخصص ثابت (< 4,000 ج)' : '',
-    addons.length ? `الإضافات: ${addons.join('، ')}` : '',
-    details.trim(),
-  ]
-    .filter(Boolean)
-    .join('\n')
-    .slice(0, 460);
-
-  if (showPayment) {
-    return (
-      <PaymentModal
-        pkg={customPaymentPackage}
-        fixedScopeUnder4k={isFixedScopeUnder4k}
-        initialClientName={name.trim()}
-        initialClientPhone={phone.trim()}
-        initialNotes={paymentNotes}
-        onClose={() => {
-          setShowPayment(false);
-          onClose();
-        }}
-      />
-    );
-  }
 
   const fieldClass =
     'w-full rounded-xl border border-[#6366F1]/25 bg-[#0B1020] px-3.5 py-2.5 text-sm text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#22D3EE] focus:outline-none';
@@ -365,8 +333,8 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
                 </h2>
                 <p className="text-xs text-[#94A3B8]">
                   {lang === 'ar'
-                    ? 'اختر ميزانيتك المناسبة — وبعد الإرسال تقدر تدفع كامل أو مقدم 50% / 30%'
-                    : 'Choose your budget — then pay full or 50% / 30% deposit'}
+                    ? 'طلبك يتحفظ في حسابك على الموقع حتى نوافق عليه — بعدها يظهرلك زر الدفع فوراً'
+                    : 'Saved in your account until approved — then payment unlocks automatically'}
                 </p>
               </div>
             </div>
@@ -388,13 +356,13 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
                 </div>
                 <h3 className="font-display text-xl font-bold text-[#F1F5F9]">
                   {lang === 'ar'
-                    ? 'تم استلام طلب مشروعك بنجاح!'
-                    : 'Custom Request Received!'}
+                    ? 'تم إرسال طلبك وحفظه في حسابك!'
+                    : 'Request Saved to Your Account!'}
                 </h3>
                 <p className="text-sm leading-relaxed text-[#94A3B8]">
                   {lang === 'ar'
-                    ? 'يمكنك الآن التوجه للدفع مباشرة (دفع كامل، مقدم 50%، مقدم 30%، أو خطة شهرية للأنظمة الكبيرة) عبر فودافون كاش / اتصالات كاش / إنستاباي.'
-                    : 'Proceed straight to payment (full, 50% deposit, 30% deposit, or monthly plan for larger systems) via Vodafone Cash / Etisalat Cash / InstaPay.'}
+                    ? 'طلبك محفوظ الآن في صفحة «حسابي وطلباتي» وهو قيد المراجعة. أول ما نراجع التفاصيل ونوافق عليه هيظهرلك زر «التوجه للدفع الآن» تلقائياً داخل طلبك.'
+                    : 'Your request is safely saved in your Client Portal under review. As soon as we approve it, the "Proceed to Payment" button will appear directly on your order.'}
                 </p>
 
                 {isFixedScopeUnder4k && (
@@ -430,22 +398,18 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
                 </div>
 
                 <div className="flex flex-col gap-2.5 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowPayment(true)}
-                    className="inline-flex h-12 items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-bold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/30 transition-opacity hover:opacity-92 cursor-pointer"
+                  <Link
+                    to="/portal"
+                    onClick={onClose}
+                    className="inline-flex h-12 items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-bold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/30 transition-opacity hover:opacity-92"
                   >
-                    <CreditCard className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+                    <Clock className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
                     <span>
-                      {lang === 'ar' ? 'التوجه للدفع الآن' : 'Proceed to Payment'}
+                      {lang === 'ar'
+                        ? 'متابعة حالة طلبي في حسابي'
+                        : 'Track My Request in Portal'}
                     </span>
-                  </button>
-
-                  <p className="text-[11px] text-[#94A3B8]">
-                    {lang === 'ar'
-                      ? 'وسائل الدفع: فودافون كاش · اتصالات كاش · إنستاباي (دفع كامل أو مقدم)'
-                      : 'Accepted: Vodafone Cash · Etisalat Cash · InstaPay (Full or Deposit)'}
-                  </p>
+                  </Link>
 
                   <a
                     href={waUrl}
@@ -456,8 +420,8 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
                     <WhatsAppIcon className="h-4.5 w-4.5" />
                     <span>
                       {lang === 'ar'
-                        ? 'متابعة الطلب عبر واتساب'
-                        : 'Continue on WhatsApp'}
+                        ? 'تسريع المراجعة عبر واتساب'
+                        : 'Follow Up on WhatsApp'}
                     </span>
                   </a>
                   <button
@@ -471,6 +435,30 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
+                {!user && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#22D3EE]/35 bg-[#0D1A32] px-3.5 py-2.5 text-xs text-[#E0F7FF]">
+                    <span>
+                      {lang === 'ar'
+                        ? 'سجّل الدخول بجوجل لحفظ طلبك ومتابعة الموافقة والدفع تلقائياً.'
+                        : 'Sign in with Google to save your request and unlock payment once approved.'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openAuthModal(
+                          lang === 'ar'
+                            ? 'سجّل الدخول بحساب جوجل لحفظ طلبك على الموقع.'
+                            : 'Sign in with Google to save your request.',
+                        )
+                      }
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#22D3EE] px-3 text-[11px] font-bold text-[#06121C] cursor-pointer"
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      <span>{lang === 'ar' ? 'تسجيل بجوجل' : 'Google Sign In'}</span>
+                    </button>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
@@ -778,20 +766,29 @@ export const CustomProjectModal: React.FC<CustomProjectModalProps> = ({
                   </div>
                 )}
 
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-semibold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/25 disabled:opacity-60 cursor-pointer"
-                >
-                  {submitting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Send className="h-4 w-4" />
-                  )}
-                  <span>
-                    {lang === 'ar' ? 'إرسال الطلب والمتابعة للدفع' : 'Submit Request & Continue'}
-                  </span>
-                </button>
+                <div className="space-y-2 pt-1">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl brand-gradient-bg px-5 text-sm font-bold text-[#F1F5F9] shadow-lg shadow-[#6366F1]/30 transition-opacity hover:opacity-92 disabled:opacity-60 cursor-pointer"
+                  >
+                    {submitting ? (
+                      <Loader2 className="h-4.5 w-4.5 animate-spin" />
+                    ) : (
+                      <Send className="h-4.5 w-4.5" aria-hidden="true" />
+                    )}
+                    <span>
+                      {lang === 'ar'
+                        ? 'إرسال الطلب وحفظه للمراجعة'
+                        : 'Submit & Save Request for Review'}
+                    </span>
+                  </button>
+                  <p className="text-center text-[11px] text-[#94A3B8]">
+                    {lang === 'ar'
+                      ? 'مش هتدفع أي حاجة دلوقتي — طلبك هيتحفظ في حسابك وأول ما نوافق عليه هيظهرلك زر الدفع فوراً'
+                      : 'No payment now — your request is saved in your account until approved for payment'}
+                  </p>
+                </div>
               </form>
             )}
           </div>

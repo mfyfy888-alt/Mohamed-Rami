@@ -359,7 +359,7 @@
     },
     "CustomRequest": {
       "title": "CustomRequest",
-      "description": "Visitor-submitted custom project inquiry from the estimator or custom project form.",
+      "description": "Custom project inquiry saved on the website for the signed-in client until approved by the owner/team to unlock payment.",
       "type": "object",
       "properties": {
         "name": { "type": "string", "minLength": 2, "maxLength": 120 },
@@ -368,7 +368,11 @@
         "budgetEstimate": { "type": "string", "maxLength": 100 },
         "addons": { "type": "array" },
         "details": { "type": "string", "minLength": 5, "maxLength": 1500 },
-        "status": { "type": "string", "enum": ["new", "contacted", "in_progress", "closed"] },
+        "clientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientEmail": { "type": "string", "format": "email", "maxLength": 180 },
+        "approvedAmount": { "type": "string", "maxLength": 80 },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["new", "contacted", "approved", "in_progress", "closed"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
